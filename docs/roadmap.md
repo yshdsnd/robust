@@ -1,0 +1,188 @@
+# ROBUST 実装予定コマンドリスト（難易度別フェーズ）
+
+[command-scope.md](command-scope.md) の `/usr/src` 実査に基づき、グループ 1（完全ポータブル）・グループ 2（実用十分）の実装予定コマンドを **難易度別の 5 フェーズ** に整理した進捗管理リストです。
+
+## ステータス凡例
+
+* ✅ 完了（FreeBSD 本家互換・テスト検証済み）
+* 🚧 作業中 / 最小実装（一部オプション未対応など）
+* ⬜ 未着手
+
+## 全体進捗サマリー
+
+| フェーズ | 難易度目安 | 完了 | 作業中 | 対象数 |
+| :--- | :--- | ---: | ---: | ---: |
+| **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 1 | 0 | 22 |
+| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 0 | 1 | 35 |
+| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 26 |
+| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 18 |
+| **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
+| **合計** | | **1** | **1** | **109** |
+
+---
+
+## Phase 1: 入門・超軽量（★☆☆☆☆）
+
+単機能・〜200 LOC 規模。Capsicum 適用やテスト基盤の確認にも最適なグループ。
+
+| 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
+| :---: | :--- | :---: | :--- | :---: | :--- |
+| ✅ | `echo` | G1 | `/usr/src/bin/echo` | ○ | `-n`, 末尾 `\c`, 非 UTF-8 対応済み |
+| ⬜ | `true` | G1 | `/usr/src/usr.bin/true` | - | 常に成功終了 |
+| ⬜ | `false` | G1 | `/usr/src/usr.bin/false` | - | 常に失敗終了 |
+| ⬜ | `pwd` | G1 | `/usr/src/bin/pwd` | ○ | `-L` / `-P` |
+| ⬜ | `realpath` | G1 | `/usr/src/bin/realpath` | - | `-q` 等 |
+| ⬜ | `basename` | G1 | `/usr/src/usr.bin/basename` | ○ | `-a`, `-s`, Capsicum |
+| ⬜ | `dirname` | G1 | `/usr/src/usr.bin/dirname` | ○ | Capsicum |
+| ⬜ | `yes` | G1 | `/usr/src/usr.bin/yes` | ○ | Capsicum |
+| ⬜ | `sleep` | G1 | `/usr/src/bin/sleep` | ○ | 小数秒・シグナル、Capsicum |
+| ⬜ | `rev` | G1 | `/usr/src/usr.bin/rev` | - | 行反転 |
+| ⬜ | `printenv` | G1 | `/usr/src/usr.bin/printenv` | ○ | Capsicum |
+| ⬜ | `which` | G1 | `/usr/src/usr.bin/which` | - | `-a`, `-s` |
+| ⬜ | `getopt` | G1 | `/usr/src/usr.bin/getopt` | - | Capsicum |
+| ⬜ | `colrm` | G1 | `/usr/src/usr.bin/colrm` | - | Capsicum |
+| ⬜ | `sync` | G2 | `/usr/src/bin/sync` | - | `sync(2)` |
+| ⬜ | `hostname` | G2 | `/usr/src/bin/hostname` | ○ | `-s`, `-f`, `-d` |
+| ⬜ | `domainname` | G2 | `/usr/src/bin/domainname` | - | NIS ドメイン名 |
+| ⬜ | `nproc` | G2 | `/usr/src/bin/nproc` | - | `--all`, `--ignore` |
+| ⬜ | `logname` | G2 | `/usr/src/usr.bin/logname` | - | Capsicum |
+| ⬜ | `tty` | G2 | `/usr/src/usr.bin/tty` | - | `-s` |
+| ⬜ | `fsync` | G2 | `/usr/src/usr.bin/fsync` | - | `fsync(2)` |
+| ⬜ | `nologin` | G2 | `/usr/src/usr.sbin/nologin` | - | syslog + 終了コード 1 |
+
+---
+
+## Phase 2: 基礎ストリーム・最小ファイル操作（★★☆☆☆）
+
+200〜600 LOC 規模。極小 Jail の実用最低限をカバーするストリーム処理と基本ファイル操作。
+
+### ストリーム・テキスト基礎（G1）
+
+| 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
+| :---: | :--- | :---: | :--- | :---: | :--- |
+| 🚧 | `cat` | G1 | `/usr/src/bin/cat` | ○ | 単純連結のみ実装済み（`-belnstuvAET` 未実装） |
+| ⬜ | `head` | G1 | `/usr/src/usr.bin/head` | ○ | `-n`, `-c`, Capsicum |
+| ⬜ | `wc` | G1 | `/usr/src/usr.bin/wc` | ○ | `-l`, `-w`, `-c`, `-m`, `-L`（並列化候補） |
+| ⬜ | `tee` | G1 | `/usr/src/usr.bin/tee` | ○ | `-a`, `-i`, Capsicum |
+| ⬜ | `fold` | G1 | `/usr/src/usr.bin/fold` | ○ | `-b`, `-s`, `-w` |
+| ⬜ | `expand` | G1 | `/usr/src/usr.bin/expand` | - | `-t` |
+| ⬜ | `unexpand` | G1 | `/usr/src/usr.bin/unexpand` | - | `-a`, `-t` |
+| ⬜ | `paste` | G1 | `/usr/src/usr.bin/paste` | - | `-d`, `-s` |
+| ⬜ | `comm` | G1 | `/usr/src/usr.bin/comm` | ○ | `-1`, `-2`, `-3`, `-i` |
+| ⬜ | `uniq` | G1 | `/usr/src/usr.bin/uniq` | ○ | `-c`, `-d`, `-u`, `-i`, `-f`, `-s` |
+| ⬜ | `nl` | G1 | `/usr/src/usr.bin/nl` | - | 行番号付与、Capsicum |
+| ⬜ | `cut` | G1 | `/usr/src/usr.bin/cut` | ○ | `-b`, `-c`, `-f`, `-d`, `-s` |
+| ⬜ | `split` | G1 | `/usr/src/usr.bin/split` | ○ | `-l`, `-b`, `-n`, `-p` |
+| ⬜ | `csplit` | G1 | `/usr/src/usr.bin/csplit` | ○ | パターン分割 |
+| ⬜ | `look` | G1 | `/usr/src/usr.bin/look` | - | ソート済みファイル二分探索 |
+| ⬜ | `tsort` | G1 | `/usr/src/usr.bin/tsort` | ○ | トポロジカルソート |
+| ⬜ | `col` | G1 | `/usr/src/usr.bin/col` | ○ | 逆改行フィルタ、Capsicum |
+| ⬜ | `factor` | G1 | `/usr/src/usr.bin/factor` | ○ | 素因数分解 |
+| ⬜ | `jot` | G1 | `/usr/src/usr.bin/jot` | ○ | BSD 固有の数列・ランダム生成 |
+| ⬜ | `seq` | G1 | `/usr/src/usr.bin/seq` | ○ | `-f`, `-s`, `-w` |
+| ⬜ | `pathchk` | G1 | `/usr/src/usr.bin/pathchk` | - | `-p`, `-P` |
+
+### 最小ファイル・プロセス操作（G2）
+
+| 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
+| :---: | :--- | :---: | :--- | :---: | :--- |
+| ⬜ | `mkdir` | G2 | `/usr/src/bin/mkdir` | ○ | `-p`, `-m`, `-v` |
+| ⬜ | `rmdir` | G2 | `/usr/src/bin/rmdir` | ○ | `-p`, `-v` |
+| ⬜ | `ln` (`link`) | G2 | `/usr/src/bin/ln` | ○ | `-s`, `-f`, `-n`, `-h`, `-F`, `-w` |
+| ⬜ | `rm` (`unlink`) | G2 | `/usr/src/bin/rm` | ○ | `-r`, `-f`, `-i`, `-I`, `-d`（FreeBSD `chflags` 分岐） |
+| ⬜ | `chmod` | G2 | `/usr/src/bin/chmod` | ○ | シンボル・8 進モード、`-R` |
+| ⬜ | `chown` (`chgrp`) | G2 | `/usr/src/usr.sbin/chown` | ○ | `-R`, `-h`, `-H`/`-L`/`-P` |
+| ⬜ | `touch` | G2 | `/usr/src/usr.bin/touch` | ○ | `-a`, `-m`, `-c`, `-d`, `-r`, `-t` |
+| ⬜ | `mktemp` | G2 | `/usr/src/usr.bin/mktemp` | ○ | `-d`, `-q`, `-t`, `-u` |
+| ⬜ | `truncate` | G2 | `/usr/src/usr.bin/truncate` | ○ | `-c`, `-r`, `-s` |
+| ⬜ | `mkfifo` | G2 | `/usr/src/usr.bin/mkfifo` | - | `-m` |
+| ⬜ | `kill` | G2 | `/usr/src/bin/kill` | - | `-l`, `-s` |
+| ⬜ | `nice` | G2 | `/usr/src/usr.bin/nice` | - | `-n` |
+| ⬜ | `nohup` | G2 | `/usr/src/usr.bin/nohup` | - | `SIGHUP` 無視 + `nohup.out` |
+| ⬜ | `timeout` | G2 | `/usr/src/bin/timeout` | ○ | `-k`, `-s`, `--foreground` |
+
+---
+
+## Phase 3: 実用コア・BSD 方言・メタデータ（★★★☆☆）
+
+600〜1,500 LOC 規模。パーサ・フォーマット指定・BSD 固有オプション・ファイルメタデータ操作を含む実用の中核。
+
+### テキスト・変換・実行制御（G1）
+
+| 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
+| :---: | :--- | :---: | :--- | :---: | :--- |
+| ⬜ | `test` (`[`) | G1 | `/usr/src/bin/test` | ○ | 条件式パーサ |
+| ⬜ | `expr` | G1 | `/usr/src/bin/expr` | ○ | 算術・正規表現パーサ |
+| ⬜ | `printf` | G1 | `/usr/src/usr.bin/printf` | ○ | C 書式・エスケープ展開 |
+| ⬜ | `join` | G1 | `/usr/src/usr.bin/join` | ○ | リレーショナル結合 |
+| ⬜ | `fmt` | G1 | `/usr/src/usr.bin/fmt` | - | 段落整形 |
+| ⬜ | `cmp` | G1 | `/usr/src/usr.bin/cmp` | ○ | `-l`, `-s`, `-x`, `-z`, Capsicum |
+| ⬜ | `cksum` | G1 | `/usr/src/usr.bin/cksum` | - | CRC / `sum` 互換 |
+| ⬜ | `env` | G1 | `/usr/src/usr.bin/env` | ○ | FreeBSD `-S` 文字列分割・`-u`・`-i` |
+| ⬜ | `xargs` | G1 | `/usr/src/usr.bin/xargs` | ○ | `-0`, `-I`, `-J`, `-n`, `-P` |
+| ⬜ | `bintrans` (`base64`, `uu*`) | G1 | `/usr/src/usr.bin/bintrans` | ○ | `base64`/`uuencode`/`uudecode`/`qp` 統合 |
+| ⬜ | `md5` (`sha256` 等) | G1 | `/usr/src/sbin/md5` | ○ | 各種ダイジェスト統合、Capsicum |
+| ⬜ | `tr` | G1 | `/usr/src/usr.bin/tr` | ○ | 文字クラス・`-d`・`-s`・`-c` |
+| ⬜ | `column` | G2 | `/usr/src/usr.bin/column` | ○ | `-t`, `-s`, 端末幅取得 |
+
+### ファイル・システム情報（G2）
+
+| 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
+| :---: | :--- | :---: | :--- | :---: | :--- |
+| ⬜ | `mv` | G2 | `/usr/src/bin/mv` | ○ | FS 跨ぎコピー・`acl`/`chflags` 分岐 |
+| ⬜ | `cp` | G2 | `/usr/src/bin/cp` | ○ | `-R`, `-p`, `-a`, `-l`, `-s`, `acl`/`chflags` |
+| ⬜ | `stat` (`readlink`) | G2 | `/usr/src/usr.bin/stat` | ○ | BSD `-f` フォーマット・`chflags` |
+| ⬜ | `du` | G2 | `/usr/src/usr.bin/du` | ○ | `-h`, `-d`, `-s`, `-x`（`--json` 候補） |
+| ⬜ | `df` | G2 | `/usr/src/bin/df` | - | `statfs`/`statvfs`・`-h`・`-T` |
+| ⬜ | `date` | G2 | `/usr/src/bin/date` | ○ | BSD `-v` / `-j` / `-f` / `-r` 方言 |
+| ⬜ | `id` (`whoami`, `groups`) | G2 | `/usr/src/usr.bin/id` | - | UID/GID・グループ解決 |
+| ⬜ | `uname` | G2 | `/usr/src/usr.bin/uname` | - | `uname(2)` + FreeBSD `-K`/`-U` |
+| ⬜ | `time` | G2 | `/usr/src/usr.bin/time` | - | `rusage` 計測 |
+| ⬜ | `logger` | G2 | `/usr/src/usr.bin/logger` | - | `syslog` 送信 |
+| ⬜ | `tail` | G2 | `/usr/src/usr.bin/tail` | ○ | `-f`/`-F`（`kqueue`/`statfs` 分岐） |
+| ⬜ | `xinstall` (`install`) | G2 | `/usr/src/usr.bin/xinstall` | ○ | `-d`, `-m`, `-o`, `-g`, `-C`, `chflags` |
+| ⬜ | `stty` | G2 | `/usr/src/bin/stty` | - | `termios` 制御 |
+
+---
+
+## Phase 4: 中規模ツール・正規表現・アーカイブ（★★★★☆）
+
+1,500〜4,500 LOC 規模。複雑なオプション体系・正規表現・圧縮/アーカイブ処理など。
+
+| 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
+| :---: | :--- | :---: | :--- | :---: | :--- |
+| ⬜ | `hexdump` (`hd`, `od`) | G1 | `/usr/src/usr.bin/hexdump` | ○ | フォーマット文字列エンジン |
+| ⬜ | `ls` | G2 | `/usr/src/bin/ls` | ○ | 多彩な表示オプション・カラー・`acl`/`chflags` |
+| ⬜ | `dd` | G2 | `/usr/src/bin/dd` | ○ | ブロック変換・`conv=`・`status=progress` |
+| ⬜ | `grep` (`egrep`, `fgrep`) | G1 | `/usr/src/usr.bin/grep` | ○ | 並列化・SIMD 高速化候補 |
+| ⬜ | `sed` | G1 | `/usr/src/usr.bin/sed` | ○ | BSD `-i ""` 方言・スクリプトエンジン |
+| ⬜ | `diff` | G1 | `/usr/src/usr.bin/diff` | ○ | unified/context/normal diff |
+| ⬜ | `patch` | G2 | `/usr/src/usr.bin/patch` | ○ | パッチ適用・ファジーマッチ |
+| ⬜ | `compress` (`uncompress`) | G2 | `/usr/src/usr.bin/compress` | ○ | LZW 圧縮 |
+| ⬜ | `gzip` (`gunzip`, `zcat`) | G2 | `/usr/src/usr.bin/gzip` | ○ | Rust クレート活用で完全静的化 |
+| ⬜ | `bzip2` (`bunzip2`) | G2 | `/usr/src/usr.bin/bzip2` | - | Rust クレート活用 |
+| ⬜ | `xz` (`unxz`) | G2 | `/usr/src/usr.bin/xz` | - | Rust クレート活用 |
+| ⬜ | `zstd` (`unzstd`) | G2 | `/usr/src/usr.bin/zstd` | - | Rust クレート活用 |
+| ⬜ | `tar` | G2 | `/usr/src/usr.bin/tar` | ○ | アーカイブ作成・展開 |
+| ⬜ | `ncal` (`cal`) | G1 | `/usr/src/usr.bin/ncal` | ○ | カレンダー計算・表示 |
+| ⬜ | `ts` | G1 | `/usr/src/usr.bin/ts` | - | タイムスタンプ付与 |
+| ⬜ | `vis` / `unvis` | G1 | `/usr/src/usr.bin/vis` | - | 可視化エンコード/デコード |
+| ⬜ | `strings` | G1 | `/usr/src/usr.bin/strings` | - | バイナリ内文字列抽出 |
+| ⬜ | `rs` | G1 | `/usr/src/usr.bin/rs` | ○ | データ配列整形 |
+
+---
+
+## Phase 5: 大規模・高難度（★★★★★）
+
+4,500 LOC 以上、または独立した言語処理系・対話的端末制御・ネットワーク処理が必要なもの。
+
+| 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
+| :---: | :--- | :---: | :--- | :---: | :--- |
+| ⬜ | `find` | G2 | `/usr/src/usr.bin/find` | ○ | 式パーサ・並列探索候補・`acl`/`chflags`/`extattr` |
+| ⬜ | `sort` | G1 | `/usr/src/usr.bin/sort` | ○ | 外部マージソート・並列化候補 |
+| ⬜ | `awk` | G1 | `/usr/src/usr.bin/awk` | ○ | スクリプト言語処理系 |
+| ⬜ | `gh-bc` (`bc`) | G1 | `/usr/src/usr.bin/gh-bc` | ○ | 任意精度計算言語 |
+| ⬜ | `dc` | G1 | `/usr/src/usr.bin/dc` | ○ | 逆ポーランド記法電卓 |
+| ⬜ | `less` (`more`) | G2 | `/usr/src/usr.bin/less` | - | 端末ページャ |
+| ⬜ | `script` | G2 | `/usr/src/usr.bin/script` | - | PTY 録画 |
+| ⬜ | `nc` | G2 | `/usr/src/usr.bin/nc` | - | TCP/UDP/UNIX ソケット |

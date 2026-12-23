@@ -46,7 +46,8 @@ ln -s /path/to/robust ./echo
 ## ドキュメント
 
 * [docs/robust.md](docs/robust.md) — コンセプト・設計方針・アーキテクチャ
-* [docs/command-scope.md](docs/command-scope.md) — `/usr/src` 実査に基づくコマンド 3 分類と初期実装ロードマップ
+* [docs/command-scope.md](docs/command-scope.md) — `/usr/src` 実査に基づくコマンド 3 分類
+* [docs/roadmap.md](docs/roadmap.md) — 難易度別フェーズの実装予定コマンドリスト・進捗チェックリスト
 
 ## ライセンス
 
