@@ -1,0 +1,12 @@
+[package]
+name = "cmd-basename"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "basename"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }

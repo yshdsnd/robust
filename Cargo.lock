@@ -3,10 +3,24 @@
 version = 4
 
 [[package]]
+name = "cmd-basename"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-cat"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-dirname"
+version = "0.1.0"
+dependencies = [
  "robust-core",
 ]
 
@@ -19,6 +33,20 @@ dependencies = [
 
 [[package]]
 name = "cmd-false"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-pwd"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-realpath"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -48,9 +76,13 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 name = "robust-cli"
 version = "0.1.0"
 dependencies = [
+ "cmd-basename",
  "cmd-cat",
+ "cmd-dirname",
  "cmd-echo",
  "cmd-false",
+ "cmd-pwd",
+ "cmd-realpath",
  "cmd-true",
  "cmd-yes",
  "robust-core",
