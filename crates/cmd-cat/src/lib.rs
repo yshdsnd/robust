@@ -1,10 +1,12 @@
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write};
+use std::path::Path;
 use std::process::ExitCode;
 
 use robust_core::CmdResult;
 
-pub fn run(args: &[String]) -> CmdResult {
+pub fn run(args: &[OsString]) -> CmdResult {
     let stdout = io::stdout();
     let mut out = stdout.lock();
 
@@ -20,8 +22,8 @@ pub fn run(args: &[String]) -> CmdResult {
     }
 
     let mut exit_code = ExitCode::SUCCESS;
-    for path in args {
-        if path == "-" {
+    for arg in args {
+        if arg == "-" {
             let stdin = io::stdin();
             let mut inp = stdin.lock();
             if let Err(e) = io::copy(&mut inp, &mut out) {
@@ -31,15 +33,16 @@ pub fn run(args: &[String]) -> CmdResult {
             continue;
         }
 
+        let path = Path::new(arg);
         match File::open(path) {
             Ok(mut file) => {
                 if let Err(e) = io::copy(&mut file, &mut out) {
-                    eprintln!("cat: {path}: {e}");
+                    eprintln!("cat: {}: {e}", path.display());
                     exit_code = ExitCode::FAILURE;
                 }
             }
             Err(e) => {
-                eprintln!("cat: {path}: {e}");
+                eprintln!("cat: {}: {e}", path.display());
                 exit_code = ExitCode::FAILURE;
             }
         }

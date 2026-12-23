@@ -1,8 +1,9 @@
 use std::env;
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
-fn dispatch(cmd: &str, args: &[String]) -> Option<ExitCode> {
+fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
     match cmd {
         #[cfg(feature = "cat")]
         "cat" => Some(cmd_cat::run(args)),
@@ -13,7 +14,7 @@ fn dispatch(cmd: &str, args: &[String]) -> Option<ExitCode> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().collect();
+    let args: Vec<OsString> = env::args_os().collect();
 
     // argv[0] からファイル名部分を取り出す
     let prog_name = args
@@ -32,18 +33,20 @@ fn main() -> ExitCode {
     }
 
     // 2. 直接実行（例: ./robust cat file.txt）
-    if let Some(subcmd) = args.get(1) {
-        if subcmd == "--list" {
-            #[cfg(feature = "cat")]
-            println!("cat");
-            #[cfg(feature = "echo")]
-            println!("echo");
-            return ExitCode::SUCCESS;
+    if let Some(subcmd_os) = args.get(1) {
+        if let Some(subcmd) = subcmd_os.to_str() {
+            if subcmd == "--list" {
+                #[cfg(feature = "cat")]
+                println!("cat");
+                #[cfg(feature = "echo")]
+                println!("echo");
+                return ExitCode::SUCCESS;
+            }
+            if let Some(code) = dispatch(subcmd, &args[2..]) {
+                return code;
+            }
         }
-        if let Some(code) = dispatch(subcmd, &args[2..]) {
-            return code;
-        }
-        eprintln!("robust: unknown command: {subcmd}");
+        eprintln!("robust: unknown command: {}", subcmd_os.to_string_lossy());
         return ExitCode::FAILURE;
     }
 
