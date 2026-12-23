@@ -1,0 +1,15 @@
+[package]
+name = "cmd-tty"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tty"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
