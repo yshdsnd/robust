@@ -31,6 +31,22 @@ cargo build --release -p cmd-cat
 cargo build --release --workspace
 ```
 
+## インストール
+
+```sh
+# 任意のプレフィックス配下（例: ~/.local/bin や /usr/local/robust/bin）へ本体をインストール
+cargo install --path crates/robust-cli --root ~/.local
+
+# 有効な全コマンドのシンボリックリンクを一括生成（同一ディレクトリ内なら相対リンク）
+~/.local/bin/robust --install ~/.local/bin
+
+# 極小 Jail 等へ本体コピー＋相対シンボリックリンクを一括配置
+./target/release/robust --install --copy /path/to/jail/bin
+
+# 既存リンクを上書きする場合
+~/.local/bin/robust --install --force ~/.local/bin
+```
+
 ## 実行例
 
 ```sh
