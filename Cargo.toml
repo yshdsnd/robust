@@ -12,6 +12,9 @@ version = "0.1.0"
 edition = "2024"
 license = "BSD-2-Clause"
 
+[workspace.dependencies]
+libc = "0.2"
+
 [profile.release]
 opt-level = "z"      # サイズ優先
 lto = true           # Link Time Optimization
