@@ -1,0 +1,19 @@
+[package]
+name = "robust-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "robust"
+path = "src/main.rs"
+
+[features]
+default = ["cat", "echo"]
+cat = ["dep:cmd-cat"]
+echo = ["dep:cmd-echo"]
+
+[dependencies]
+robust-core = { path = "../robust-core" }
+cmd-cat = { path = "../cmd-cat", optional = true }
+cmd-echo = { path = "../cmd-echo", optional = true }

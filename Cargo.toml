@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/robust-core",
+    "crates/cmd-cat",
+    "crates/cmd-echo",
+    "crates/robust-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "BSD-2-Clause"
+
+[profile.release]
+opt-level = "z"      # サイズ優先
+lto = true           # Link Time Optimization
+codegen-units = 1    # 最適化効率を上げる
+strip = true         # シンボル情報を削除
+panic = "abort"      # アンワインド用コードを省く
