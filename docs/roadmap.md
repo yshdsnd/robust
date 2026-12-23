@@ -12,12 +12,12 @@
 
 | フェーズ | 難易度目安 | 完了 | 作業中 | 対象数 |
 | :--- | :--- | ---: | ---: | ---: |
-| **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 8 | 0 | 22 |
+| **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 16 | 0 | 22 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 1 | 0 | 35 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 26 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 18 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **9** | **0** | **109** |
+| **合計** | | **17** | **0** | **109** |
 
 ---
 
@@ -41,14 +41,14 @@
 | ⬜ | `which` | G1 | `/usr/src/usr.bin/which` | - | `-a`, `-s` |
 | ⬜ | `getopt` | G1 | `/usr/src/usr.bin/getopt` | - | Capsicum |
 | ⬜ | `colrm` | G1 | `/usr/src/usr.bin/colrm` | - | Capsicum |
-| ⬜ | `sync` | G2 | `/usr/src/bin/sync` | - | `sync(2)` |
-| ⬜ | `hostname` | G2 | `/usr/src/bin/hostname` | ○ | `-s`, `-f`, `-d` |
-| ⬜ | `domainname` | G2 | `/usr/src/bin/domainname` | - | NIS ドメイン名 |
-| ⬜ | `nproc` | G2 | `/usr/src/bin/nproc` | - | `--all`, `--ignore` |
-| ⬜ | `logname` | G2 | `/usr/src/usr.bin/logname` | - | Capsicum |
-| ⬜ | `tty` | G2 | `/usr/src/usr.bin/tty` | - | `-s` |
-| ⬜ | `fsync` | G2 | `/usr/src/usr.bin/fsync` | - | `fsync(2)` |
-| ⬜ | `nologin` | G2 | `/usr/src/usr.sbin/nologin` | - | syslog + 終了コード 1 |
+| ✅ | `sync` | G2 | `/usr/src/bin/sync` | - | `sync(2)` |
+| ✅ | `hostname` | G2 | `/usr/src/bin/hostname` | ○ | `-f`, `-s`, `-d`, `sethostname` 対応 |
+| ✅ | `domainname` | G2 | `/usr/src/bin/domainname` | - | `getdomainname` / `setdomainname` 対応 |
+| ✅ | `nproc` | G2 | `/usr/src/bin/nproc` | - | `--all`, `--ignore`, `--help`, `--version` 対応 |
+| ✅ | `logname` | G2 | `/usr/src/usr.bin/logname` | - | `getlogin(2)` 対応 |
+| ✅ | `tty` | G2 | `/usr/src/usr.bin/tty` | - | `-s`, `ttyname(3)`, 終了コード 0/1/2 対応 |
+| ✅ | `fsync` | G2 | `/usr/src/usr.bin/fsync` | - | `O_NONBLOCK` + `fsync(2)`, `sysexits(3)` 対応 |
+| ✅ | `nologin` | G2 | `/usr/src/usr.sbin/nologin` | - | `syslog(LOG_AUTH)` + 終了コード 1 |
 
 ---
 

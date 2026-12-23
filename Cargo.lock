@@ -25,6 +25,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-domainname"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-echo"
 version = "0.1.0"
 dependencies = [
@@ -35,6 +43,46 @@ dependencies = [
 name = "cmd-false"
 version = "0.1.0"
 dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-fsync"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-hostname"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-logname"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-nologin"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-nproc"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "robust-core",
 ]
 
@@ -53,9 +101,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-sync"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-true"
 version = "0.1.0"
 dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-tty"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "robust-core",
 ]
 
@@ -79,11 +143,19 @@ dependencies = [
  "cmd-basename",
  "cmd-cat",
  "cmd-dirname",
+ "cmd-domainname",
  "cmd-echo",
  "cmd-false",
+ "cmd-fsync",
+ "cmd-hostname",
+ "cmd-logname",
+ "cmd-nologin",
+ "cmd-nproc",
  "cmd-pwd",
  "cmd-realpath",
+ "cmd-sync",
  "cmd-true",
+ "cmd-tty",
  "cmd-yes",
  "robust-core",
 ]
