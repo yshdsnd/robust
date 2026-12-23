@@ -2,9 +2,13 @@
 resolver = "2"
 members = [
     "crates/robust-core",
+    "crates/cmd-basename",
     "crates/cmd-cat",
+    "crates/cmd-dirname",
     "crates/cmd-echo",
     "crates/cmd-false",
+    "crates/cmd-pwd",
+    "crates/cmd-realpath",
     "crates/cmd-true",
     "crates/cmd-yes",
     "crates/robust-cli",
