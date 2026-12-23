@@ -4,6 +4,9 @@ members = [
     "crates/robust-core",
     "crates/cmd-cat",
     "crates/cmd-echo",
+    "crates/cmd-false",
+    "crates/cmd-true",
+    "crates/cmd-yes",
     "crates/robust-cli",
 ]
 
