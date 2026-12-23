@@ -9,11 +9,17 @@ name = "robust"
 path = "src/main.rs"
 
 [features]
-default = ["cat", "echo"]
+default = ["cat", "echo", "false", "true", "yes"]
 cat = ["dep:cmd-cat"]
 echo = ["dep:cmd-echo"]
+"false" = ["dep:cmd-false"]
+"true" = ["dep:cmd-true"]
+yes = ["dep:cmd-yes"]
 
 [dependencies]
 robust-core = { path = "../robust-core" }
 cmd-cat = { path = "../cmd-cat", optional = true }
 cmd-echo = { path = "../cmd-echo", optional = true }
+cmd-false = { path = "../cmd-false", optional = true }
+cmd-true = { path = "../cmd-true", optional = true }
+cmd-yes = { path = "../cmd-yes", optional = true }

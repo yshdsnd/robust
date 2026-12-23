@@ -9,8 +9,27 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "cat" => Some(cmd_cat::run(args)),
         #[cfg(feature = "echo")]
         "echo" => Some(cmd_echo::run(args)),
+        #[cfg(feature = "false")]
+        "false" => Some(cmd_false::run(args)),
+        #[cfg(feature = "true")]
+        "true" => Some(cmd_true::run(args)),
+        #[cfg(feature = "yes")]
+        "yes" => Some(cmd_yes::run(args)),
         _ => None,
     }
+}
+
+fn list_applets() {
+    #[cfg(feature = "cat")]
+    println!("cat");
+    #[cfg(feature = "echo")]
+    println!("echo");
+    #[cfg(feature = "false")]
+    println!("false");
+    #[cfg(feature = "true")]
+    println!("true");
+    #[cfg(feature = "yes")]
+    println!("yes");
 }
 
 fn main() -> ExitCode {
@@ -36,10 +55,7 @@ fn main() -> ExitCode {
     if let Some(subcmd_os) = args.get(1) {
         if let Some(subcmd) = subcmd_os.to_str() {
             if subcmd == "--list" {
-                #[cfg(feature = "cat")]
-                println!("cat");
-                #[cfg(feature = "echo")]
-                println!("echo");
+                list_applets();
                 return ExitCode::SUCCESS;
             }
             if let Some(code) = dispatch(subcmd, &args[2..]) {

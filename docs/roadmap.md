@@ -12,12 +12,12 @@
 
 | フェーズ | 難易度目安 | 完了 | 作業中 | 対象数 |
 | :--- | :--- | ---: | ---: | ---: |
-| **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 1 | 0 | 22 |
+| **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 4 | 0 | 22 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 1 | 0 | 35 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 26 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 18 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **2** | **0** | **109** |
+| **合計** | | **5** | **0** | **109** |
 
 ---
 
@@ -28,13 +28,13 @@
 | 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
 | :---: | :--- | :---: | :--- | :---: | :--- |
 | ✅ | `echo` | G1 | `/usr/src/bin/echo` | ○ | `-n`, 末尾 `\c`, 非 UTF-8 対応済み |
-| ⬜ | `true` | G1 | `/usr/src/usr.bin/true` | - | 常に成功終了 |
-| ⬜ | `false` | G1 | `/usr/src/usr.bin/false` | - | 常に失敗終了 |
+| ✅ | `true` | G1 | `/usr/src/usr.bin/true` | - | 常に成功終了（引数無視） |
+| ✅ | `false` | G1 | `/usr/src/usr.bin/false` | - | 常に失敗終了（引数無視） |
 | ⬜ | `pwd` | G1 | `/usr/src/bin/pwd` | ○ | `-L` / `-P` |
 | ⬜ | `realpath` | G1 | `/usr/src/bin/realpath` | - | `-q` 等 |
 | ⬜ | `basename` | G1 | `/usr/src/usr.bin/basename` | ○ | `-a`, `-s`, Capsicum |
 | ⬜ | `dirname` | G1 | `/usr/src/usr.bin/dirname` | ○ | Capsicum |
-| ⬜ | `yes` | G1 | `/usr/src/usr.bin/yes` | ○ | Capsicum |
+| ✅ | `yes` | G1 | `/usr/src/usr.bin/yes` | ○ | 複数引数結合・8190B バッファ最適化・BrokenPipe 対応 |
 | ⬜ | `sleep` | G1 | `/usr/src/bin/sleep` | ○ | 小数秒・シグナル、Capsicum |
 | ⬜ | `rev` | G1 | `/usr/src/usr.bin/rev` | - | 行反転 |
 | ⬜ | `printenv` | G1 | `/usr/src/usr.bin/printenv` | ○ | Capsicum |

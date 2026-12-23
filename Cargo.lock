@@ -18,6 +18,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-false"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-true"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-yes"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -29,6 +50,9 @@ version = "0.1.0"
 dependencies = [
  "cmd-cat",
  "cmd-echo",
+ "cmd-false",
+ "cmd-true",
+ "cmd-yes",
  "robust-core",
 ]
 
