@@ -1,7 +1,45 @@
 use std::env;
 use std::ffi::OsString;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+const APPLETS: &[&str] = &[
+    #[cfg(feature = "basename")]
+    "basename",
+    #[cfg(feature = "cat")]
+    "cat",
+    #[cfg(feature = "dirname")]
+    "dirname",
+    #[cfg(feature = "domainname")]
+    "domainname",
+    #[cfg(feature = "echo")]
+    "echo",
+    #[cfg(feature = "false")]
+    "false",
+    #[cfg(feature = "fsync")]
+    "fsync",
+    #[cfg(feature = "hostname")]
+    "hostname",
+    #[cfg(feature = "logname")]
+    "logname",
+    #[cfg(feature = "nologin")]
+    "nologin",
+    #[cfg(feature = "nproc")]
+    "nproc",
+    #[cfg(feature = "pwd")]
+    "pwd",
+    #[cfg(feature = "realpath")]
+    "realpath",
+    #[cfg(feature = "sync")]
+    "sync",
+    #[cfg(feature = "true")]
+    "true",
+    #[cfg(feature = "tty")]
+    "tty",
+    #[cfg(feature = "yes")]
+    "yes",
+];
 
 fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
     match cmd {
@@ -44,40 +82,167 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
 }
 
 fn list_applets() {
-    #[cfg(feature = "basename")]
-    println!("basename");
-    #[cfg(feature = "cat")]
-    println!("cat");
-    #[cfg(feature = "dirname")]
-    println!("dirname");
-    #[cfg(feature = "domainname")]
-    println!("domainname");
-    #[cfg(feature = "echo")]
-    println!("echo");
-    #[cfg(feature = "false")]
-    println!("false");
-    #[cfg(feature = "fsync")]
-    println!("fsync");
-    #[cfg(feature = "hostname")]
-    println!("hostname");
-    #[cfg(feature = "logname")]
-    println!("logname");
-    #[cfg(feature = "nologin")]
-    println!("nologin");
-    #[cfg(feature = "nproc")]
-    println!("nproc");
-    #[cfg(feature = "pwd")]
-    println!("pwd");
-    #[cfg(feature = "realpath")]
-    println!("realpath");
-    #[cfg(feature = "sync")]
-    println!("sync");
-    #[cfg(feature = "true")]
-    println!("true");
-    #[cfg(feature = "tty")]
-    println!("tty");
-    #[cfg(feature = "yes")]
-    println!("yes");
+    for applet in APPLETS {
+        println!("{applet}");
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct InstallOptions {
+    dir: PathBuf,
+    force: bool,
+    copy_self: bool,
+}
+
+fn parse_install_args(args: &[OsString]) -> Result<InstallOptions, ()> {
+    let mut force = false;
+    let mut copy_self = false;
+    let mut dir: Option<PathBuf> = None;
+    let mut parsing_opts = true;
+
+    for arg in args {
+        if parsing_opts {
+            if let Some(s) = arg.to_str() {
+                if s == "--" {
+                    parsing_opts = false;
+                    continue;
+                }
+                if s == "-f" || s == "--force" {
+                    force = true;
+                    continue;
+                }
+                if s == "--copy" {
+                    copy_self = true;
+                    continue;
+                }
+                if s.starts_with('-') && s.len() > 1 {
+                    return Err(());
+                }
+            }
+            parsing_opts = false;
+        }
+        if dir.is_some() {
+            return Err(());
+        }
+        dir = Some(PathBuf::from(arg));
+    }
+
+    let dir = dir.ok_or(())?;
+    Ok(InstallOptions {
+        dir,
+        force,
+        copy_self,
+    })
+}
+
+#[cfg(unix)]
+fn create_symlink(target: &Path, link_path: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link_path)
+}
+
+#[cfg(not(unix))]
+fn create_symlink(_target: &Path, _link_path: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "symlinks are only supported on Unix",
+    ))
+}
+
+fn install_applets(args: &[OsString]) -> ExitCode {
+    let opts = match parse_install_args(args) {
+        Ok(o) => o,
+        Err(()) => {
+            eprintln!("usage: robust --install [-f|--force] [--copy] <dir>");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    if let Err(e) = fs::create_dir_all(&opts.dir) {
+        eprintln!("robust: {}: {e}", opts.dir.display());
+        return ExitCode::FAILURE;
+    }
+
+    let exe = match env::current_exe().and_then(fs::canonicalize) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("robust: cannot resolve current executable: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let canonical_dir = match fs::canonicalize(&opts.dir) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("robust: {}: {e}", opts.dir.display());
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let target: PathBuf = if opts.copy_self {
+        let dest_exe = canonical_dir.join("robust");
+        if dest_exe != exe {
+            if dest_exe.symlink_metadata().is_ok() {
+                if opts.force {
+                    if let Err(e) = fs::remove_file(&dest_exe) {
+                        eprintln!("robust: {}: {e}", dest_exe.display());
+                        return ExitCode::FAILURE;
+                    }
+                } else {
+                    eprintln!(
+                        "robust: {}: already exists (use --force to overwrite)",
+                        dest_exe.display()
+                    );
+                    return ExitCode::FAILURE;
+                }
+            }
+            if let Err(e) = fs::copy(&exe, &dest_exe) {
+                eprintln!("robust: copy to {}: {e}", dest_exe.display());
+                return ExitCode::FAILURE;
+            }
+            if let Ok(meta) = fs::metadata(&exe) {
+                let _ = fs::set_permissions(&dest_exe, meta.permissions());
+            }
+        }
+        PathBuf::from("robust")
+    } else if exe.parent() == Some(canonical_dir.as_path()) {
+        // Same directory: use relative symlink so the directory is relocatable / Jail-friendly.
+        PathBuf::from("robust")
+    } else {
+        exe
+    };
+
+    let mut exit_code = ExitCode::SUCCESS;
+    for applet in APPLETS {
+        let link_path = opts.dir.join(applet);
+        if link_path.symlink_metadata().is_ok() {
+            if opts.force {
+                if let Err(e) = fs::remove_file(&link_path) {
+                    eprintln!("robust: {}: {e}", link_path.display());
+                    exit_code = ExitCode::FAILURE;
+                    continue;
+                }
+            } else {
+                eprintln!(
+                    "robust: {}: already exists (use --force to overwrite)",
+                    link_path.display()
+                );
+                exit_code = ExitCode::FAILURE;
+                continue;
+            }
+        }
+        if let Err(e) = create_symlink(&target, &link_path) {
+            eprintln!("robust: {}: {e}", link_path.display());
+            exit_code = ExitCode::FAILURE;
+        }
+    }
+
+    exit_code
+}
+
+fn print_usage() {
+    eprintln!("usage: robust <command> [args...]");
+    eprintln!("       robust --list");
+    eprintln!("       robust --install [-f|--force] [--copy] <dir>");
 }
 
 fn main() -> ExitCode {
@@ -106,6 +271,9 @@ fn main() -> ExitCode {
                 list_applets();
                 return ExitCode::SUCCESS;
             }
+            if subcmd == "--install" {
+                return install_applets(&args[2..]);
+            }
             if let Some(code) = dispatch(subcmd, &args[2..]) {
                 return code;
             }
@@ -114,7 +282,44 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    eprintln!("usage: robust <command> [args...]");
-    eprintln!("       robust --list");
+    print_usage();
     ExitCode::FAILURE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_install_options() {
+        let args = |xs: &[&str]| xs.iter().map(OsString::from).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_install_args(&args(&["/tmp/bin"])),
+            Ok(InstallOptions {
+                dir: PathBuf::from("/tmp/bin"),
+                force: false,
+                copy_self: false,
+            })
+        );
+        assert_eq!(
+            parse_install_args(&args(&["-f", "--copy", "/tmp/bin"])),
+            Ok(InstallOptions {
+                dir: PathBuf::from("/tmp/bin"),
+                force: true,
+                copy_self: true,
+            })
+        );
+        assert_eq!(
+            parse_install_args(&args(&["--force", "--", "-dir"])),
+            Ok(InstallOptions {
+                dir: PathBuf::from("-dir"),
+                force: true,
+                copy_self: false,
+            })
+        );
+        assert!(parse_install_args(&args(&[])).is_err());
+        assert!(parse_install_args(&args(&["/a", "/b"])).is_err());
+        assert!(parse_install_args(&args(&["--unknown", "/a"])).is_err());
+    }
 }
