@@ -10,3 +10,6 @@ path = "src/main.rs"
 
 [dependencies]
 robust-core = { path = "../robust-core" }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
