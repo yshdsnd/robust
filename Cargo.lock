@@ -43,6 +43,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-cksum"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-cmp"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-col"
 version = "0.1.0"
 dependencies = [
@@ -53,6 +67,14 @@ dependencies = [
 name = "cmd-colrm"
 version = "0.1.0"
 dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-column"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "robust-core",
 ]
 
@@ -137,6 +159,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-fmt"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-fold"
 version = "0.1.0"
 dependencies = [
@@ -170,6 +199,13 @@ name = "cmd-hostname"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-join"
+version = "0.1.0"
+dependencies = [
  "robust-core",
 ]
 
@@ -435,6 +471,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-tr"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-true"
 version = "0.1.0"
 dependencies = [
@@ -562,8 +605,11 @@ dependencies = [
  "cmd-cat",
  "cmd-chmod",
  "cmd-chown",
+ "cmd-cksum",
+ "cmd-cmp",
  "cmd-col",
  "cmd-colrm",
+ "cmd-column",
  "cmd-comm",
  "cmd-csplit",
  "cmd-cut",
@@ -575,11 +621,13 @@ dependencies = [
  "cmd-expr",
  "cmd-factor",
  "cmd-false",
+ "cmd-fmt",
  "cmd-fold",
  "cmd-fsync",
  "cmd-getopt",
  "cmd-head",
  "cmd-hostname",
+ "cmd-join",
  "cmd-jot",
  "cmd-kill",
  "cmd-ln",
@@ -614,6 +662,7 @@ dependencies = [
  "cmd-test",
  "cmd-timeout",
  "cmd-touch",
+ "cmd-tr",
  "cmd-true",
  "cmd-truncate",
  "cmd-tsort",

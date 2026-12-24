@@ -14,10 +14,10 @@
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
-| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 5 | 0 | 30 |
+| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 11 | 0 | 30 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **67** | **0** | **120** |
+| **合計** | | **73** | **0** | **120** |
 
 ---
 
@@ -119,16 +119,16 @@
 | ✅ | `test` (`[`) | G1 | `/usr/src/bin/test` | ○ | POSIX/BSD 条件式パーサ（ファイル・文字列・数値・新旧比較・括弧・`[` 統合） |
 | ✅ | `expr` | G1 | `/usr/src/bin/expr` | ○ | 算術・比較・論理・BRE 正規表現マッチ (`:`)・括弧・終了コード 0/1/2 |
 | ✅ | `printf` | G1 | `/usr/src/usr.bin/printf` | ○ | C 書式変換（幅/精度/`*`/`%b`/エスケープ・フォーマット再利用） |
-| ⬜ | `join` | G1 | `/usr/src/usr.bin/join` | ○ | リレーショナル結合 |
-| ⬜ | `fmt` | G1 | `/usr/src/usr.bin/fmt` | - | 段落整形 |
-| ⬜ | `cmp` | G1 | `/usr/src/usr.bin/cmp` | ○ | `-l`, `-s`, `-x`, `-z`, Capsicum |
-| ⬜ | `cksum` | G1 | `/usr/src/usr.bin/cksum` | - | CRC / `sum` 互換 |
+| ✅ | `join` | G1 | `/usr/src/usr.bin/join` | ○ | `-a`, `-e`, `-i`, `-j`, `-1`, `-2`, `-o`, `-t`, `-v` リレーショナル結合 |
+| ✅ | `fmt` | G1 | `/usr/src/usr.bin/fmt` | - | `-c`, `-n`, `-s`, `-w`, `[goal [max]]` 段落整形 |
+| ✅ | `cmp` | G1 | `/usr/src/usr.bin/cmp` | ○ | `-b`, `-h`, `-i`, `-l`, `-n`, `-s`, `-x`, `-z`, `skip1`/`skip2`, Capsicum |
+| ✅ | `cksum` (`sum`) | G1 | `/usr/src/usr.bin/cksum` | - | POSIX CRC-32 + `-o 1`/`2`/`3`・`sum` 統合・Capsicum |
 | ✅ | `env` | G1 | `/usr/src/usr.bin/env` | ○ | FreeBSD `-S` 文字列分割・`-0`/`-C`/`-i`/`-P`/`-u`/`-v`・終了コード 125/126/127 |
 | ✅ | `xargs` | G1 | `/usr/src/usr.bin/xargs` | ○ | `-0`, `-E`, `-I`, `-J`, `-L`, `-n`, `-s`, `-P`（並列）, `-r`, `-t`, `-p` |
 | ⬜ | `bintrans` (`base64`, `uu*`) | G1 | `/usr/src/usr.bin/bintrans` | ○ | `base64`/`uuencode`/`uudecode`/`qp` 統合 |
 | ⬜ | `md5` (`sha256` 等) | G1 | `/usr/src/sbin/md5` | ○ | 各種ダイジェスト統合、Capsicum |
-| ⬜ | `tr` | G1 | `/usr/src/usr.bin/tr` | ○ | 文字クラス・`-d`・`-s`・`-c` |
-| ⬜ | `column` | G2 | `/usr/src/usr.bin/column` | ○ | `-t`, `-s`, 端末幅取得 |
+| ✅ | `tr` | G1 | `/usr/src/usr.bin/tr` | ○ | `-C`/`-c`/`-d`/`-s`/`-u`・文字クラス `[:...:]`・反復 `[c*n]`・Capsicum |
+| ✅ | `column` | G2 | `/usr/src/usr.bin/column` | ○ | `-t`, `-s`, `-c`, `-x`・`TIOCGWINSZ` 端末幅取得 |
 
 ### ファイル・システム情報（G2）
 

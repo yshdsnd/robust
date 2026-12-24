@@ -14,8 +14,11 @@ default = [
     "cat",
     "chmod",
     "chown",
+    "cksum",
+    "cmp",
     "col",
     "colrm",
+    "column",
     "comm",
     "csplit",
     "cut",
@@ -27,11 +30,13 @@ default = [
     "expr",
     "factor",
     "false",
+    "fmt",
     "fold",
     "fsync",
     "getopt",
     "head",
     "hostname",
+    "join",
     "jot",
     "kill",
     "ln",
@@ -66,6 +71,7 @@ default = [
     "test",
     "timeout",
     "touch",
+    "tr",
     "true",
     "truncate",
     "tsort",
@@ -82,8 +88,11 @@ basename = ["dep:cmd-basename"]
 cat = ["dep:cmd-cat"]
 chmod = ["dep:cmd-chmod"]
 chown = ["dep:cmd-chown"]
+cksum = ["dep:cmd-cksum"]
+cmp = ["dep:cmd-cmp"]
 col = ["dep:cmd-col"]
 colrm = ["dep:cmd-colrm"]
+column = ["dep:cmd-column"]
 comm = ["dep:cmd-comm"]
 csplit = ["dep:cmd-csplit"]
 cut = ["dep:cmd-cut"]
@@ -95,11 +104,13 @@ expand = ["dep:cmd-expand"]
 expr = ["dep:cmd-expr"]
 factor = ["dep:cmd-factor"]
 "false" = ["dep:cmd-false"]
+fmt = ["dep:cmd-fmt"]
 fold = ["dep:cmd-fold"]
 fsync = ["dep:cmd-fsync"]
 getopt = ["dep:cmd-getopt"]
 head = ["dep:cmd-head"]
 hostname = ["dep:cmd-hostname"]
+join = ["dep:cmd-join"]
 jot = ["dep:cmd-jot"]
 kill = ["dep:cmd-kill"]
 ln = ["dep:cmd-ln"]
@@ -134,6 +145,7 @@ tee = ["dep:cmd-tee"]
 test = ["dep:cmd-test"]
 timeout = ["dep:cmd-timeout"]
 touch = ["dep:cmd-touch"]
+tr = ["dep:cmd-tr"]
 "true" = ["dep:cmd-true"]
 truncate = ["dep:cmd-truncate"]
 tsort = ["dep:cmd-tsort"]
@@ -152,8 +164,11 @@ cmd-basename = { path = "../cmd-basename", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
 cmd-chmod = { path = "../cmd-chmod", optional = true }
 cmd-chown = { path = "../cmd-chown", optional = true }
+cmd-cksum = { path = "../cmd-cksum", optional = true }
+cmd-cmp = { path = "../cmd-cmp", optional = true }
 cmd-col = { path = "../cmd-col", optional = true }
 cmd-colrm = { path = "../cmd-colrm", optional = true }
+cmd-column = { path = "../cmd-column", optional = true }
 cmd-comm = { path = "../cmd-comm", optional = true }
 cmd-csplit = { path = "../cmd-csplit", optional = true }
 cmd-cut = { path = "../cmd-cut", optional = true }
@@ -165,11 +180,13 @@ cmd-expand = { path = "../cmd-expand", optional = true }
 cmd-expr = { path = "../cmd-expr", optional = true }
 cmd-factor = { path = "../cmd-factor", optional = true }
 cmd-false = { path = "../cmd-false", optional = true }
+cmd-fmt = { path = "../cmd-fmt", optional = true }
 cmd-fold = { path = "../cmd-fold", optional = true }
 cmd-fsync = { path = "../cmd-fsync", optional = true }
 cmd-getopt = { path = "../cmd-getopt", optional = true }
 cmd-head = { path = "../cmd-head", optional = true }
 cmd-hostname = { path = "../cmd-hostname", optional = true }
+cmd-join = { path = "../cmd-join", optional = true }
 cmd-jot = { path = "../cmd-jot", optional = true }
 cmd-kill = { path = "../cmd-kill", optional = true }
 cmd-ln = { path = "../cmd-ln", optional = true }
@@ -204,6 +221,7 @@ cmd-tee = { path = "../cmd-tee", optional = true }
 cmd-test = { path = "../cmd-test", optional = true }
 cmd-timeout = { path = "../cmd-timeout", optional = true }
 cmd-touch = { path = "../cmd-touch", optional = true }
+cmd-tr = { path = "../cmd-tr", optional = true }
 cmd-true = { path = "../cmd-true", optional = true }
 cmd-truncate = { path = "../cmd-truncate", optional = true }
 cmd-tsort = { path = "../cmd-tsort", optional = true }
