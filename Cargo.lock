@@ -25,6 +25,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-comm"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-dirname"
 version = "0.1.0"
 dependencies = [
@@ -41,6 +48,13 @@ dependencies = [
 
 [[package]]
 name = "cmd-echo"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-expand"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -115,6 +129,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-paste"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-printenv"
 version = "0.1.0"
 dependencies = [
@@ -181,6 +202,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-unexpand"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-uniq"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-wc"
 version = "0.1.0"
 dependencies = [
@@ -215,9 +250,11 @@ dependencies = [
  "cmd-basename",
  "cmd-cat",
  "cmd-colrm",
+ "cmd-comm",
  "cmd-dirname",
  "cmd-domainname",
  "cmd-echo",
+ "cmd-expand",
  "cmd-false",
  "cmd-fold",
  "cmd-fsync",
@@ -227,6 +264,7 @@ dependencies = [
  "cmd-logname",
  "cmd-nologin",
  "cmd-nproc",
+ "cmd-paste",
  "cmd-printenv",
  "cmd-pwd",
  "cmd-realpath",
@@ -236,6 +274,8 @@ dependencies = [
  "cmd-tee",
  "cmd-true",
  "cmd-tty",
+ "cmd-unexpand",
+ "cmd-uniq",
  "cmd-wc",
  "cmd-which",
  "cmd-yes",
