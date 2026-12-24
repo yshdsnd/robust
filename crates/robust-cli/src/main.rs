@@ -9,6 +9,8 @@ const APPLETS: &[&str] = &[
     "basename",
     #[cfg(feature = "cat")]
     "cat",
+    #[cfg(feature = "col")]
+    "col",
     #[cfg(feature = "colrm")]
     "colrm",
     #[cfg(feature = "comm")]
@@ -25,6 +27,8 @@ const APPLETS: &[&str] = &[
     "echo",
     #[cfg(feature = "expand")]
     "expand",
+    #[cfg(feature = "factor")]
+    "factor",
     #[cfg(feature = "false")]
     "false",
     #[cfg(feature = "fold")]
@@ -37,6 +41,8 @@ const APPLETS: &[&str] = &[
     "head",
     #[cfg(feature = "hostname")]
     "hostname",
+    #[cfg(feature = "jot")]
+    "jot",
     #[cfg(feature = "logname")]
     "logname",
     #[cfg(feature = "look")]
@@ -49,6 +55,8 @@ const APPLETS: &[&str] = &[
     "nproc",
     #[cfg(feature = "paste")]
     "paste",
+    #[cfg(feature = "pathchk")]
+    "pathchk",
     #[cfg(feature = "printenv")]
     "printenv",
     #[cfg(feature = "pwd")]
@@ -57,6 +65,8 @@ const APPLETS: &[&str] = &[
     "realpath",
     #[cfg(feature = "rev")]
     "rev",
+    #[cfg(feature = "seq")]
+    "seq",
     #[cfg(feature = "sleep")]
     "sleep",
     #[cfg(feature = "split")]
@@ -67,6 +77,8 @@ const APPLETS: &[&str] = &[
     "tee",
     #[cfg(feature = "true")]
     "true",
+    #[cfg(feature = "tsort")]
+    "tsort",
     #[cfg(feature = "tty")]
     "tty",
     #[cfg(feature = "unexpand")]
@@ -87,6 +99,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "basename" => Some(cmd_basename::run(args)),
         #[cfg(feature = "cat")]
         "cat" => Some(cmd_cat::run(args)),
+        #[cfg(feature = "col")]
+        "col" => Some(cmd_col::run(args)),
         #[cfg(feature = "colrm")]
         "colrm" => Some(cmd_colrm::run(args)),
         #[cfg(feature = "comm")]
@@ -103,6 +117,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "echo" => Some(cmd_echo::run(args)),
         #[cfg(feature = "expand")]
         "expand" => Some(cmd_expand::run(args)),
+        #[cfg(feature = "factor")]
+        "factor" => Some(cmd_factor::run(args)),
         #[cfg(feature = "false")]
         "false" => Some(cmd_false::run(args)),
         #[cfg(feature = "fold")]
@@ -115,6 +131,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "head" => Some(cmd_head::run(args)),
         #[cfg(feature = "hostname")]
         "hostname" => Some(cmd_hostname::run(args)),
+        #[cfg(feature = "jot")]
+        "jot" => Some(cmd_jot::run(args)),
         #[cfg(feature = "logname")]
         "logname" => Some(cmd_logname::run(args)),
         #[cfg(feature = "look")]
@@ -127,6 +145,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "nproc" => Some(cmd_nproc::run(args)),
         #[cfg(feature = "paste")]
         "paste" => Some(cmd_paste::run(args)),
+        #[cfg(feature = "pathchk")]
+        "pathchk" => Some(cmd_pathchk::run(args)),
         #[cfg(feature = "printenv")]
         "printenv" => Some(cmd_printenv::run(args)),
         #[cfg(feature = "pwd")]
@@ -135,6 +155,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "realpath" => Some(cmd_realpath::run(args)),
         #[cfg(feature = "rev")]
         "rev" => Some(cmd_rev::run(args)),
+        #[cfg(feature = "seq")]
+        "seq" => Some(cmd_seq::run(args)),
         #[cfg(feature = "sleep")]
         "sleep" => Some(cmd_sleep::run(args)),
         #[cfg(feature = "split")]
@@ -145,6 +167,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "tee" => Some(cmd_tee::run(args)),
         #[cfg(feature = "true")]
         "true" => Some(cmd_true::run(args)),
+        #[cfg(feature = "tsort")]
+        "tsort" => Some(cmd_tsort::run(args)),
         #[cfg(feature = "tty")]
         "tty" => Some(cmd_tty::run(args)),
         #[cfg(feature = "unexpand")]
