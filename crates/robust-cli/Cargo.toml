@@ -11,6 +11,7 @@ path = "src/main.rs"
 [features]
 default = [
     "basename",
+    "bintrans",
     "cat",
     "chmod",
     "chown",
@@ -43,6 +44,7 @@ default = [
     "lockf",
     "logname",
     "look",
+    "md5",
     "mkdir",
     "mkfifo",
     "mktemp",
@@ -85,6 +87,7 @@ default = [
     "yes",
 ]
 basename = ["dep:cmd-basename"]
+bintrans = ["dep:cmd-bintrans"]
 cat = ["dep:cmd-cat"]
 chmod = ["dep:cmd-chmod"]
 chown = ["dep:cmd-chown"]
@@ -117,6 +120,7 @@ ln = ["dep:cmd-ln"]
 lockf = ["dep:cmd-lockf"]
 logname = ["dep:cmd-logname"]
 look = ["dep:cmd-look"]
+md5 = ["dep:cmd-md5"]
 mkdir = ["dep:cmd-mkdir"]
 mkfifo = ["dep:cmd-mkfifo"]
 mktemp = ["dep:cmd-mktemp"]
@@ -161,6 +165,7 @@ yes = ["dep:cmd-yes"]
 [dependencies]
 robust-core = { path = "../robust-core" }
 cmd-basename = { path = "../cmd-basename", optional = true }
+cmd-bintrans = { path = "../cmd-bintrans", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
 cmd-chmod = { path = "../cmd-chmod", optional = true }
 cmd-chown = { path = "../cmd-chown", optional = true }
@@ -193,6 +198,7 @@ cmd-ln = { path = "../cmd-ln", optional = true }
 cmd-lockf = { path = "../cmd-lockf", optional = true }
 cmd-logname = { path = "../cmd-logname", optional = true }
 cmd-look = { path = "../cmd-look", optional = true }
+cmd-md5 = { path = "../cmd-md5", optional = true }
 cmd-mkdir = { path = "../cmd-mkdir", optional = true }
 cmd-mkfifo = { path = "../cmd-mkfifo", optional = true }
 cmd-mktemp = { path = "../cmd-mktemp", optional = true }

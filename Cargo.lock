@@ -19,6 +19,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-bintrans"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-cat"
 version = "0.1.0"
 dependencies = [
@@ -250,6 +257,13 @@ dependencies = [
 
 [[package]]
 name = "cmd-look"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-md5"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -602,6 +616,7 @@ name = "robust-cli"
 version = "0.1.0"
 dependencies = [
  "cmd-basename",
+ "cmd-bintrans",
  "cmd-cat",
  "cmd-chmod",
  "cmd-chown",
@@ -634,6 +649,7 @@ dependencies = [
  "cmd-lockf",
  "cmd-logname",
  "cmd-look",
+ "cmd-md5",
  "cmd-mkdir",
  "cmd-mkfifo",
  "cmd-mktemp",

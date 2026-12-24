@@ -7,8 +7,16 @@ use std::process::ExitCode;
 const APPLETS: &[&str] = &[
     #[cfg(feature = "test")]
     "[",
+    #[cfg(feature = "bintrans")]
+    "b64decode",
+    #[cfg(feature = "bintrans")]
+    "b64encode",
+    #[cfg(feature = "bintrans")]
+    "base64",
     #[cfg(feature = "basename")]
     "basename",
+    #[cfg(feature = "bintrans")]
+    "bintrans",
     #[cfg(feature = "cat")]
     "cat",
     #[cfg(feature = "chown")]
@@ -77,6 +85,10 @@ const APPLETS: &[&str] = &[
     "logname",
     #[cfg(feature = "look")]
     "look",
+    #[cfg(feature = "md5")]
+    "md5",
+    #[cfg(feature = "md5")]
+    "md5sum",
     #[cfg(feature = "mkdir")]
     "mkdir",
     #[cfg(feature = "mkfifo")]
@@ -117,6 +129,26 @@ const APPLETS: &[&str] = &[
     "rmdir",
     #[cfg(feature = "seq")]
     "seq",
+    #[cfg(feature = "md5")]
+    "sha1",
+    #[cfg(feature = "md5")]
+    "sha1sum",
+    #[cfg(feature = "md5")]
+    "sha224",
+    #[cfg(feature = "md5")]
+    "sha224sum",
+    #[cfg(feature = "md5")]
+    "sha256",
+    #[cfg(feature = "md5")]
+    "sha256sum",
+    #[cfg(feature = "md5")]
+    "sha384",
+    #[cfg(feature = "md5")]
+    "sha384sum",
+    #[cfg(feature = "md5")]
+    "sha512",
+    #[cfg(feature = "md5")]
+    "sha512sum",
     #[cfg(feature = "sleep")]
     "sleep",
     #[cfg(feature = "split")]
@@ -151,6 +183,10 @@ const APPLETS: &[&str] = &[
     "uniq",
     #[cfg(feature = "rm")]
     "unlink",
+    #[cfg(feature = "bintrans")]
+    "uudecode",
+    #[cfg(feature = "bintrans")]
+    "uuencode",
     #[cfg(feature = "uuidgen")]
     "uuidgen",
     #[cfg(feature = "wc")]
@@ -167,8 +203,16 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
     match cmd {
         #[cfg(feature = "test")]
         "[" => Some(cmd_test::run_bracket(args)),
+        #[cfg(feature = "bintrans")]
+        "b64decode" => Some(cmd_bintrans::run_uudecode(args, true)),
+        #[cfg(feature = "bintrans")]
+        "b64encode" => Some(cmd_bintrans::run_uuencode(args, true)),
+        #[cfg(feature = "bintrans")]
+        "base64" => Some(cmd_bintrans::run_base64(args)),
         #[cfg(feature = "basename")]
         "basename" => Some(cmd_basename::run(args)),
+        #[cfg(feature = "bintrans")]
+        "bintrans" => Some(cmd_bintrans::run(args)),
         #[cfg(feature = "cat")]
         "cat" => Some(cmd_cat::run(args)),
         #[cfg(feature = "chown")]
@@ -237,6 +281,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "logname" => Some(cmd_logname::run(args)),
         #[cfg(feature = "look")]
         "look" => Some(cmd_look::run(args)),
+        #[cfg(feature = "md5")]
+        "md5" => Some(cmd_md5::run(args)),
+        #[cfg(feature = "md5")]
+        "md5sum" => Some(cmd_md5::run_md5sum(args)),
         #[cfg(feature = "mkdir")]
         "mkdir" => Some(cmd_mkdir::run(args)),
         #[cfg(feature = "mkfifo")]
@@ -277,6 +325,26 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "rmdir" => Some(cmd_rmdir::run(args)),
         #[cfg(feature = "seq")]
         "seq" => Some(cmd_seq::run(args)),
+        #[cfg(feature = "md5")]
+        "sha1" => Some(cmd_md5::run_sha1(args)),
+        #[cfg(feature = "md5")]
+        "sha1sum" => Some(cmd_md5::run_sha1sum(args)),
+        #[cfg(feature = "md5")]
+        "sha224" => Some(cmd_md5::run_sha224(args)),
+        #[cfg(feature = "md5")]
+        "sha224sum" => Some(cmd_md5::run_sha224sum(args)),
+        #[cfg(feature = "md5")]
+        "sha256" => Some(cmd_md5::run_sha256(args)),
+        #[cfg(feature = "md5")]
+        "sha256sum" => Some(cmd_md5::run_sha256sum(args)),
+        #[cfg(feature = "md5")]
+        "sha384" => Some(cmd_md5::run_sha384(args)),
+        #[cfg(feature = "md5")]
+        "sha384sum" => Some(cmd_md5::run_sha384sum(args)),
+        #[cfg(feature = "md5")]
+        "sha512" => Some(cmd_md5::run_sha512(args)),
+        #[cfg(feature = "md5")]
+        "sha512sum" => Some(cmd_md5::run_sha512sum(args)),
         #[cfg(feature = "sleep")]
         "sleep" => Some(cmd_sleep::run(args)),
         #[cfg(feature = "split")]
@@ -311,6 +379,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "uniq" => Some(cmd_uniq::run(args)),
         #[cfg(feature = "rm")]
         "unlink" => Some(cmd_rm::run_unlink(args)),
+        #[cfg(feature = "bintrans")]
+        "uudecode" => Some(cmd_bintrans::run_uudecode(args, false)),
+        #[cfg(feature = "bintrans")]
+        "uuencode" => Some(cmd_bintrans::run_uuencode(args, false)),
         #[cfg(feature = "uuidgen")]
         "uuidgen" => Some(cmd_uuidgen::run(args)),
         #[cfg(feature = "wc")]
