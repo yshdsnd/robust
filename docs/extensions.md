@@ -36,15 +36,15 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 
 | 状態 | コマンド | 拡張オプション | 内容 |
 | :---: | :--- | :--- | :--- |
-| ⬜ | `tsort` | `--unicode`, `--json`, `--dot`, `--mermaid` | 全角スペース等の Unicode 空白区切り対応 / ソート結果と検出サイクルの JSON 出力 / Graphviz DOT・Mermaid (`flowchart TD`) 形式でのグラフ出力 |
-| ⬜ | `wc` | `--json`, `--parallel` | ファイル別・合計の構造化 JSON 出力 / 複数ファイル・大容量入力の並列カウント |
-| ⬜ | `cat` | `--color` | `-v` / `-E` / `-T` / `-A` での不可視文字・行末 `$`・タブ `^I` を色分け強調 |
+| ✅ | `tsort` | `--unicode`, `--json`, `--dot`, `--mermaid`, `--help` | 全角スペース等の Unicode 空白区切り対応 / ソート結果と検出サイクルの JSON 出力 / Graphviz DOT・Mermaid (`flowchart TD`) 形式でのグラフ出力 |
+| 🚧 | `wc` | `--json` (✅), `--help` (✅), `--parallel` (⬜) | ファイル別・合計の構造化 JSON 出力 / 複数ファイル・大容量入力の並列カウント |
+| ✅ | `cat` | `--color[=auto\|always\|never]`, `--help` | `-v` / `-E` / `-T` / `-A` での不可視文字・行末 `$`・タブ `^I` を色分け強調 |
 | ⬜ | `rev` | `--grapheme` | UTF-8 書記素クラスタ単位で反転（絵文字 ZWJ・結合濁点等を壊さない） |
 | ⬜ | `fold` | `--unicode` | East Asian Width に基づく全角幅 2 の厳密折り返し |
 | ⬜ | `colrm` | `--unicode` | East Asian Width に基づく全角幅 2 のカラム削除 |
 | ⬜ | `expand` / `unexpand` | `--unicode` | 全角幅 2 を考慮したタブ展開・圧縮 |
 | ⬜ | `cut` | `--complement`, `--output-delimiter=<str>` | 指定外フィールドの抽出・出力区切り文字列の任意指定 |
-| ⬜ | `uniq` | `--json` | 各行と出現回数の JSON 配列出力 |
+| ✅ | `uniq` | `--json`, `--help` | 各行と出現回数の JSON 配列出力 |
 | ⬜ | `head` / `tail` | `--color` | 複数ファイル時の `==> filename <==` ヘッダ色付け |
 | ⬜ | `grep` | `--parallel`, `--json` | マルチスレッド並列検索・マッチ行/位置の JSON 出力 |
 | ⬜ | `sort` | `--parallel` | 並列マージソート |
@@ -68,3 +68,13 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | ⬜ | `ps` / `pgrep` | `--json`, `--tree` | プロセス一覧・検索結果の構造化 JSON 出力 / 親子関係ツリー表示 |
 | ⬜ | `find` | `--parallel`, `--json` | 並列ディレクトリ走査・結果の JSON 出力 |
 | ⬜ | `md5` / `sha256` / `cksum` | `--parallel`, `--json` | 複数ファイルの並列ハッシュ計算・JSON 出力 |
+
+---
+
+## 4. ROBUST 独自アプレット（FreeBSD 非標準・実用追加）
+
+ワンバイナリで極小 Jail やレスキュー環境を完結させるための、ROBUST オリジナルの軽量アプレット構想（Cargo Feature Flag で着脱可能）。
+
+| 状態 | アプレット名 | 概要 |
+| :---: | :--- | :--- |
+| ⬜ | **`rustee`** | **Rust + FreeBSD `ee`** に由来する超軽量コンソールテキストエディタ（600〜800 LOC 規模・外部依存ゼロ）。`termios` + ANSI 直描画・UTF-8 対応・画面下ショートカット常時表示（保存・終了・検索・行ジャンプ・行切り取り）で、Jail 内の設定ファイル編集を `vi`/`ee` なしで完結させる。 |

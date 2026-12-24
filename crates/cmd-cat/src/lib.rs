@@ -4,9 +4,17 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use robust_core::CmdResult;
+use robust_core::{CmdResult, stdout_is_tty};
 
 const SUPPORTED_FLAGS: &str = "belnstuvAET";
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ColorMode {
+    #[default]
+    Never,
+    Auto,
+    Always,
+}
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct CatOptions {
@@ -18,6 +26,16 @@ pub struct CatOptions {
     pub tflag: bool,
     pub uflag: bool,
     pub vflag: bool,
+    pub color: ColorMode,
+    pub help: bool,
+}
+
+fn print_help() {
+    println!("usage: cat [-{SUPPORTED_FLAGS}] [file ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --color[=WHEN]   Colorize invisible markers (-v/-E/-T/-A): auto, always, never");
+    println!("  --help           Display this help message");
 }
 
 impl CatOptions {
@@ -47,6 +65,19 @@ pub fn parse_args(args: &[OsString]) -> Result<(CatOptions, Vec<OsString>), u8> 
             let bytes = os_str_bytes(arg);
             if bytes.as_ref() == b"--" {
                 parsing_opts = false;
+                continue;
+            }
+            if bytes.starts_with(b"--") {
+                match bytes.as_ref() {
+                    b"--help" => {
+                        opts.help = true;
+                        return Ok((opts, Vec::new()));
+                    }
+                    b"--color" | b"--color=auto" => opts.color = ColorMode::Auto,
+                    b"--color=always" => opts.color = ColorMode::Always,
+                    b"--color=never" => opts.color = ColorMode::Never,
+                    _ => return Err(b'-'),
+                }
                 continue;
             }
             if bytes.len() > 1 && bytes[0] == b'-' {
@@ -185,29 +216,59 @@ pub fn cook_cat<R: Read, W: Write + ?Sized>(
                 }
             }
 
+            let use_color = match opts.color {
+                ColorMode::Always => true,
+                ColorMode::Auto => stdout_is_tty(),
+                ColorMode::Never => false,
+            };
+
             if ch == b'\n' {
                 if opts.eflag {
-                    out.write_all(b"$")?;
+                    if use_color {
+                        out.write_all(b"\x1b[36m$\x1b[0m")?;
+                    } else {
+                        out.write_all(b"$")?;
+                    }
                 }
                 out.write_all(b"\n")?;
             } else if ch == b'\t' {
                 if opts.tflag {
-                    out.write_all(b"^I")?;
+                    if use_color {
+                        out.write_all(b"\x1b[33m^I\x1b[0m")?;
+                    } else {
+                        out.write_all(b"^I")?;
+                    }
                 } else {
                     out.write_all(b"\t")?;
                 }
             } else if opts.vflag {
                 let mut b = ch;
-                if b >= 0x80 {
-                    out.write_all(b"M-")?;
+                let high = b >= 0x80;
+                if high {
+                    if use_color {
+                        out.write_all(b"\x1b[31mM-")?;
+                    } else {
+                        out.write_all(b"M-")?;
+                    }
                     b &= 0x7f;
                 }
                 if b < 0x20 {
-                    out.write_all(&[b'^', b | 0x40])?;
+                    if use_color && !high {
+                        out.write_all(&[0x1b, b'[', b'3', b'5', b'm', b'^', b | 0x40, 0x1b, b'[', b'0', b'm'])?;
+                    } else {
+                        out.write_all(&[b'^', b | 0x40])?;
+                    }
                 } else if b == 0x7f {
-                    out.write_all(b"^?")?;
+                    if use_color && !high {
+                        out.write_all(b"\x1b[35m^?\x1b[0m")?;
+                    } else {
+                        out.write_all(b"^?")?;
+                    }
                 } else {
                     out.write_all(&[b])?;
+                }
+                if high && use_color {
+                    out.write_all(b"\x1b[0m")?;
                 }
             } else {
                 out.write_all(&[ch])?;
@@ -263,6 +324,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
             return ExitCode::FAILURE;
         }
     };
+
+    if opts.help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
 
     if opts.lflag {
         if let Err(e) = lock_stdout() {

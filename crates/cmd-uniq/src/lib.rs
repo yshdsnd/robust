@@ -4,7 +4,7 @@ use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use robust_core::{CmdResult, os_str_bytes};
+use robust_core::{CmdResult, json_quote, os_str_bytes};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum AllRepeated {
@@ -24,6 +24,16 @@ pub struct UniqOptions {
     pub all_repeated: AllRepeated,
     pub skip_fields: usize,
     pub skip_chars: usize,
+    pub json: bool,
+    pub help: bool,
+}
+
+fn print_help() {
+    println!("usage: uniq [-cdiu] [-D[septype]] [-f fields] [-s chars] [input [output]]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --json    Output lines and occurrence counts as a JSON array");
+    println!("  --help    Display this help message");
 }
 
 #[derive(Debug)]
@@ -83,7 +93,12 @@ fn parse_args(args: &[OsString]) -> Result<(UniqOptions, Option<OsString>, Optio
         }
         if bytes.starts_with(b"--") {
             let s = normalized[i].to_str().ok_or(ParseError::Usage)?;
-            if s == "--count" {
+            if s == "--help" {
+                opts.help = true;
+                return Ok((opts, None, None));
+            } else if s == "--json" {
+                opts.json = true;
+            } else if s == "--count" {
                 opts.count = true;
             } else if s == "--repeated" {
                 opts.repeated = true;
@@ -323,6 +338,55 @@ pub fn uniq_stream<R: Read, W: Write>(
     out.flush()
 }
 
+fn uniq_json_stream<R: Read, W: Write>(
+    reader: R,
+    out: &mut W,
+    opts: UniqOptions,
+) -> io::Result<()> {
+    let mut br = BufReader::new(reader);
+    let mut groups: Vec<(u64, String)> = Vec::new();
+    let mut prevline = Vec::new();
+    if br.read_until(b'\n', &mut prevline)? > 0 {
+        let mut prev_key = key_for_line(&prevline, opts);
+        let mut count: u64 = 1;
+        let mut thisline = Vec::new();
+        loop {
+            thisline.clear();
+            if br.read_until(b'\n', &mut thisline)? == 0 {
+                break;
+            }
+            let this_key = key_for_line(&thisline, opts);
+            if this_key == prev_key {
+                count += 1;
+            } else {
+                let include = (!opts.repeated || count > 1) && (!opts.unique || count == 1);
+                if include {
+                    let trimmed = prevline.strip_suffix(b"\n").unwrap_or(&prevline);
+                    groups.push((count, String::from_utf8_lossy(trimmed).into_owned()));
+                }
+                std::mem::swap(&mut prevline, &mut thisline);
+                prev_key = this_key;
+                count = 1;
+            }
+        }
+        let include = (!opts.repeated || count > 1) && (!opts.unique || count == 1);
+        if include {
+            let trimmed = prevline.strip_suffix(b"\n").unwrap_or(&prevline);
+            groups.push((count, String::from_utf8_lossy(trimmed).into_owned()));
+        }
+    }
+
+    write!(out, "[")?;
+    for (idx, (cnt, line)) in groups.iter().enumerate() {
+        if idx > 0 {
+            write!(out, ",")?;
+        }
+        write!(out, "{{\"count\":{cnt},\"line\":{}}}", json_quote(line))?;
+    }
+    writeln!(out, "]")?;
+    out.flush()
+}
+
 pub fn run(args: &[OsString]) -> CmdResult {
     let (opts, input, output) = match parse_args(args) {
         Ok(parsed) => parsed,
@@ -339,6 +403,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
             return ExitCode::FAILURE;
         }
     };
+
+    if opts.help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
 
     let reader: Box<dyn Read> = match input {
         Some(ref p) if p != "-" => match File::open(Path::new(p)) {
@@ -367,7 +436,12 @@ pub fn run(args: &[OsString]) -> CmdResult {
         return ExitCode::FAILURE;
     }
 
-    if let Err(e) = uniq_stream(reader, &mut writer, opts) {
+    let res = if opts.json {
+        uniq_json_stream(reader, &mut writer, opts)
+    } else {
+        uniq_stream(reader, &mut writer, opts)
+    };
+    if let Err(e) = res {
         eprintln!("uniq: {e}");
         return ExitCode::FAILURE;
     }

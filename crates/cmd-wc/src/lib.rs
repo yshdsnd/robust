@@ -4,7 +4,7 @@ use std::io::{self, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use robust_core::{CmdResult, os_str_bytes};
+use robust_core::{CmdResult, json_quote, os_str_bytes};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct WcOptions {
@@ -13,6 +13,16 @@ pub struct WcOptions {
     pub bytes: bool,
     pub chars: bool,
     pub longest_line: bool,
+    pub json: bool,
+    pub help: bool,
+}
+
+fn print_help() {
+    println!("usage: wc [-c | -m] [-Llw] [file ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --json    Output counts in structured JSON format");
+    println!("  --help    Display this help message");
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +42,18 @@ fn parse_args(args: &[OsString]) -> Result<(WcOptions, Vec<OsString>), ()> {
         if bytes.as_ref() == b"--" {
             i += 1;
             break;
+        }
+        if bytes.starts_with(b"--") {
+            match bytes.as_ref() {
+                b"--help" => {
+                    opts.help = true;
+                    return Ok((opts, Vec::new()));
+                }
+                b"--json" => opts.json = true,
+                _ => return Err(()),
+            }
+            i += 1;
+            continue;
         }
         if bytes.len() > 1 && bytes[0] == b'-' {
             for &ch in &bytes[1..] {
@@ -217,6 +239,48 @@ fn show_count<W: Write>(
     out.write_all(b"\n")
 }
 
+fn write_count_json_obj<W: Write>(
+    out: &mut W,
+    opts: WcOptions,
+    c: Counts,
+    name: Option<&str>,
+) -> io::Result<()> {
+    write!(out, "{{")?;
+    let mut first = true;
+    let mut sep = |out: &mut W| -> io::Result<()> {
+        if !first {
+            write!(out, ",")?;
+        }
+        first = false;
+        Ok(())
+    };
+    if let Some(n) = name {
+        sep(out)?;
+        write!(out, "\"name\":{}", json_quote(n))?;
+    }
+    if opts.lines {
+        sep(out)?;
+        write!(out, "\"lines\":{}", c.lines)?;
+    }
+    if opts.words {
+        sep(out)?;
+        write!(out, "\"words\":{}", c.words)?;
+    }
+    if opts.bytes {
+        sep(out)?;
+        write!(out, "\"bytes\":{}", c.chars_or_bytes)?;
+    }
+    if opts.chars {
+        sep(out)?;
+        write!(out, "\"chars\":{}", c.chars_or_bytes)?;
+    }
+    if opts.longest_line {
+        sep(out)?;
+        write!(out, "\"longest_line\":{}", c.longest_line)?;
+    }
+    write!(out, "}}")
+}
+
 pub fn run(args: &[OsString]) -> CmdResult {
     let (opts, files) = match parse_args(args) {
         Ok(parsed) => parsed,
@@ -225,6 +289,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
             return ExitCode::FAILURE;
         }
     };
+
+    if opts.help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
 
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
@@ -237,7 +306,14 @@ pub fn run(args: &[OsString]) -> CmdResult {
         let stdin = io::stdin();
         match count_reader(stdin.lock(), opts) {
             Ok(c) => {
-                if let Err(e) = show_count(&mut out, opts, c, None).and_then(|()| out.flush()) {
+                let res = if opts.json {
+                    write_count_json_obj(&mut out, opts, c, None)
+                        .and_then(|()| writeln!(out))
+                        .and_then(|()| out.flush())
+                } else {
+                    show_count(&mut out, opts, c, None).and_then(|()| out.flush())
+                };
+                if let Err(e) = res {
                     eprintln!("wc: stdout: {e}");
                     return ExitCode::FAILURE;
                 }
@@ -252,6 +328,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
 
     let mut total = Counts::default();
     let mut exit_code = ExitCode::SUCCESS;
+    let mut json_entries: Vec<(String, Counts)> = Vec::new();
 
     for arg in &files {
         let path = Path::new(arg);
@@ -285,7 +362,9 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 if c.longest_line > total.longest_line {
                     total.longest_line = c.longest_line;
                 }
-                if let Err(e) = show_count(&mut out, opts, c, Some(&os_str_bytes(arg))) {
+                if opts.json {
+                    json_entries.push((arg.to_string_lossy().into_owned(), c));
+                } else if let Err(e) = show_count(&mut out, opts, c, Some(&os_str_bytes(arg))) {
                     eprintln!("wc: stdout: {e}");
                     return ExitCode::FAILURE;
                 }
@@ -295,6 +374,30 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 exit_code = ExitCode::FAILURE;
             }
         }
+    }
+
+    if opts.json {
+        let res = (|| -> io::Result<()> {
+            write!(out, "{{\"files\":[")?;
+            for (idx, (name, c)) in json_entries.iter().enumerate() {
+                if idx > 0 {
+                    write!(out, ",")?;
+                }
+                write_count_json_obj(&mut out, opts, *c, Some(name))?;
+            }
+            write!(out, "]")?;
+            if files.len() > 1 {
+                write!(out, ",\"total\":")?;
+                write_count_json_obj(&mut out, opts, total, None)?;
+            }
+            writeln!(out, "}}")?;
+            out.flush()
+        })();
+        if let Err(e) = res {
+            eprintln!("wc: stdout: {e}");
+            return ExitCode::FAILURE;
+        }
+        return exit_code;
     }
 
     if files.len() > 1 {
@@ -324,6 +427,7 @@ mod tests {
             bytes: true,
             chars: false,
             longest_line: true,
+            ..WcOptions::default()
         };
         let c = count_reader(&b"hello world\nfoo\n"[..], opts).unwrap();
         assert_eq!(c.lines, 2);
