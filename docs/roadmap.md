@@ -12,12 +12,12 @@
 
 | フェーズ | 難易度目安 | 完了 | 作業中 | 対象数 |
 | :--- | :--- | ---: | ---: | ---: |
-| **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 22 | 0 | 22 |
-| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 35 | 0 | 35 |
-| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 26 |
-| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 18 |
+| **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 22 | 0 | 23 |
+| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 35 | 0 | 39 |
+| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 30 |
+| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **57** | **0** | **109** |
+| **合計** | | **57** | **0** | **120** |
 
 ---
 
@@ -49,6 +49,7 @@
 | ✅ | `tty` | G2 | `/usr/src/usr.bin/tty` | - | `-s`, `ttyname(3)`, 終了コード 0/1/2 対応 |
 | ✅ | `fsync` | G2 | `/usr/src/usr.bin/fsync` | - | `O_NONBLOCK` + `fsync(2)`, `sysexits(3)` 対応 |
 | ✅ | `nologin` | G2 | `/usr/src/usr.sbin/nologin` | - | `syslog(LOG_AUTH)` + 終了コード 1 |
+| ⬜ | `uuidgen` | G1 | `/usr/src/bin/uuidgen` | - | UUID v4 生成（`-n`, `-o`, `-1`） |
 
 ---
 
@@ -100,6 +101,10 @@
 | ✅ | `nice` | G2 | `/usr/src/usr.bin/nice` | - | `-n`, 旧形式 `-N`/`--N`・`getpriority`/`setpriority`・終了コード 126/127 |
 | ✅ | `nohup` | G2 | `/usr/src/usr.bin/nohup` | - | `SIGHUP` 無視 + `nohup.out`（`$HOME` フォールバック）・終了コード 126/127 |
 | ✅ | `timeout` | G2 | `/usr/src/bin/timeout` | ○ | `-f`/`--foreground`, `-k`/`--kill-after`, `-p`/`--preserve-status`, `-s`/`--signal`, `-v`/`--verbose` |
+| ⬜ | `renice` | G2 | `/usr/src/usr.bin/renice` | - | **POSIX** — 実行中プロセスの優先度変更（`-n`, `-g`/`-p`/`-u`） |
+| ⬜ | `lockf` | G2 | `/usr/src/usr.bin/lockf` | ○ | ファイルロック付き実行（`-k`, `-n`, `-s`, `-t`, `-w`） |
+| ⬜ | `pwait` | G2 | `/usr/src/bin/pwait` | ○ | 指定 PID の終了待ち（`-o`, `-t`, `-v`・`kqueue`/ポーリング分岐） |
+| ⬜ | `tabs` | G2 | `/usr/src/usr.bin/tabs` | - | **POSIX** — 端末タブストップ設定 |
 
 ---
 
@@ -142,6 +147,10 @@
 | ⬜ | `tail` | G2 | `/usr/src/usr.bin/tail` | ○ | `-f`/`-F`（`kqueue`/`statfs` 分岐） |
 | ⬜ | `xinstall` (`install`) | G2 | `/usr/src/usr.bin/xinstall` | ○ | `-d`, `-m`, `-o`, `-g`, `-C`, `chflags` |
 | ⬜ | `stty` | G2 | `/usr/src/bin/stty` | - | `termios` 制御 |
+| ⬜ | `pkill` (`pgrep`) | G2 | `/usr/src/bin/pkill` | ○ | パターンによるプロセス検索・シグナル送信（FreeBSD `sysctl`/Linux `/proc` 分岐） |
+| ⬜ | `killall` | G2 | `/usr/src/usr.bin/killall` | - | プロセス名指定での終了（`ps`/`pkill` とプロセス取得基盤共有） |
+| ⬜ | `getconf` | G2 | `/usr/src/usr.bin/getconf` | - | **POSIX** — `sysconf`/`pathconf`/`confstr` 定数取得 |
+| ⬜ | `getent` | G2 | `/usr/src/usr.bin/getent` | - | `passwd`/`group`/`hosts`/`services` 等 DB 検索 |
 
 ---
 
@@ -169,6 +178,8 @@
 | ⬜ | `vis` / `unvis` | G1 | `/usr/src/usr.bin/vis` | - | 可視化エンコード/デコード |
 | ⬜ | `strings` | G1 | `/usr/src/usr.bin/strings` | - | バイナリ内文字列抽出 |
 | ⬜ | `rs` | G1 | `/usr/src/usr.bin/rs` | ○ | データ配列整形 |
+| ⬜ | `ps` | G2 | `/usr/src/bin/ps` | - | **POSIX** — プロセス一覧（FreeBSD `sysctl KERN_PROC`/Linux `/proc`・`--json`/`--tree` 候補） |
+| ⬜ | `pr` | G1 | `/usr/src/usr.bin/pr` | ○ | **POSIX** — テキストページ整形・多段組・ヘッダ付与 |
 
 ---
 
