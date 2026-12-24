@@ -4,9 +4,17 @@ use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use robust_core::{CmdResult, os_str_bytes};
+use robust_core::{CmdResult, char_display_width, os_str_bytes};
 
 const MAX_STOPS: usize = 100;
+
+fn print_help() {
+    println!("usage: expand [-t tablist] [file ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --unicode   Compute column width using East Asian Width (fullwidth = 2)");
+    println!("  --help      Display this help message");
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum ParseError {
@@ -54,8 +62,9 @@ fn parse_stops(spec: &str) -> Result<Vec<usize>, ParseError> {
     Ok(stops)
 }
 
-fn parse_args(args: &[OsString]) -> Result<(Vec<usize>, Vec<OsString>), ParseError> {
+fn parse_args(args: &[OsString]) -> Result<(Vec<usize>, bool, bool, Vec<OsString>), ParseError> {
     let mut stops: Vec<usize> = Vec::new();
+    let mut unicode = false;
     let mut i = 0;
 
     // Handle obsolete syntax: expand -4,8 ...
@@ -75,6 +84,15 @@ fn parse_args(args: &[OsString]) -> Result<(Vec<usize>, Vec<OsString>), ParseErr
         if bytes.as_ref() == b"--" {
             i += 1;
             break;
+        }
+        if bytes.starts_with(b"--") {
+            match bytes.as_ref() {
+                b"--help" => return Ok((Vec::new(), false, true, Vec::new())),
+                b"--unicode" => unicode = true,
+                _ => return Err(ParseError::Usage),
+            }
+            i += 1;
+            continue;
         }
         if bytes.len() > 1 && bytes[0] == b'-' {
             if bytes[1] == b't' {
@@ -97,13 +115,22 @@ fn parse_args(args: &[OsString]) -> Result<(Vec<usize>, Vec<OsString>), ParseErr
         }
     }
 
-    Ok((stops, args[i..].to_vec()))
+    Ok((stops, unicode, false, args[i..].to_vec()))
 }
 
 pub fn expand_stream<R: Read, W: Write>(
     reader: R,
     out: &mut W,
     stops: &[usize],
+) -> io::Result<()> {
+    expand_stream_ext(reader, out, stops, false)
+}
+
+pub fn expand_stream_ext<R: Read, W: Write>(
+    reader: R,
+    out: &mut W,
+    stops: &[usize],
+    unicode: bool,
 ) -> io::Result<()> {
     let mut br = BufReader::new(reader);
     let mut line = String::new();
@@ -156,7 +183,9 @@ pub fn expand_stream<R: Read, W: Write>(
                 }
                 _ => {
                     out.write_all(ch.encode_utf8(&mut enc).as_bytes())?;
-                    if !ch.is_control() {
+                    if unicode {
+                        col += char_display_width(ch);
+                    } else if !ch.is_control() {
                         col += 1;
                     }
                 }
@@ -168,7 +197,7 @@ pub fn expand_stream<R: Read, W: Write>(
 }
 
 pub fn run(args: &[OsString]) -> CmdResult {
-    let (stops, files) = match parse_args(args) {
+    let (stops, unicode, help, files) = match parse_args(args) {
         Ok(parsed) => parsed,
         Err(ParseError::Usage) => {
             eprintln!("usage: expand [-t tablist] [file ...]");
@@ -184,6 +213,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
         }
     };
 
+    if help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
+
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
 
@@ -193,7 +227,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
             return ExitCode::FAILURE;
         }
         let stdin = io::stdin();
-        if let Err(e) = expand_stream(stdin.lock(), &mut out, &stops) {
+        if let Err(e) = expand_stream_ext(stdin.lock(), &mut out, &stops, unicode) {
             eprintln!("expand: stdin: {e}");
             return ExitCode::FAILURE;
         }
@@ -205,7 +239,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
         let path = Path::new(arg);
         match File::open(path) {
             Ok(file) => {
-                if let Err(e) = expand_stream(file, &mut out, &stops) {
+                if let Err(e) = expand_stream_ext(file, &mut out, &stops, unicode) {
                     eprintln!("expand: {}: {e}", path.display());
                     exit_code = ExitCode::FAILURE;
                 }

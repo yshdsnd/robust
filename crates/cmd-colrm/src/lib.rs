@@ -2,9 +2,17 @@ use std::ffi::OsString;
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::process::ExitCode;
 
-use robust_core::CmdResult;
+use robust_core::{CmdResult, char_display_width as unicode_width};
 
 const TAB: u64 = 8;
+
+fn print_help() {
+    println!("usage: colrm [start [stop]]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --unicode   Compute column width using East Asian Width (fullwidth = 2)");
+    println!("  --help      Display this help message");
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum ParseError {
@@ -20,13 +28,22 @@ fn parse_col(s: &str) -> Result<u64, ParseError> {
     }
 }
 
-fn parse_args(args: &[OsString]) -> Result<(u64, u64), ParseError> {
+fn parse_args(args: &[OsString]) -> Result<(u64, u64, bool, bool), ParseError> {
+    let mut unicode = false;
     let mut i = 0;
     while i < args.len() {
         let s = args[i].to_str().ok_or(ParseError::Usage)?;
         if s == "--" {
             i += 1;
             break;
+        }
+        if s == "--help" {
+            return Ok((0, 0, false, true));
+        }
+        if s == "--unicode" {
+            unicode = true;
+            i += 1;
+            continue;
         }
         if s.starts_with('-') && s.len() > 1 {
             return Err(ParseError::Usage);
@@ -56,11 +73,13 @@ fn parse_args(args: &[OsString]) -> Result<(u64, u64), ParseError> {
         return Err(ParseError::IllegalRange);
     }
 
-    Ok((start, stop))
+    Ok((start, stop, unicode, false))
 }
 
-fn char_display_width(ch: char) -> u64 {
-    if ch.is_control() {
+fn char_display_width(ch: char, unicode: bool) -> u64 {
+    if unicode {
+        unicode_width(ch) as u64
+    } else if ch.is_control() {
         0
     } else {
         1
@@ -72,6 +91,16 @@ pub fn colrm_stream<R: Read, W: Write>(
     out: &mut W,
     start: u64,
     stop: u64,
+) -> io::Result<()> {
+    colrm_stream_ext(reader, out, start, stop, false)
+}
+
+pub fn colrm_stream_ext<R: Read, W: Write>(
+    reader: R,
+    out: &mut W,
+    start: u64,
+    stop: u64,
+    unicode: bool,
 ) -> io::Result<()> {
     let mut br = BufReader::new(reader);
     let mut line = String::new();
@@ -96,7 +125,7 @@ pub fn colrm_stream<R: Read, W: Write>(
                     column = (column + TAB) & !(TAB - 1);
                 }
                 _ => {
-                    column += char_display_width(ch);
+                    column += char_display_width(ch, unicode);
                 }
             }
             if start == 0 || column < start || (stop != 0 && column > stop) {
@@ -114,7 +143,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
         return ExitCode::FAILURE;
     }
 
-    let (start, stop) = match parse_args(args) {
+    let (start, stop, unicode, help) = match parse_args(args) {
         Ok(range) => range,
         Err(ParseError::Usage) => {
             eprintln!("usage: colrm [start [stop]]");
@@ -130,11 +159,16 @@ pub fn run(args: &[OsString]) -> CmdResult {
         }
     };
 
+    if help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
+
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
 
-    if let Err(e) = colrm_stream(stdin.lock(), &mut out, start, stop) {
+    if let Err(e) = colrm_stream_ext(stdin.lock(), &mut out, start, stop, unicode) {
         eprintln!("colrm: {e}");
         return ExitCode::FAILURE;
     }

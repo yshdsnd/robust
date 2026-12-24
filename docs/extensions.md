@@ -40,12 +40,12 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | 🚧 | `wc` | `--json` (✅), `--help` (✅), `--parallel` (⬜) | ファイル別・合計の構造化 JSON 出力 / 複数ファイル・大容量入力の並列カウント |
 | ✅ | `cat` | `--color[=auto\|always\|never]`, `--help` | `-v` / `-E` / `-T` / `-A` での不可視文字・行末 `$`・タブ `^I` を色分け強調 |
 | ⬜ | `rev` | `--grapheme` | UTF-8 書記素クラスタ単位で反転（絵文字 ZWJ・結合濁点等を壊さない） |
-| ⬜ | `fold` | `--unicode` | East Asian Width に基づく全角幅 2 の厳密折り返し |
-| ⬜ | `colrm` | `--unicode` | East Asian Width に基づく全角幅 2 のカラム削除 |
-| ⬜ | `expand` / `unexpand` | `--unicode` | 全角幅 2 を考慮したタブ展開・圧縮 |
-| ⬜ | `cut` | `--complement`, `--output-delimiter=<str>` | 指定外フィールドの抽出・出力区切り文字列の任意指定 |
+| ✅ | `fold` | `--unicode`, `--help` | East Asian Width に基づく全角幅 2 の厳密折り返し |
+| ✅ | `colrm` | `--unicode`, `--help` | East Asian Width に基づく全角幅 2 のカラム削除 |
+| ✅ | `expand` / `unexpand` | `--unicode`, `--help` | 全角幅 2 を考慮したタブ展開・圧縮 |
+| ✅ | `cut` | `--complement`, `--output-delimiter=<str>`, `--help` | 指定外フィールドの抽出・出力区切り文字列の任意指定 |
 | ✅ | `uniq` | `--json`, `--help` | 各行と出現回数の JSON 配列出力 |
-| ⬜ | `head` / `tail` | `--color` | 複数ファイル時の `==> filename <==` ヘッダ色付け |
+| 🚧 | `head` / `tail` | `--color[=auto\|always\|never]` (`head` ✅, `tail` ⬜), `--help` | 複数ファイル時の `==> filename <==` ヘッダ色付け |
 | ⬜ | `grep` | `--parallel`, `--json` | マルチスレッド並列検索・マッチ行/位置の JSON 出力 |
 | ⬜ | `sort` | `--parallel` | 並列マージソート |
 | ⬜ | `diff` | `--color`, `--json` | カラー unified diff・差分ハンクの JSON 出力 |
