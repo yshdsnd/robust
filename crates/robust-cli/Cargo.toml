@@ -14,6 +14,8 @@ default = [
     "cat",
     "colrm",
     "comm",
+    "csplit",
+    "cut",
     "dirname",
     "domainname",
     "echo",
@@ -25,6 +27,8 @@ default = [
     "head",
     "hostname",
     "logname",
+    "look",
+    "nl",
     "nologin",
     "nproc",
     "paste",
@@ -33,6 +37,7 @@ default = [
     "realpath",
     "rev",
     "sleep",
+    "split",
     "sync",
     "tee",
     "true",
@@ -47,6 +52,8 @@ basename = ["dep:cmd-basename"]
 cat = ["dep:cmd-cat"]
 colrm = ["dep:cmd-colrm"]
 comm = ["dep:cmd-comm"]
+csplit = ["dep:cmd-csplit"]
+cut = ["dep:cmd-cut"]
 dirname = ["dep:cmd-dirname"]
 domainname = ["dep:cmd-domainname"]
 echo = ["dep:cmd-echo"]
@@ -58,6 +65,8 @@ getopt = ["dep:cmd-getopt"]
 head = ["dep:cmd-head"]
 hostname = ["dep:cmd-hostname"]
 logname = ["dep:cmd-logname"]
+look = ["dep:cmd-look"]
+nl = ["dep:cmd-nl"]
 nologin = ["dep:cmd-nologin"]
 nproc = ["dep:cmd-nproc"]
 paste = ["dep:cmd-paste"]
@@ -66,6 +75,7 @@ pwd = ["dep:cmd-pwd"]
 realpath = ["dep:cmd-realpath"]
 rev = ["dep:cmd-rev"]
 sleep = ["dep:cmd-sleep"]
+split = ["dep:cmd-split"]
 sync = ["dep:cmd-sync"]
 tee = ["dep:cmd-tee"]
 "true" = ["dep:cmd-true"]
@@ -82,6 +92,8 @@ cmd-basename = { path = "../cmd-basename", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
 cmd-colrm = { path = "../cmd-colrm", optional = true }
 cmd-comm = { path = "../cmd-comm", optional = true }
+cmd-csplit = { path = "../cmd-csplit", optional = true }
+cmd-cut = { path = "../cmd-cut", optional = true }
 cmd-dirname = { path = "../cmd-dirname", optional = true }
 cmd-domainname = { path = "../cmd-domainname", optional = true }
 cmd-echo = { path = "../cmd-echo", optional = true }
@@ -93,6 +105,8 @@ cmd-getopt = { path = "../cmd-getopt", optional = true }
 cmd-head = { path = "../cmd-head", optional = true }
 cmd-hostname = { path = "../cmd-hostname", optional = true }
 cmd-logname = { path = "../cmd-logname", optional = true }
+cmd-look = { path = "../cmd-look", optional = true }
+cmd-nl = { path = "../cmd-nl", optional = true }
 cmd-nologin = { path = "../cmd-nologin", optional = true }
 cmd-nproc = { path = "../cmd-nproc", optional = true }
 cmd-paste = { path = "../cmd-paste", optional = true }
@@ -101,6 +115,7 @@ cmd-pwd = { path = "../cmd-pwd", optional = true }
 cmd-realpath = { path = "../cmd-realpath", optional = true }
 cmd-rev = { path = "../cmd-rev", optional = true }
 cmd-sleep = { path = "../cmd-sleep", optional = true }
+cmd-split = { path = "../cmd-split", optional = true }
 cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-tee = { path = "../cmd-tee", optional = true }
 cmd-true = { path = "../cmd-true", optional = true }
