@@ -17,8 +17,10 @@ default = [
     "domainname",
     "echo",
     "false",
+    "fold",
     "fsync",
     "getopt",
+    "head",
     "hostname",
     "logname",
     "nologin",
@@ -29,8 +31,10 @@ default = [
     "rev",
     "sleep",
     "sync",
+    "tee",
     "true",
     "tty",
+    "wc",
     "which",
     "yes",
 ]
@@ -41,8 +45,10 @@ dirname = ["dep:cmd-dirname"]
 domainname = ["dep:cmd-domainname"]
 echo = ["dep:cmd-echo"]
 "false" = ["dep:cmd-false"]
+fold = ["dep:cmd-fold"]
 fsync = ["dep:cmd-fsync"]
 getopt = ["dep:cmd-getopt"]
+head = ["dep:cmd-head"]
 hostname = ["dep:cmd-hostname"]
 logname = ["dep:cmd-logname"]
 nologin = ["dep:cmd-nologin"]
@@ -53,8 +59,10 @@ realpath = ["dep:cmd-realpath"]
 rev = ["dep:cmd-rev"]
 sleep = ["dep:cmd-sleep"]
 sync = ["dep:cmd-sync"]
+tee = ["dep:cmd-tee"]
 "true" = ["dep:cmd-true"]
 tty = ["dep:cmd-tty"]
+wc = ["dep:cmd-wc"]
 which = ["dep:cmd-which"]
 yes = ["dep:cmd-yes"]
 
@@ -67,8 +75,10 @@ cmd-dirname = { path = "../cmd-dirname", optional = true }
 cmd-domainname = { path = "../cmd-domainname", optional = true }
 cmd-echo = { path = "../cmd-echo", optional = true }
 cmd-false = { path = "../cmd-false", optional = true }
+cmd-fold = { path = "../cmd-fold", optional = true }
 cmd-fsync = { path = "../cmd-fsync", optional = true }
 cmd-getopt = { path = "../cmd-getopt", optional = true }
+cmd-head = { path = "../cmd-head", optional = true }
 cmd-hostname = { path = "../cmd-hostname", optional = true }
 cmd-logname = { path = "../cmd-logname", optional = true }
 cmd-nologin = { path = "../cmd-nologin", optional = true }
@@ -79,7 +89,9 @@ cmd-realpath = { path = "../cmd-realpath", optional = true }
 cmd-rev = { path = "../cmd-rev", optional = true }
 cmd-sleep = { path = "../cmd-sleep", optional = true }
 cmd-sync = { path = "../cmd-sync", optional = true }
+cmd-tee = { path = "../cmd-tee", optional = true }
 cmd-true = { path = "../cmd-true", optional = true }
 cmd-tty = { path = "../cmd-tty", optional = true }
+cmd-wc = { path = "../cmd-wc", optional = true }
 cmd-which = { path = "../cmd-which", optional = true }
 cmd-yes = { path = "../cmd-yes", optional = true }
