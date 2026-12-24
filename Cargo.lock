@@ -27,6 +27,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-chmod"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-chown"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-col"
 version = "0.1.0"
 dependencies = [
@@ -150,6 +166,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-kill"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-ln"
 version = "0.1.0"
 dependencies = [
@@ -181,9 +205,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-mkfifo"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-mktemp"
 version = "0.1.0"
 dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-nice"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "robust-core",
 ]
 
@@ -192,6 +232,14 @@ name = "cmd-nl"
 version = "0.1.0"
 dependencies = [
  "regex",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-nohup"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "robust-core",
 ]
 
@@ -301,6 +349,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-tee"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-timeout"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -427,6 +483,8 @@ version = "0.1.0"
 dependencies = [
  "cmd-basename",
  "cmd-cat",
+ "cmd-chmod",
+ "cmd-chown",
  "cmd-col",
  "cmd-colrm",
  "cmd-comm",
@@ -444,12 +502,16 @@ dependencies = [
  "cmd-head",
  "cmd-hostname",
  "cmd-jot",
+ "cmd-kill",
  "cmd-ln",
  "cmd-logname",
  "cmd-look",
  "cmd-mkdir",
+ "cmd-mkfifo",
  "cmd-mktemp",
+ "cmd-nice",
  "cmd-nl",
+ "cmd-nohup",
  "cmd-nologin",
  "cmd-nproc",
  "cmd-paste",
@@ -465,6 +527,7 @@ dependencies = [
  "cmd-split",
  "cmd-sync",
  "cmd-tee",
+ "cmd-timeout",
  "cmd-touch",
  "cmd-true",
  "cmd-truncate",
