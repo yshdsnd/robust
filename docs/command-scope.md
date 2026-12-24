@@ -33,6 +33,7 @@
 | `/usr/src/bin` | `realpath` | 81 | - | 純粋パス解決 |
 | `/usr/src/bin` | `pwd` | 125 | ○ | `-L` / `-P` |
 | `/usr/src/bin` | `sleep` | 132 | ○ | Capsicum |
+| `/usr/src/bin` | `uuidgen` | 117 | - | UUID 生成（スクリプト定番） |
 | `/usr/src/bin` | `cat` | 535 | ○ | Capsicum + Casper（本家は UNIX ソケット対応あり） |
 | `/usr/src/bin` | `test` (`[`) | 624 | ○ | POSIX + BSD 拡張 |
 | `/usr/src/bin` | `expr` | (yacc) | ○ | `expr.y` ベース |
@@ -75,6 +76,7 @@
 | `/usr/src/usr.bin` | `grep` (`egrep`, `fgrep`) | 2,178 | ○ | 並列化・SIMD 高速化候補 |
 | `/usr/src/usr.bin` | `sed` | 2,672 | ○ | BSD `-i ""` 方言対応 |
 | `/usr/src/usr.bin` | `diff` | 3,602 | ○ | Capsicum |
+| `/usr/src/usr.bin` | `pr` | 1,700 | ○ | POSIX テキストページ整形・多段組 |
 | `/usr/src/usr.bin` | `sort` | 6,962 | ○ | 並列化候補（本家はメモリ取得に `sysctl`） |
 | `/usr/src/usr.bin` | `awk`, `dc`, `gh-bc`, `rs`, `strings`, `vis`/`unvis`, `ts`, `ncal` | (中〜大) | ○/一部 | contrib 由来含む（中長期対象） |
 
@@ -89,6 +91,9 @@
 | `/usr/src/bin` | `rmdir`, `mkdir` | 116 / 206 | ○ | POSIX FS 操作 |
 | `/usr/src/bin` | `nproc` | 132 | - | CPU 数取得 |
 | `/usr/src/bin` | `kill` | 179 | - | シグナル送信 |
+| `/usr/src/bin` | `pwait` | 210 | ○ | PID 終了待ち（FreeBSD `kqueue` / Linux ポーリング） |
+| `/usr/src/bin` | `pkill` (`pgrep`) | 630 | ○ | プロセス検索・シグナル送信（FreeBSD `sysctl` / Linux `/proc`） |
+| `/usr/src/bin` | `ps` | 3,287 | - | POSIX プロセス一覧（`sysctl KERN_PROC` / `/proc`・`libkvm` 除外） |
 | `/usr/src/bin` | `chmod` | 248 | ○ | モード変更（シンボル指定あり） |
 | `/usr/src/bin` | `ln` (`link`) | 378 | ○ | ハード/シンボリックリンク |
 | `/usr/src/bin` | `mv` | 495 | ○ | `acl`, `chflags`, `statfs`（FS 跨ぎ時） |
@@ -102,6 +107,8 @@
 | `/usr/src/bin` | `ls` | 2,505 | ○ | `acl`, `chflags`, `termios` |
 | `/usr/src/usr.bin` | `logname`, `tty`, `fsync` | 61 / 67 / 77 | - | 軽量 POSIX 系 |
 | `/usr/src/usr.bin` | `mkfifo`, `nice`, `nohup` | 98 / 98 / 121 | - | 軽量 POSIX 系 |
+| `/usr/src/usr.bin` | `renice`, `lockf`, `tabs` | 210 / 260 / 220 | - / ○ / - | POSIX 優先度・タブ設定・FreeBSD ロック実行 |
+| `/usr/src/usr.bin` | `getconf`, `getent`, `killall` | 530 / 610 / 480 | - | POSIX 定数・DB 検索・プロセス名終了 |
 | `/usr/src/usr.bin` | `mktemp`, `truncate`, `touch` | 203 / 227 / 402 | ○ | Jail 実用頻度高 |
 | `/usr/src/usr.bin` | `uname` | 288 | - | `uname(2)` + FreeBSD `-K`/`-U` (`sysctl`) |
 | `/usr/src/usr.bin` | `time` | 305 | - | `rusage` + `sysctl` |
@@ -121,7 +128,7 @@
 ### グループ 3: スコープ外（OS 依存が極端に強い / 実装コスト過大）
 
 * **`/usr/src/bin`**:
-  * カーネル・権限・デバイス固有: `ps` (`kvm`/`jail`/`sysctl`), `pkill`/`pgrep` (`kvm`/`jail`), `chflags`, `getfacl`, `setfacl`, `cpuset` (`jail`), `kenv` (`sysctl`), `pwait` (`sysctl`), `chio`, `freebsd-version`, `rmail`
+  * カーネル・権限・デバイス固有: `chflags`, `getfacl`, `setfacl`, `cpuset` (`jail`), `kenv` (`sysctl`), `chio`, `freebsd-version`, `rmail`
   * 実装コスト過大: `sh` (17,534 LOC), `csh`, `pax` (14,402 LOC), `ed` (3,048 LOC)
 * **`/usr/src/sbin`**: `md5`（ハッシュ群）以外のほぼ全て（`mount`, `umount`, `fsck*`, `newfs`, `gpart`, `geom`, `ifconfig`, `route`, `pfctl`, `ipfw`, `ping`, `sysctl`, `kld*`, `init`, `reboot`, `dmesg`, `bectl`, `zfs`/`zpool` 等）
 * **`/usr/src/usr.bin`**: 監視・デバッグ・認証・開発ツール（`top`, `truss`, `ktrace`, `procstat`, `vmstat`, `fstat`, `sockstat`, `netstat`, `su`, `passwd`, `login`, `chpass`, `ldd`, `clang`, `bmake`, `vi`, `mandoc` 等）
