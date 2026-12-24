@@ -352,6 +352,7 @@ dependencies = [
 name = "cmd-sleep"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "robust-core",
 ]
 

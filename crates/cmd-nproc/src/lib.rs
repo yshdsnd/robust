@@ -17,6 +17,7 @@ enum Action {
 struct Options {
     action: Action,
     all: bool,
+    json: bool,
     ignore: usize,
 }
 
@@ -45,6 +46,8 @@ fn parse_args(args: &[OsString]) -> Result<Options, ParseError> {
         }
         if s == "--all" {
             opts.all = true;
+        } else if s == "--json" {
+            opts.json = true;
         } else if s == "--help" {
             opts.action = Action::Help;
             return Ok(opts);
@@ -73,10 +76,19 @@ fn parse_args(args: &[OsString]) -> Result<Options, ParseError> {
     Ok(opts)
 }
 
-fn print_help() {
+fn print_usage() {
     eprintln!("usage: nproc [--all] [--ignore=count]");
     eprintln!("       nproc --help");
     eprintln!("       nproc --version");
+}
+
+fn print_help() {
+    println!("usage: nproc [--all] [--ignore=count]");
+    println!("       nproc --help");
+    println!("       nproc --version");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --json    Output CPU count in structured JSON format");
 }
 
 fn get_cpu_count(all: bool) -> Result<usize, std::io::Error> {
@@ -97,7 +109,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
     let opts = match parse_args(args) {
         Ok(o) => o,
         Err(ParseError::Usage) => {
-            print_help();
+            print_usage();
             return ExitCode::from(EX_USAGE);
         }
         Err(ParseError::BadIgnore(val)) => {
@@ -127,7 +139,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
     };
 
     let result = cpus.saturating_sub(opts.ignore).max(1);
-    println!("{result}");
+    if opts.json {
+        println!("{{\"nproc\":{result}}}");
+    } else {
+        println!("{result}");
+    }
     ExitCode::SUCCESS
 }
 

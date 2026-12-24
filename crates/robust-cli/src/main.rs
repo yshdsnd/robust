@@ -431,10 +431,65 @@ fn install_applets(args: &[OsString]) -> ExitCode {
     exit_code
 }
 
+fn uninstall_applets(args: &[OsString]) -> ExitCode {
+    if args.len() != 1 {
+        eprintln!("usage: robust --uninstall <dir>");
+        return ExitCode::FAILURE;
+    }
+    let dir = Path::new(&args[0]);
+    if !dir.is_dir() {
+        eprintln!("robust: {}: not a directory", dir.display());
+        return ExitCode::FAILURE;
+    }
+
+    let exe = env::current_exe().and_then(fs::canonicalize).ok();
+    let mut removed = 0usize;
+    let mut exit_code = ExitCode::SUCCESS;
+
+    for applet in APPLETS {
+        let link_path = dir.join(applet);
+        let Ok(meta) = fs::symlink_metadata(&link_path) else {
+            continue;
+        };
+        if !meta.file_type().is_symlink() {
+            continue;
+        }
+        let Ok(target) = fs::read_link(&link_path) else {
+            continue;
+        };
+        let is_robust_link = target.file_name().and_then(|s| s.to_str()) == Some("robust")
+            || exe
+                .as_ref()
+                .is_some_and(|e| fs::canonicalize(&link_path).ok().as_ref() == Some(e));
+        if is_robust_link {
+            match fs::remove_file(&link_path) {
+                Ok(()) => removed += 1,
+                Err(e) => {
+                    eprintln!("robust: {}: {e}", link_path.display());
+                    exit_code = ExitCode::FAILURE;
+                }
+            }
+        }
+    }
+
+    println!("removed {removed} applet symlink(s) from {}", dir.display());
+    exit_code
+}
+
+fn print_info() {
+    let capsicum_compiled = cfg!(target_os = "freebsd");
+    println!("ROBUST {}", env!("CARGO_PKG_VERSION"));
+    println!("  target:   {}-{}", env::consts::ARCH, env::consts::OS);
+    println!("  capsicum: {}", if capsicum_compiled { "enabled (FreeBSD)" } else { "disabled (non-FreeBSD)" });
+    println!("  applets:  {}", APPLETS.len());
+}
+
 fn print_usage() {
     eprintln!("usage: robust <command> [args...]");
     eprintln!("       robust --list");
+    eprintln!("       robust --info");
     eprintln!("       robust --install [-f|--force] [--copy] <dir>");
+    eprintln!("       robust --uninstall <dir>");
     eprintln!("       robust [-h|--help] [-v|--version]");
 }
 
@@ -448,15 +503,19 @@ fn print_help() {
     println!("Usage:");
     println!("  robust <command> [args...]");
     println!("  robust --list");
+    println!("  robust --info");
     println!("  robust --install [-f|--force] [--copy] <dir>");
+    println!("  robust --uninstall <dir>");
     println!("  robust -h | --help");
     println!("  robust -v | --version");
     println!();
     println!("Options:");
     println!("  --list                   List all compiled-in applets");
+    println!("  --info                   Show build info, Capsicum status, and applet count");
     println!("  --install [opts] <dir>   Create applet symlinks in <dir>");
     println!("    -f, --force              Overwrite existing symlinks/files");
     println!("    --copy                   Copy robust binary into <dir> and link relatively");
+    println!("  --uninstall <dir>        Safely remove ROBUST applet symlinks from <dir>");
     println!("  -h, --help               Show this help message");
     println!("  -v, --version            Show version and applet count");
 }
@@ -504,8 +563,15 @@ fn main() -> ExitCode {
                     list_applets();
                     return ExitCode::SUCCESS;
                 }
+                "--info" => {
+                    print_info();
+                    return ExitCode::SUCCESS;
+                }
                 "--install" => {
                     return install_applets(&args[2..]);
+                }
+                "--uninstall" => {
+                    return uninstall_applets(&args[2..]);
                 }
                 _ => {
                     if let Some(code) = dispatch(subcmd, &args[2..]) {
