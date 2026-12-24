@@ -4,213 +4,251 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const APPLETS: &[&str] = &[
+use robust_core::json_quote;
+
+#[derive(Debug, Clone, Copy)]
+struct AppletInfo {
+    name: &'static str,
+    category: &'static str,
+    capsicum: bool,
+    extensions: &'static [&'static str],
+}
+
+const fn applet(
+    name: &'static str,
+    category: &'static str,
+    capsicum: bool,
+    extensions: &'static [&'static str],
+) -> AppletInfo {
+    AppletInfo {
+        name,
+        category,
+        capsicum,
+        extensions,
+    }
+}
+
+const EXT_COLOR_HELP: &[&str] = &["--color", "--help"];
+const EXT_JSON_HELP: &[&str] = &["--json", "--help"];
+const EXT_UNICODE_HELP: &[&str] = &["--unicode", "--help"];
+
+const APPLETS: &[AppletInfo] = &[
     #[cfg(feature = "test")]
-    "[",
+    applet("[", "misc", false, &[]),
     #[cfg(feature = "bintrans")]
-    "b64decode",
+    applet("b64decode", "encode", true, &[]),
     #[cfg(feature = "bintrans")]
-    "b64encode",
+    applet("b64encode", "encode", true, &[]),
     #[cfg(feature = "bintrans")]
-    "base64",
+    applet("base64", "encode", true, &[]),
     #[cfg(feature = "basename")]
-    "basename",
+    applet("basename", "path", true, &[]),
     #[cfg(feature = "bintrans")]
-    "bintrans",
+    applet("bintrans", "encode", true, &[]),
     #[cfg(feature = "cat")]
-    "cat",
+    applet("cat", "text", true, EXT_COLOR_HELP),
     #[cfg(feature = "chflags")]
-    "chflags",
+    applet("chflags", "file", false, &[]),
     #[cfg(feature = "chown")]
-    "chgrp",
+    applet("chgrp", "file", false, &[]),
     #[cfg(feature = "chmod")]
-    "chmod",
+    applet("chmod", "file", false, &[]),
     #[cfg(feature = "chown")]
-    "chown",
+    applet("chown", "file", false, &[]),
     #[cfg(feature = "cksum")]
-    "cksum",
+    applet("cksum", "hash", true, &[]),
     #[cfg(feature = "cmp")]
-    "cmp",
+    applet("cmp", "file", true, &[]),
     #[cfg(feature = "col")]
-    "col",
+    applet("col", "text", true, &[]),
     #[cfg(feature = "colrm")]
-    "colrm",
+    applet("colrm", "text", true, EXT_UNICODE_HELP),
     #[cfg(feature = "column")]
-    "column",
+    applet("column", "text", false, &[]),
     #[cfg(feature = "comm")]
-    "comm",
+    applet("comm", "text", false, &[]),
     #[cfg(feature = "csplit")]
-    "csplit",
+    applet("csplit", "text", false, &[]),
     #[cfg(feature = "cut")]
-    "cut",
+    applet(
+        "cut",
+        "text",
+        true,
+        &["--complement", "--output-delimiter", "--help"],
+    ),
     #[cfg(feature = "dirname")]
-    "dirname",
+    applet("dirname", "path", true, &[]),
     #[cfg(feature = "domainname")]
-    "domainname",
+    applet("domainname", "system", false, &[]),
     #[cfg(feature = "echo")]
-    "echo",
+    applet("echo", "misc", true, &[]),
     #[cfg(feature = "env")]
-    "env",
+    applet("env", "process", false, &[]),
     #[cfg(feature = "expand")]
-    "expand",
+    applet("expand", "text", true, EXT_UNICODE_HELP),
     #[cfg(feature = "expr")]
-    "expr",
+    applet("expr", "misc", false, &[]),
     #[cfg(feature = "factor")]
-    "factor",
+    applet("factor", "misc", true, &[]),
     #[cfg(feature = "false")]
-    "false",
+    applet("false", "misc", false, &[]),
     #[cfg(feature = "fmt")]
-    "fmt",
+    applet("fmt", "text", false, &[]),
     #[cfg(feature = "fold")]
-    "fold",
+    applet("fold", "text", true, EXT_UNICODE_HELP),
     #[cfg(feature = "fsync")]
-    "fsync",
+    applet("fsync", "file", false, &[]),
     #[cfg(feature = "getopt")]
-    "getopt",
+    applet("getopt", "misc", true, &[]),
     #[cfg(feature = "id")]
-    "groups",
+    applet("groups", "system", false, &[]),
     #[cfg(feature = "head")]
-    "head",
+    applet("head", "text", true, EXT_COLOR_HELP),
     #[cfg(feature = "hostname")]
-    "hostname",
+    applet("hostname", "system", false, EXT_JSON_HELP),
     #[cfg(feature = "id")]
-    "id",
+    applet("id", "system", false, EXT_JSON_HELP),
     #[cfg(feature = "join")]
-    "join",
+    applet("join", "text", false, &[]),
     #[cfg(feature = "jot")]
-    "jot",
+    applet("jot", "misc", true, &[]),
     #[cfg(feature = "kill")]
-    "kill",
+    applet("kill", "process", false, &[]),
     #[cfg(feature = "ln")]
-    "link",
+    applet("link", "file", false, &[]),
     #[cfg(feature = "ln")]
-    "ln",
+    applet("ln", "file", false, &[]),
     #[cfg(feature = "lockf")]
-    "lockf",
+    applet("lockf", "process", false, &[]),
     #[cfg(feature = "logger")]
-    "logger",
+    applet("logger", "system", false, &[]),
     #[cfg(feature = "logname")]
-    "logname",
+    applet("logname", "system", true, &[]),
     #[cfg(feature = "look")]
-    "look",
+    applet("look", "text", false, &[]),
     #[cfg(feature = "md5")]
-    "md5",
+    applet("md5", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "md5sum",
+    applet("md5sum", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "mkdir")]
-    "mkdir",
+    applet("mkdir", "file", false, &[]),
     #[cfg(feature = "mkfifo")]
-    "mkfifo",
+    applet("mkfifo", "file", false, &[]),
     #[cfg(feature = "mktemp")]
-    "mktemp",
+    applet("mktemp", "file", false, &[]),
     #[cfg(feature = "nice")]
-    "nice",
+    applet("nice", "process", false, &[]),
     #[cfg(feature = "nl")]
-    "nl",
+    applet("nl", "text", true, &[]),
     #[cfg(feature = "nohup")]
-    "nohup",
+    applet("nohup", "process", false, &[]),
     #[cfg(feature = "nologin")]
-    "nologin",
+    applet("nologin", "system", false, &[]),
     #[cfg(feature = "nproc")]
-    "nproc",
+    applet("nproc", "system", false, EXT_JSON_HELP),
     #[cfg(feature = "paste")]
-    "paste",
+    applet("paste", "text", false, &[]),
     #[cfg(feature = "pathchk")]
-    "pathchk",
+    applet("pathchk", "path", false, &[]),
     #[cfg(feature = "printenv")]
-    "printenv",
+    applet("printenv", "process", true, &["--json", "--sort", "--help"]),
     #[cfg(feature = "printf")]
-    "printf",
-    #[cfg(feature = "pwd")]
-    "pwd",
+    applet("printf", "misc", false, &[]),
     #[cfg(feature = "pwait")]
-    "pwait",
+    applet("pwait", "process", false, &[]),
+    #[cfg(feature = "pwd")]
+    applet("pwd", "path", false, &[]),
     #[cfg(feature = "realpath")]
-    "realpath",
+    applet("realpath", "path", false, &["--relative-to", "--help"]),
     #[cfg(feature = "renice")]
-    "renice",
+    applet("renice", "process", false, &[]),
     #[cfg(feature = "rev")]
-    "rev",
+    applet("rev", "text", false, &["--grapheme", "--help"]),
     #[cfg(feature = "rm")]
-    "rm",
+    applet("rm", "file", false, &[]),
     #[cfg(feature = "rmdir")]
-    "rmdir",
+    applet("rmdir", "file", false, &[]),
     #[cfg(feature = "seq")]
-    "seq",
+    applet("seq", "misc", true, &[]),
     #[cfg(feature = "md5")]
-    "sha1",
+    applet("sha1", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "sha1sum",
+    applet("sha1sum", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "sha224",
+    applet("sha224", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "sha224sum",
+    applet("sha224sum", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "sha256",
+    applet("sha256", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "sha256sum",
+    applet("sha256sum", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "sha384",
+    applet("sha384", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "sha384sum",
+    applet("sha384sum", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "sha512",
+    applet("sha512", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
-    "sha512sum",
+    applet("sha512sum", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "sleep")]
-    "sleep",
+    applet("sleep", "process", true, &["--until", "--help"]),
     #[cfg(feature = "split")]
-    "split",
+    applet("split", "text", false, &[]),
     #[cfg(feature = "cksum")]
-    "sum",
+    applet("sum", "hash", true, &[]),
     #[cfg(feature = "sync")]
-    "sync",
+    applet("sync", "file", false, &[]),
     #[cfg(feature = "tabs")]
-    "tabs",
+    applet("tabs", "system", false, &[]),
     #[cfg(feature = "tee")]
-    "tee",
+    applet("tee", "text", true, &[]),
     #[cfg(feature = "test")]
-    "test",
+    applet("test", "misc", false, &[]),
     #[cfg(feature = "time")]
-    "time",
+    applet("time", "process", false, &[]),
     #[cfg(feature = "timeout")]
-    "timeout",
+    applet("timeout", "process", false, &[]),
     #[cfg(feature = "touch")]
-    "touch",
+    applet("touch", "file", false, &[]),
     #[cfg(feature = "tr")]
-    "tr",
+    applet("tr", "text", true, &[]),
     #[cfg(feature = "true")]
-    "true",
+    applet("true", "misc", false, &[]),
     #[cfg(feature = "truncate")]
-    "truncate",
+    applet("truncate", "file", false, &[]),
     #[cfg(feature = "tsort")]
-    "tsort",
+    applet(
+        "tsort",
+        "text",
+        true,
+        &["--unicode", "--json", "--dot", "--mermaid", "--help"],
+    ),
     #[cfg(feature = "tty")]
-    "tty",
+    applet("tty", "system", false, &[]),
     #[cfg(feature = "uname")]
-    "uname",
+    applet("uname", "system", false, EXT_JSON_HELP),
     #[cfg(feature = "unexpand")]
-    "unexpand",
+    applet("unexpand", "text", true, EXT_UNICODE_HELP),
     #[cfg(feature = "uniq")]
-    "uniq",
+    applet("uniq", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "rm")]
-    "unlink",
+    applet("unlink", "file", false, &[]),
     #[cfg(feature = "bintrans")]
-    "uudecode",
+    applet("uudecode", "encode", true, &[]),
     #[cfg(feature = "bintrans")]
-    "uuencode",
+    applet("uuencode", "encode", true, &[]),
     #[cfg(feature = "uuidgen")]
-    "uuidgen",
+    applet("uuidgen", "misc", false, &[]),
     #[cfg(feature = "wc")]
-    "wc",
+    applet("wc", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "which")]
-    "which",
+    applet("which", "path", false, &["--json", "--resolve", "--help"]),
     #[cfg(feature = "id")]
-    "whoami",
+    applet("whoami", "system", false, &[]),
     #[cfg(feature = "xargs")]
-    "xargs",
+    applet("xargs", "process", false, &[]),
     #[cfg(feature = "yes")]
-    "yes",
+    applet("yes", "misc", true, &[]),
 ];
 
 fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
@@ -331,10 +369,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "printenv" => Some(cmd_printenv::run(args)),
         #[cfg(feature = "printf")]
         "printf" => Some(cmd_printf::run(args)),
-        #[cfg(feature = "pwd")]
-        "pwd" => Some(cmd_pwd::run(args)),
         #[cfg(feature = "pwait")]
         "pwait" => Some(cmd_pwait::run(args)),
+        #[cfg(feature = "pwd")]
+        "pwd" => Some(cmd_pwd::run(args)),
         #[cfg(feature = "realpath")]
         "realpath" => Some(cmd_realpath::run(args)),
         #[cfg(feature = "renice")]
@@ -425,10 +463,115 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
     }
 }
 
-fn list_applets() {
-    for applet in APPLETS {
-        println!("{applet}");
+#[derive(Debug, PartialEq, Eq)]
+struct ListOptions {
+    long: bool,
+    json: bool,
+    only_extensions: bool,
+}
+
+fn parse_list_args(args: &[OsString]) -> Result<ListOptions, ()> {
+    let mut long = false;
+    let mut json = false;
+    let mut only_extensions = false;
+
+    for arg in args {
+        match arg.to_str() {
+            Some("-l" | "--long") => long = true,
+            Some("--json") => json = true,
+            Some("--extensions") => only_extensions = true,
+            _ => return Err(()),
+        }
     }
+
+    Ok(ListOptions {
+        long,
+        json,
+        only_extensions,
+    })
+}
+
+fn format_applets_json(applets: &[&AppletInfo]) -> String {
+    let mut out = String::from("[\n");
+    for (idx, a) in applets.iter().enumerate() {
+        out.push_str("  {\"name\":");
+        out.push_str(&json_quote(a.name));
+        out.push_str(",\"category\":");
+        out.push_str(&json_quote(a.category));
+        out.push_str(",\"capsicum\":");
+        out.push_str(if a.capsicum { "true" } else { "false" });
+        out.push_str(",\"extensions\":[");
+        for (i, ext) in a.extensions.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(&json_quote(ext));
+        }
+        out.push_str("]}");
+        if idx + 1 < applets.len() {
+            out.push(',');
+        }
+        out.push('\n');
+    }
+    out.push(']');
+    out
+}
+
+fn list_applets(args: &[OsString]) -> ExitCode {
+    let opts = match parse_list_args(args) {
+        Ok(o) => o,
+        Err(()) => {
+            eprintln!("usage: robust --list [-l|--long] [--json] [--extensions]");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let filtered: Vec<&AppletInfo> = APPLETS
+        .iter()
+        .filter(|a| !opts.only_extensions || !a.extensions.is_empty())
+        .collect();
+
+    if opts.json {
+        println!("{}", format_applets_json(&filtered));
+        return ExitCode::SUCCESS;
+    }
+
+    if opts.long {
+        let name_w = filtered
+            .iter()
+            .map(|a| a.name.len())
+            .max()
+            .unwrap_or(6)
+            .max(6);
+        let cat_w = filtered
+            .iter()
+            .map(|a| a.category.len())
+            .max()
+            .unwrap_or(8)
+            .max(8);
+        println!(
+            "{:<name_w$}  {:<cat_w$}  {:<8}  EXTENSIONS",
+            "APPLET", "CATEGORY", "CAPSICUM"
+        );
+        for a in &filtered {
+            let cap = if a.capsicum { "yes" } else { "no" };
+            let exts = if a.extensions.is_empty() {
+                "-".to_string()
+            } else {
+                a.extensions.join(", ")
+            };
+            println!(
+                "{:<name_w$}  {:<cat_w$}  {:<8}  {}",
+                a.name, a.category, cap, exts
+            );
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    for a in &filtered {
+        println!("{}", a.name);
+    }
+    ExitCode::SUCCESS
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -557,7 +700,7 @@ fn install_applets(args: &[OsString]) -> ExitCode {
 
     let mut exit_code = ExitCode::SUCCESS;
     for applet in APPLETS {
-        let link_path = opts.dir.join(applet);
+        let link_path = opts.dir.join(applet.name);
         if link_path.symlink_metadata().is_ok() {
             if opts.force {
                 if let Err(e) = fs::remove_file(&link_path) {
@@ -599,7 +742,7 @@ fn uninstall_applets(args: &[OsString]) -> ExitCode {
     let mut exit_code = ExitCode::SUCCESS;
 
     for applet in APPLETS {
-        let link_path = dir.join(applet);
+        let link_path = dir.join(applet.name);
         let Ok(meta) = fs::symlink_metadata(&link_path) else {
             continue;
         };
@@ -628,18 +771,53 @@ fn uninstall_applets(args: &[OsString]) -> ExitCode {
     exit_code
 }
 
-fn print_info() {
+fn print_info(args: &[OsString]) -> ExitCode {
+    let json = match args {
+        [] => false,
+        [arg] if arg.to_str() == Some("--json") => true,
+        _ => {
+            eprintln!("usage: robust --info [--json]");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let version = env!("CARGO_PKG_VERSION");
+    let target = format!("{}-{}", env::consts::ARCH, env::consts::OS);
     let capsicum_compiled = cfg!(target_os = "freebsd");
-    println!("ROBUST {}", env!("CARGO_PKG_VERSION"));
-    println!("  target:   {}-{}", env::consts::ARCH, env::consts::OS);
-    println!("  capsicum: {}", if capsicum_compiled { "enabled (FreeBSD)" } else { "disabled (non-FreeBSD)" });
-    println!("  applets:  {}", APPLETS.len());
+    let total = APPLETS.len();
+    let with_ext = APPLETS.iter().filter(|a| !a.extensions.is_empty()).count();
+    let with_cap = APPLETS.iter().filter(|a| a.capsicum).count();
+
+    if json {
+        println!(
+            "{{\"version\":{},\"target\":{},\"capsicum\":{},\"applets\":{},\"applets_with_extensions\":{},\"applets_with_capsicum\":{}}}",
+            json_quote(version),
+            json_quote(&target),
+            capsicum_compiled,
+            total,
+            with_ext,
+            with_cap
+        );
+    } else {
+        println!("ROBUST {version}");
+        println!("  target:   {target}");
+        println!(
+            "  capsicum: {}",
+            if capsicum_compiled {
+                "enabled (FreeBSD)"
+            } else {
+                "disabled (non-FreeBSD)"
+            }
+        );
+        println!("  applets:  {total} (extensions: {with_ext}, capsicum: {with_cap})");
+    }
+    ExitCode::SUCCESS
 }
 
 fn print_usage() {
     eprintln!("usage: robust <command> [args...]");
-    eprintln!("       robust --list");
-    eprintln!("       robust --info");
+    eprintln!("       robust --list [-l|--long] [--json] [--extensions]");
+    eprintln!("       robust --info [--json]");
     eprintln!("       robust --install [-f|--force] [--copy] <dir>");
     eprintln!("       robust --uninstall <dir>");
     eprintln!("       robust [-h|--help] [-v|--version]");
@@ -654,16 +832,19 @@ fn print_help() {
     println!();
     println!("Usage:");
     println!("  robust <command> [args...]");
-    println!("  robust --list");
-    println!("  robust --info");
+    println!("  robust --list [-l|--long] [--json] [--extensions]");
+    println!("  robust --info [--json]");
     println!("  robust --install [-f|--force] [--copy] <dir>");
     println!("  robust --uninstall <dir>");
     println!("  robust -h | --help");
     println!("  robust -v | --version");
     println!();
     println!("Options:");
-    println!("  --list                   List all compiled-in applets");
-    println!("  --info                   Show build info, Capsicum status, and applet count");
+    println!("  --list [opts]            List compiled-in applets");
+    println!("    -l, --long               Show table with category, Capsicum, and extensions");
+    println!("    --json                   Output applet list as JSON");
+    println!("    --extensions             Show only applets with ROBUST extensions");
+    println!("  --info [--json]          Show build info, Capsicum status, and applet counts");
     println!("  --install [opts] <dir>   Create applet symlinks in <dir>");
     println!("    -f, --force              Overwrite existing symlinks/files");
     println!("    --copy                   Copy robust binary into <dir> and link relatively");
@@ -712,12 +893,10 @@ fn main() -> ExitCode {
                     return ExitCode::SUCCESS;
                 }
                 "--list" => {
-                    list_applets();
-                    return ExitCode::SUCCESS;
+                    return list_applets(&args[2..]);
                 }
                 "--info" => {
-                    print_info();
-                    return ExitCode::SUCCESS;
+                    return print_info(&args[2..]);
                 }
                 "--install" => {
                     return install_applets(&args[2..]);
@@ -775,5 +954,59 @@ mod tests {
         assert!(parse_install_args(&args(&[])).is_err());
         assert!(parse_install_args(&args(&["/a", "/b"])).is_err());
         assert!(parse_install_args(&args(&["--unknown", "/a"])).is_err());
+    }
+
+    #[test]
+    fn parse_list_options() {
+        let args = |xs: &[&str]| xs.iter().map(OsString::from).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_list_args(&args(&[])),
+            Ok(ListOptions {
+                long: false,
+                json: false,
+                only_extensions: false,
+            })
+        );
+        assert_eq!(
+            parse_list_args(&args(&["-l", "--extensions"])),
+            Ok(ListOptions {
+                long: true,
+                json: false,
+                only_extensions: true,
+            })
+        );
+        assert_eq!(
+            parse_list_args(&args(&["--json", "--extensions"])),
+            Ok(ListOptions {
+                long: false,
+                json: true,
+                only_extensions: true,
+            })
+        );
+        assert!(parse_list_args(&args(&["--unknown"])).is_err());
+    }
+
+    #[test]
+    fn applets_sorted_and_unique() {
+        for w in APPLETS.windows(2) {
+            assert!(
+                w[0].name < w[1].name,
+                "APPLETS not strictly sorted: {} >= {}",
+                w[0].name,
+                w[1].name
+            );
+        }
+    }
+
+    #[test]
+    fn format_json_structure() {
+        let sample = vec![&APPLETS[0]];
+        let json = format_applets_json(&sample);
+        assert!(json.starts_with("[\n  {\"name\":"));
+        assert!(json.contains("\"category\":"));
+        assert!(json.contains("\"capsicum\":"));
+        assert!(json.contains("\"extensions\":["));
+        assert!(json.ends_with("\n]"));
     }
 }

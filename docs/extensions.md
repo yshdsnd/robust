@@ -26,7 +26,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | ⬜ | `--parallel` / `--threads <N>` | `rayon` や SIMD を用いたマルチスレッド並列処理・高速化 | `wc`, `grep`, `sort`, `find`, `md5`/`sha256`, `cksum` |
 | ⬜ | `--color[=auto\|always\|never]` | 制御文字・差分・マッチ箇所・複数ファイルヘッダなどの視認性向上 | `cat` (`-v`/`-E`/`-T`), `head`, `tail`, `grep`, `diff`, `ls` |
 | ✅ | `robust --install` | 全アプレットのシンボリックリンク一括生成（`--copy`, `--force` 対応） | `robust-cli` |
-| ✅ | `robust --uninstall` / `--info` | 配置したリンクの安全な一括削除、Capsicum 有効状態・ビルド構成・アプレット一覧の情報表示 | `robust-cli` |
+| ✅ | `robust --uninstall` / `--info` / `--list` | 配置したリンクの安全な一括削除、`--info [--json]` でのビルド/Capsicum/件数表示、`--list [-l\|--long] [--json] [--extensions]` でのカテゴリ・Capsicum・拡張一覧表示 | `robust-cli` |
 
 ---
 
