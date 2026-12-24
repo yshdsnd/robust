@@ -13,6 +13,10 @@ const APPLETS: &[&str] = &[
     "colrm",
     #[cfg(feature = "comm")]
     "comm",
+    #[cfg(feature = "csplit")]
+    "csplit",
+    #[cfg(feature = "cut")]
+    "cut",
     #[cfg(feature = "dirname")]
     "dirname",
     #[cfg(feature = "domainname")]
@@ -35,6 +39,10 @@ const APPLETS: &[&str] = &[
     "hostname",
     #[cfg(feature = "logname")]
     "logname",
+    #[cfg(feature = "look")]
+    "look",
+    #[cfg(feature = "nl")]
+    "nl",
     #[cfg(feature = "nologin")]
     "nologin",
     #[cfg(feature = "nproc")]
@@ -51,6 +59,8 @@ const APPLETS: &[&str] = &[
     "rev",
     #[cfg(feature = "sleep")]
     "sleep",
+    #[cfg(feature = "split")]
+    "split",
     #[cfg(feature = "sync")]
     "sync",
     #[cfg(feature = "tee")]
@@ -81,6 +91,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "colrm" => Some(cmd_colrm::run(args)),
         #[cfg(feature = "comm")]
         "comm" => Some(cmd_comm::run(args)),
+        #[cfg(feature = "csplit")]
+        "csplit" => Some(cmd_csplit::run(args)),
+        #[cfg(feature = "cut")]
+        "cut" => Some(cmd_cut::run(args)),
         #[cfg(feature = "dirname")]
         "dirname" => Some(cmd_dirname::run(args)),
         #[cfg(feature = "domainname")]
@@ -103,6 +117,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "hostname" => Some(cmd_hostname::run(args)),
         #[cfg(feature = "logname")]
         "logname" => Some(cmd_logname::run(args)),
+        #[cfg(feature = "look")]
+        "look" => Some(cmd_look::run(args)),
+        #[cfg(feature = "nl")]
+        "nl" => Some(cmd_nl::run(args)),
         #[cfg(feature = "nologin")]
         "nologin" => Some(cmd_nologin::run(args)),
         #[cfg(feature = "nproc")]
@@ -119,6 +137,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "rev" => Some(cmd_rev::run(args)),
         #[cfg(feature = "sleep")]
         "sleep" => Some(cmd_sleep::run(args)),
+        #[cfg(feature = "split")]
+        "split" => Some(cmd_split::run(args)),
         #[cfg(feature = "sync")]
         "sync" => Some(cmd_sync::run(args)),
         #[cfg(feature = "tee")]

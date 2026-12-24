@@ -6,6 +6,8 @@ members = [
     "crates/cmd-cat",
     "crates/cmd-colrm",
     "crates/cmd-comm",
+    "crates/cmd-csplit",
+    "crates/cmd-cut",
     "crates/cmd-dirname",
     "crates/cmd-domainname",
     "crates/cmd-echo",
@@ -17,6 +19,8 @@ members = [
     "crates/cmd-head",
     "crates/cmd-hostname",
     "crates/cmd-logname",
+    "crates/cmd-look",
+    "crates/cmd-nl",
     "crates/cmd-nologin",
     "crates/cmd-nproc",
     "crates/cmd-paste",
@@ -25,6 +29,7 @@ members = [
     "crates/cmd-realpath",
     "crates/cmd-rev",
     "crates/cmd-sleep",
+    "crates/cmd-split",
     "crates/cmd-sync",
     "crates/cmd-tee",
     "crates/cmd-true",
@@ -44,6 +49,7 @@ license = "BSD-2-Clause"
 
 [workspace.dependencies]
 libc = "0.2"
+regex = "1"
 
 [profile.release]
 opt-level = "z"      # サイズ優先

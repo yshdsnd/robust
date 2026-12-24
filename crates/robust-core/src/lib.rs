@@ -117,3 +117,44 @@ pub fn in_sandbox() -> bool {
 pub fn in_sandbox() -> bool {
     false
 }
+
+/// POSIX BRE (Basic Regular Expression) を ERE 互換の正規表現文字列へ変換する。
+pub fn bre_to_ere(bre: &str) -> String {
+    let mut out = String::with_capacity(bre.len() + 8);
+    let mut chars = bre.chars().peekable();
+    let mut in_bracket = false;
+    let mut bracket_start = false;
+
+    while let Some(ch) = chars.next() {
+        if in_bracket {
+            out.push(ch);
+            if ch == ']' && !bracket_start {
+                in_bracket = false;
+            } else if !(bracket_start && ch == '^') {
+                bracket_start = false;
+            }
+            continue;
+        }
+        match ch {
+            '[' => {
+                in_bracket = true;
+                bracket_start = true;
+                out.push('[');
+            }
+            '\\' => match chars.next() {
+                Some(c @ ('(' | ')' | '{' | '}')) => out.push(c),
+                Some(c) => {
+                    out.push('\\');
+                    out.push(c);
+                }
+                None => out.push('\\'),
+            },
+            '(' | ')' | '{' | '}' | '+' | '?' | '|' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}

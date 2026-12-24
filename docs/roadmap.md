@@ -13,11 +13,11 @@
 | フェーズ | 難易度目安 | 完了 | 作業中 | 対象数 |
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 22 | 0 | 22 |
-| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 10 | 0 | 35 |
+| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 15 | 0 | 35 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 26 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 18 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **32** | **0** | **109** |
+| **合計** | | **37** | **0** | **109** |
 
 ---
 
@@ -70,11 +70,11 @@
 | ✅ | `paste` | G1 | `/usr/src/usr.bin/paste` | - | `-s`, `-d`（`\n`/`\t`/`\0`/`\\`）・`-` 多重指定対応 |
 | ✅ | `comm` | G1 | `/usr/src/usr.bin/comm` | ○ | `-1`, `-2`, `-3`, `-i`・動的タブオフセット |
 | ✅ | `uniq` | G1 | `/usr/src/usr.bin/uniq` | ○ | `-c`/`-d`/`-u`/`-i`/`-f`/`-s`/`-D`・旧形式 `-N`/`+N`・Capsicum |
-| ⬜ | `nl` | G1 | `/usr/src/usr.bin/nl` | - | 行番号付与、Capsicum |
-| ⬜ | `cut` | G1 | `/usr/src/usr.bin/cut` | ○ | `-b`, `-c`, `-f`, `-d`, `-s` |
-| ⬜ | `split` | G1 | `/usr/src/usr.bin/split` | ○ | `-l`, `-b`, `-n`, `-p` |
-| ⬜ | `csplit` | G1 | `/usr/src/usr.bin/csplit` | ○ | パターン分割 |
-| ⬜ | `look` | G1 | `/usr/src/usr.bin/look` | - | ソート済みファイル二分探索 |
+| ✅ | `nl` | G1 | `/usr/src/usr.bin/nl` | - | `-b`/`-f`/`-h`（BRE 正規表現含む）・`-n`/`-w`/`-s`/`-v`/`-i`/`-l`/`-d`/`-p`・Capsicum |
+| ✅ | `cut` | G1 | `/usr/src/usr.bin/cut` | ○ | `-b`/`-c`/`-f`/`-d`/`-s`/`-n`/`-w`（FreeBSD 空白圧縮）・Capsicum |
+| ✅ | `split` | G1 | `/usr/src/usr.bin/split` | ○ | `-l`/`-b`/`-n`/`-p`（ERE）・`-a`/`-d`/`-c`・自動サフィックス拡張 |
+| ✅ | `csplit` | G1 | `/usr/src/usr.bin/csplit` | ○ | `/BRE/`・`%BRE%`・オフセット・行番号・`{rep}`・`-k`/`-s`/`-f`/`-n` |
+| ✅ | `look` | G1 | `/usr/src/usr.bin/look` | - | `-d`/`-f`/`-t`・二分探索・デフォルト辞書対応 |
 | ⬜ | `tsort` | G1 | `/usr/src/usr.bin/tsort` | ○ | トポロジカルソート |
 | ⬜ | `col` | G1 | `/usr/src/usr.bin/col` | ○ | 逆改行フィルタ、Capsicum |
 | ⬜ | `factor` | G1 | `/usr/src/usr.bin/factor` | ○ | 素因数分解 |

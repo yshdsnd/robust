@@ -1,0 +1,13 @@
+[package]
+name = "cmd-split"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "split"
+path = "src/main.rs"
+
+[dependencies]
+regex.workspace = true
+robust-core = { path = "../robust-core" }
