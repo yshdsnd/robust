@@ -13,9 +13,11 @@ default = [
     "basename",
     "cat",
     "colrm",
+    "comm",
     "dirname",
     "domainname",
     "echo",
+    "expand",
     "false",
     "fold",
     "fsync",
@@ -25,6 +27,7 @@ default = [
     "logname",
     "nologin",
     "nproc",
+    "paste",
     "printenv",
     "pwd",
     "realpath",
@@ -34,6 +37,8 @@ default = [
     "tee",
     "true",
     "tty",
+    "unexpand",
+    "uniq",
     "wc",
     "which",
     "yes",
@@ -41,9 +46,11 @@ default = [
 basename = ["dep:cmd-basename"]
 cat = ["dep:cmd-cat"]
 colrm = ["dep:cmd-colrm"]
+comm = ["dep:cmd-comm"]
 dirname = ["dep:cmd-dirname"]
 domainname = ["dep:cmd-domainname"]
 echo = ["dep:cmd-echo"]
+expand = ["dep:cmd-expand"]
 "false" = ["dep:cmd-false"]
 fold = ["dep:cmd-fold"]
 fsync = ["dep:cmd-fsync"]
@@ -53,6 +60,7 @@ hostname = ["dep:cmd-hostname"]
 logname = ["dep:cmd-logname"]
 nologin = ["dep:cmd-nologin"]
 nproc = ["dep:cmd-nproc"]
+paste = ["dep:cmd-paste"]
 printenv = ["dep:cmd-printenv"]
 pwd = ["dep:cmd-pwd"]
 realpath = ["dep:cmd-realpath"]
@@ -62,6 +70,8 @@ sync = ["dep:cmd-sync"]
 tee = ["dep:cmd-tee"]
 "true" = ["dep:cmd-true"]
 tty = ["dep:cmd-tty"]
+unexpand = ["dep:cmd-unexpand"]
+uniq = ["dep:cmd-uniq"]
 wc = ["dep:cmd-wc"]
 which = ["dep:cmd-which"]
 yes = ["dep:cmd-yes"]
@@ -71,9 +81,11 @@ robust-core = { path = "../robust-core" }
 cmd-basename = { path = "../cmd-basename", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
 cmd-colrm = { path = "../cmd-colrm", optional = true }
+cmd-comm = { path = "../cmd-comm", optional = true }
 cmd-dirname = { path = "../cmd-dirname", optional = true }
 cmd-domainname = { path = "../cmd-domainname", optional = true }
 cmd-echo = { path = "../cmd-echo", optional = true }
+cmd-expand = { path = "../cmd-expand", optional = true }
 cmd-false = { path = "../cmd-false", optional = true }
 cmd-fold = { path = "../cmd-fold", optional = true }
 cmd-fsync = { path = "../cmd-fsync", optional = true }
@@ -83,6 +95,7 @@ cmd-hostname = { path = "../cmd-hostname", optional = true }
 cmd-logname = { path = "../cmd-logname", optional = true }
 cmd-nologin = { path = "../cmd-nologin", optional = true }
 cmd-nproc = { path = "../cmd-nproc", optional = true }
+cmd-paste = { path = "../cmd-paste", optional = true }
 cmd-printenv = { path = "../cmd-printenv", optional = true }
 cmd-pwd = { path = "../cmd-pwd", optional = true }
 cmd-realpath = { path = "../cmd-realpath", optional = true }
@@ -92,6 +105,8 @@ cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-tee = { path = "../cmd-tee", optional = true }
 cmd-true = { path = "../cmd-true", optional = true }
 cmd-tty = { path = "../cmd-tty", optional = true }
+cmd-unexpand = { path = "../cmd-unexpand", optional = true }
+cmd-uniq = { path = "../cmd-uniq", optional = true }
 cmd-wc = { path = "../cmd-wc", optional = true }
 cmd-which = { path = "../cmd-which", optional = true }
 cmd-yes = { path = "../cmd-yes", optional = true }

@@ -11,12 +11,16 @@ const APPLETS: &[&str] = &[
     "cat",
     #[cfg(feature = "colrm")]
     "colrm",
+    #[cfg(feature = "comm")]
+    "comm",
     #[cfg(feature = "dirname")]
     "dirname",
     #[cfg(feature = "domainname")]
     "domainname",
     #[cfg(feature = "echo")]
     "echo",
+    #[cfg(feature = "expand")]
+    "expand",
     #[cfg(feature = "false")]
     "false",
     #[cfg(feature = "fold")]
@@ -35,6 +39,8 @@ const APPLETS: &[&str] = &[
     "nologin",
     #[cfg(feature = "nproc")]
     "nproc",
+    #[cfg(feature = "paste")]
+    "paste",
     #[cfg(feature = "printenv")]
     "printenv",
     #[cfg(feature = "pwd")]
@@ -53,6 +59,10 @@ const APPLETS: &[&str] = &[
     "true",
     #[cfg(feature = "tty")]
     "tty",
+    #[cfg(feature = "unexpand")]
+    "unexpand",
+    #[cfg(feature = "uniq")]
+    "uniq",
     #[cfg(feature = "wc")]
     "wc",
     #[cfg(feature = "which")]
@@ -69,12 +79,16 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "cat" => Some(cmd_cat::run(args)),
         #[cfg(feature = "colrm")]
         "colrm" => Some(cmd_colrm::run(args)),
+        #[cfg(feature = "comm")]
+        "comm" => Some(cmd_comm::run(args)),
         #[cfg(feature = "dirname")]
         "dirname" => Some(cmd_dirname::run(args)),
         #[cfg(feature = "domainname")]
         "domainname" => Some(cmd_domainname::run(args)),
         #[cfg(feature = "echo")]
         "echo" => Some(cmd_echo::run(args)),
+        #[cfg(feature = "expand")]
+        "expand" => Some(cmd_expand::run(args)),
         #[cfg(feature = "false")]
         "false" => Some(cmd_false::run(args)),
         #[cfg(feature = "fold")]
@@ -93,6 +107,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "nologin" => Some(cmd_nologin::run(args)),
         #[cfg(feature = "nproc")]
         "nproc" => Some(cmd_nproc::run(args)),
+        #[cfg(feature = "paste")]
+        "paste" => Some(cmd_paste::run(args)),
         #[cfg(feature = "printenv")]
         "printenv" => Some(cmd_printenv::run(args)),
         #[cfg(feature = "pwd")]
@@ -111,6 +127,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "true" => Some(cmd_true::run(args)),
         #[cfg(feature = "tty")]
         "tty" => Some(cmd_tty::run(args)),
+        #[cfg(feature = "unexpand")]
+        "unexpand" => Some(cmd_unexpand::run(args)),
+        #[cfg(feature = "uniq")]
+        "uniq" => Some(cmd_uniq::run(args)),
         #[cfg(feature = "wc")]
         "wc" => Some(cmd_wc::run(args)),
         #[cfg(feature = "which")]

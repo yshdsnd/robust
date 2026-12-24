@@ -13,11 +13,11 @@
 | フェーズ | 難易度目安 | 完了 | 作業中 | 対象数 |
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 22 | 0 | 22 |
-| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 5 | 0 | 35 |
+| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 10 | 0 | 35 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 26 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 18 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **27** | **0** | **109** |
+| **合計** | | **32** | **0** | **109** |
 
 ---
 
@@ -65,11 +65,11 @@
 | ✅ | `wc` | G1 | `/usr/src/usr.bin/wc` | ○ | `-l`/`-w`/`-c`/`-m`/`-L`・`-c` stat 高速化・Capsicum |
 | ✅ | `tee` | G1 | `/usr/src/usr.bin/tee` | ○ | `-a`/`-i`・UNIX ソケット対応・Capsicum |
 | ✅ | `fold` | G1 | `/usr/src/usr.bin/fold` | ○ | `-b`/`-s`/`-w`・`-<num>`・タブ/BS/CR・Capsicum |
-| ⬜ | `expand` | G1 | `/usr/src/usr.bin/expand` | - | `-t` |
-| ⬜ | `unexpand` | G1 | `/usr/src/usr.bin/unexpand` | - | `-a`, `-t` |
-| ⬜ | `paste` | G1 | `/usr/src/usr.bin/paste` | - | `-d`, `-s` |
-| ⬜ | `comm` | G1 | `/usr/src/usr.bin/comm` | ○ | `-1`, `-2`, `-3`, `-i` |
-| ⬜ | `uniq` | G1 | `/usr/src/usr.bin/uniq` | ○ | `-c`, `-d`, `-u`, `-i`, `-f`, `-s` |
+| ✅ | `expand` | G1 | `/usr/src/usr.bin/expand` | - | `-t tablist`・旧形式 `-<num>`・BS 対応・Capsicum |
+| ✅ | `unexpand` | G1 | `/usr/src/usr.bin/unexpand` | - | `-a`, `-t tablist`・複数タブストップ・Capsicum |
+| ✅ | `paste` | G1 | `/usr/src/usr.bin/paste` | - | `-s`, `-d`（`\n`/`\t`/`\0`/`\\`）・`-` 多重指定対応 |
+| ✅ | `comm` | G1 | `/usr/src/usr.bin/comm` | ○ | `-1`, `-2`, `-3`, `-i`・動的タブオフセット |
+| ✅ | `uniq` | G1 | `/usr/src/usr.bin/uniq` | ○ | `-c`/`-d`/`-u`/`-i`/`-f`/`-s`/`-D`・旧形式 `-N`/`+N`・Capsicum |
 | ⬜ | `nl` | G1 | `/usr/src/usr.bin/nl` | - | 行番号付与、Capsicum |
 | ⬜ | `cut` | G1 | `/usr/src/usr.bin/cut` | ○ | `-b`, `-c`, `-f`, `-d`, `-s` |
 | ⬜ | `split` | G1 | `/usr/src/usr.bin/split` | ○ | `-l`, `-b`, `-n`, `-p` |

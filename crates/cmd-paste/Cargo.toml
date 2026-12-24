@@ -1,0 +1,12 @@
+[package]
+name = "cmd-paste"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "paste"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }
