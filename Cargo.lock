@@ -54,6 +54,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-fold"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-fsync"
 version = "0.1.0"
 dependencies = [
@@ -63,6 +70,13 @@ dependencies = [
 
 [[package]]
 name = "cmd-getopt"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-head"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -144,6 +158,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-tee"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-true"
 version = "0.1.0"
 dependencies = [
@@ -155,6 +177,13 @@ name = "cmd-tty"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-wc"
+version = "0.1.0"
+dependencies = [
  "robust-core",
 ]
 
@@ -190,8 +219,10 @@ dependencies = [
  "cmd-domainname",
  "cmd-echo",
  "cmd-false",
+ "cmd-fold",
  "cmd-fsync",
  "cmd-getopt",
+ "cmd-head",
  "cmd-hostname",
  "cmd-logname",
  "cmd-nologin",
@@ -202,8 +233,10 @@ dependencies = [
  "cmd-rev",
  "cmd-sleep",
  "cmd-sync",
+ "cmd-tee",
  "cmd-true",
  "cmd-tty",
+ "cmd-wc",
  "cmd-which",
  "cmd-yes",
  "robust-core",

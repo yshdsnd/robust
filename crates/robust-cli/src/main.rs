@@ -19,10 +19,14 @@ const APPLETS: &[&str] = &[
     "echo",
     #[cfg(feature = "false")]
     "false",
+    #[cfg(feature = "fold")]
+    "fold",
     #[cfg(feature = "fsync")]
     "fsync",
     #[cfg(feature = "getopt")]
     "getopt",
+    #[cfg(feature = "head")]
+    "head",
     #[cfg(feature = "hostname")]
     "hostname",
     #[cfg(feature = "logname")]
@@ -43,10 +47,14 @@ const APPLETS: &[&str] = &[
     "sleep",
     #[cfg(feature = "sync")]
     "sync",
+    #[cfg(feature = "tee")]
+    "tee",
     #[cfg(feature = "true")]
     "true",
     #[cfg(feature = "tty")]
     "tty",
+    #[cfg(feature = "wc")]
+    "wc",
     #[cfg(feature = "which")]
     "which",
     #[cfg(feature = "yes")]
@@ -69,10 +77,14 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "echo" => Some(cmd_echo::run(args)),
         #[cfg(feature = "false")]
         "false" => Some(cmd_false::run(args)),
+        #[cfg(feature = "fold")]
+        "fold" => Some(cmd_fold::run(args)),
         #[cfg(feature = "fsync")]
         "fsync" => Some(cmd_fsync::run(args)),
         #[cfg(feature = "getopt")]
         "getopt" => Some(cmd_getopt::run(args)),
+        #[cfg(feature = "head")]
+        "head" => Some(cmd_head::run(args)),
         #[cfg(feature = "hostname")]
         "hostname" => Some(cmd_hostname::run(args)),
         #[cfg(feature = "logname")]
@@ -93,10 +105,14 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "sleep" => Some(cmd_sleep::run(args)),
         #[cfg(feature = "sync")]
         "sync" => Some(cmd_sync::run(args)),
+        #[cfg(feature = "tee")]
+        "tee" => Some(cmd_tee::run(args)),
         #[cfg(feature = "true")]
         "true" => Some(cmd_true::run(args)),
         #[cfg(feature = "tty")]
         "tty" => Some(cmd_tty::run(args)),
+        #[cfg(feature = "wc")]
+        "wc" => Some(cmd_wc::run(args)),
         #[cfg(feature = "which")]
         "which" => Some(cmd_which::run(args)),
         #[cfg(feature = "yes")]
