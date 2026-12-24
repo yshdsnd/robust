@@ -4,9 +4,17 @@ use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use robust_core::{CmdResult, os_str_bytes};
+use robust_core::{CmdResult, char_display_width, os_str_bytes};
 
 const MAX_STOPS: usize = 100;
+
+fn print_help() {
+    println!("usage: unexpand [-a | -t tablist] [file ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --unicode   Compute column width using East Asian Width (fullwidth = 2)");
+    println!("  --help      Display this help message");
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum ParseError {
@@ -54,8 +62,9 @@ fn parse_stops(spec: &str) -> Result<Vec<usize>, ParseError> {
     Ok(stops)
 }
 
-fn parse_args(args: &[OsString]) -> Result<(bool, Vec<usize>, Vec<OsString>), ParseError> {
+fn parse_args(args: &[OsString]) -> Result<(bool, Vec<usize>, bool, bool, Vec<OsString>), ParseError> {
     let mut all = false;
+    let mut unicode = false;
     let mut stops = vec![8usize];
     let mut i = 0;
 
@@ -64,6 +73,15 @@ fn parse_args(args: &[OsString]) -> Result<(bool, Vec<usize>, Vec<OsString>), Pa
         if bytes.as_ref() == b"--" {
             i += 1;
             break;
+        }
+        if bytes.starts_with(b"--") {
+            match bytes.as_ref() {
+                b"--help" => return Ok((false, stops, false, true, Vec::new())),
+                b"--unicode" => unicode = true,
+                _ => return Err(ParseError::Usage),
+            }
+            i += 1;
+            continue;
         }
         if bytes.len() > 1 && bytes[0] == b'-' {
             let mut j = 1;
@@ -96,7 +114,7 @@ fn parse_args(args: &[OsString]) -> Result<(bool, Vec<usize>, Vec<OsString>), Pa
         }
     }
 
-    Ok((all, stops, args[i..].to_vec()))
+    Ok((all, stops, unicode, false, args[i..].to_vec()))
 }
 
 pub fn tabify_stream<R: Read, W: Write>(
@@ -104,6 +122,16 @@ pub fn tabify_stream<R: Read, W: Write>(
     out: &mut W,
     all: bool,
     stops: &[usize],
+) -> io::Result<()> {
+    tabify_stream_ext(reader, out, all, stops, false)
+}
+
+pub fn tabify_stream_ext<R: Read, W: Write>(
+    reader: R,
+    out: &mut W,
+    all: bool,
+    stops: &[usize],
+    unicode: bool,
 ) -> io::Result<()> {
     let mut br = BufReader::new(reader);
     let mut line = String::new();
@@ -188,7 +216,11 @@ pub fn tabify_stream<R: Read, W: Write>(
                 break;
             } else if ch != ' ' || dcol > limit {
                 out.write_all(ch.encode_utf8(&mut enc).as_bytes())?;
-                if !ch.is_control() {
+                if unicode {
+                    let w = char_display_width(ch);
+                    ocol += w;
+                    dcol += w;
+                } else if !ch.is_control() {
                     ocol += 1;
                     dcol += 1;
                 }
@@ -207,7 +239,7 @@ pub fn tabify_stream<R: Read, W: Write>(
 }
 
 pub fn run(args: &[OsString]) -> CmdResult {
-    let (all, stops, files) = match parse_args(args) {
+    let (all, stops, unicode, help, files) = match parse_args(args) {
         Ok(parsed) => parsed,
         Err(ParseError::Usage) => {
             eprintln!("usage: unexpand [-a | -t tablist] [file ...]");
@@ -223,6 +255,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
         }
     };
 
+    if help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
+
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
 
@@ -232,7 +269,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
             return ExitCode::FAILURE;
         }
         let stdin = io::stdin();
-        if let Err(e) = tabify_stream(stdin.lock(), &mut out, all, &stops) {
+        if let Err(e) = tabify_stream_ext(stdin.lock(), &mut out, all, &stops, unicode) {
             eprintln!("unexpand: stdin: {e}");
             return ExitCode::FAILURE;
         }
@@ -244,7 +281,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
         let path = Path::new(arg);
         match File::open(path) {
             Ok(file) => {
-                if let Err(e) = tabify_stream(file, &mut out, all, &stops) {
+                if let Err(e) = tabify_stream_ext(file, &mut out, all, &stops, unicode) {
                     eprintln!("unexpand: {}: {e}", path.display());
                     exit_code = ExitCode::FAILURE;
                 }

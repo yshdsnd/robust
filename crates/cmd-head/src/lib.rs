@@ -4,7 +4,15 @@ use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use robust_core::{CmdResult, os_str_bytes};
+use robust_core::{CmdResult, os_str_bytes, stdout_is_tty};
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum ColorMode {
+    #[default]
+    Never,
+    Auto,
+    Always,
+}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Options {
@@ -12,7 +20,17 @@ struct Options {
     bytes: Option<u64>,
     quiet: bool,
     verbose: bool,
+    color: ColorMode,
+    help: bool,
     files: Vec<OsString>,
+}
+
+fn print_help() {
+    println!("usage: head [-n lines | -c bytes] [file ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --color[=WHEN]   Colorize file headers (==> file <==): auto, always, never");
+    println!("  --help           Display this help message");
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -85,7 +103,16 @@ fn parse_args(args: &[OsString]) -> Result<Options, ParseError> {
         }
         if bytes.starts_with(b"--") {
             let s = normalized[i].to_str().ok_or(ParseError::Usage)?;
-            if s == "--quiet" || s == "--silent" {
+            if s == "--help" {
+                opts.help = true;
+                return Ok(opts);
+            } else if s == "--color" || s == "--color=auto" {
+                opts.color = ColorMode::Auto;
+            } else if s == "--color=always" {
+                opts.color = ColorMode::Always;
+            } else if s == "--color=never" {
+                opts.color = ColorMode::Never;
+            } else if s == "--quiet" || s == "--silent" {
                 opts.quiet = true;
                 opts.verbose = false;
             } else if s == "--verbose" {
@@ -237,6 +264,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
         }
     };
 
+    if opts.help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
+
     let line_count = opts.lines.unwrap_or(10);
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
@@ -259,6 +291,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
     }
 
     let show_header = opts.verbose || (!opts.quiet && opts.files.len() > 1);
+    let use_color = match opts.color {
+        ColorMode::Always => true,
+        ColorMode::Auto => stdout_is_tty(),
+        ColorMode::Never => false,
+    };
     let mut first = true;
     let mut exit_code = ExitCode::SUCCESS;
 
@@ -275,10 +312,16 @@ pub fn run(args: &[OsString]) -> CmdResult {
 
         if show_header {
             let prefix = if first { "" } else { "\n" };
-            if let Err(e) = write!(out, "{prefix}==> ")
-                .and_then(|()| out.write_all(&os_str_bytes(arg)))
-                .and_then(|()| out.write_all(b" <==\n"))
-            {
+            let res = if use_color {
+                write!(out, "{prefix}\x1b[1;36m==> ")
+                    .and_then(|()| out.write_all(&os_str_bytes(arg)))
+                    .and_then(|()| out.write_all(b" <==\x1b[0m\n"))
+            } else {
+                write!(out, "{prefix}==> ")
+                    .and_then(|()| out.write_all(&os_str_bytes(arg)))
+                    .and_then(|()| out.write_all(b" <==\n"))
+            };
+            if let Err(e) = res {
                 eprintln!("head: stdout: {e}");
                 return ExitCode::FAILURE;
             }

@@ -4,7 +4,7 @@ use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use robust_core::{CmdResult, os_str_bytes};
+use robust_core::{CmdResult, char_display_width, os_str_bytes};
 
 const DEFAULT_WIDTH: usize = 80;
 
@@ -13,6 +13,8 @@ pub struct FoldOptions {
     pub bflag: bool,
     pub sflag: bool,
     pub width: usize,
+    pub unicode: bool,
+    pub help: bool,
 }
 
 impl Default for FoldOptions {
@@ -21,8 +23,18 @@ impl Default for FoldOptions {
             bflag: false,
             sflag: false,
             width: DEFAULT_WIDTH,
+            unicode: false,
+            help: false,
         }
     }
+}
+
+fn print_help() {
+    println!("usage: fold [-bs] [-w width] [file ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --unicode   Compute display width using East Asian Width (fullwidth = 2)");
+    println!("  --help      Display this help message");
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -34,6 +46,7 @@ enum ParseError {
 fn parse_args(args: &[OsString]) -> Result<(FoldOptions, Vec<OsString>), ParseError> {
     let mut bflag = false;
     let mut sflag = false;
+    let mut unicode = false;
     let mut width: Option<usize> = None;
     let mut prev_digit = false;
     let mut i = 0;
@@ -43,6 +56,23 @@ fn parse_args(args: &[OsString]) -> Result<(FoldOptions, Vec<OsString>), ParseEr
         if bytes.as_ref() == b"--" {
             i += 1;
             break;
+        }
+        if bytes.starts_with(b"--") {
+            match bytes.as_ref() {
+                b"--help" => {
+                    return Ok((
+                        FoldOptions {
+                            help: true,
+                            ..FoldOptions::default()
+                        },
+                        Vec::new(),
+                    ));
+                }
+                b"--unicode" => unicode = true,
+                _ => return Err(ParseError::Usage),
+            }
+            i += 1;
+            continue;
         }
         if bytes.len() > 1 && bytes[0] == b'-' {
             let mut j = 1;
@@ -112,12 +142,14 @@ fn parse_args(args: &[OsString]) -> Result<(FoldOptions, Vec<OsString>), ParseEr
             bflag,
             sflag,
             width: final_width,
+            unicode,
+            help: false,
         },
         args[i..].to_vec(),
     ))
 }
 
-fn newpos(col: usize, ch: char, bflag: bool) -> usize {
+fn newpos(col: usize, ch: char, bflag: bool, unicode: bool) -> usize {
     if bflag {
         return col + ch.len_utf8();
     }
@@ -126,7 +158,9 @@ fn newpos(col: usize, ch: char, bflag: bool) -> usize {
         '\r' => 0,
         '\t' => (col + 8) & !7,
         _ => {
-            if ch.is_control() {
+            if unicode {
+                col + char_display_width(ch)
+            } else if ch.is_control() {
                 col
             } else {
                 col + 1
@@ -172,7 +206,7 @@ pub fn fold_stream<R: Read, W: Write>(
                 continue;
             }
 
-            col = newpos(col, ch, opts.bflag);
+            col = newpos(col, ch, opts.bflag, opts.unicode);
             if col > opts.width {
                 let space_pos = if opts.sflag {
                     buf.iter().rposition(|&c| is_blank(c))
@@ -187,7 +221,7 @@ pub fn fold_stream<R: Read, W: Write>(
                     buf.drain(..split);
                     col = 0;
                     for &c in &buf {
-                        col = newpos(col, c, opts.bflag);
+                        col = newpos(col, c, opts.bflag, opts.unicode);
                     }
                 } else {
                     write_chars(out, &buf, &mut enc)?;
@@ -195,7 +229,7 @@ pub fn fold_stream<R: Read, W: Write>(
                     buf.clear();
                     col = 0;
                 }
-                col = newpos(col, ch, opts.bflag);
+                col = newpos(col, ch, opts.bflag, opts.unicode);
             }
             buf.push(ch);
         }
@@ -220,6 +254,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
             return ExitCode::FAILURE;
         }
     };
+
+    if opts.help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
 
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());

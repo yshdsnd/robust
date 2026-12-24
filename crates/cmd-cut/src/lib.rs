@@ -95,10 +95,24 @@ struct Options {
     mode: CutMode,
     positions: Positions,
     delim: char,
+    output_delim: Option<String>,
+    complement: bool,
+    help: bool,
     sflag: bool,
     nflag: bool,
     wflag: bool,
     files: Vec<OsString>,
+}
+
+fn print_help() {
+    println!("usage: cut -b list [-n] [file ...]");
+    println!("       cut -c list [file ...]");
+    println!("       cut -f list [-s] [-w | -d delim] [file ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --complement                Invert the set of selected bytes, characters, or fields");
+    println!("  --output-delimiter=STRING   Use STRING as the output field delimiter");
+    println!("  --help                      Display this help message");
 }
 
 fn parse_args(args: &[OsString]) -> Result<Options, Option<&'static str>> {
@@ -109,6 +123,8 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<&'static str>> {
     let mut sflag = false;
     let mut nflag = false;
     let mut wflag = false;
+    let mut complement = false;
+    let mut output_delim: Option<String> = None;
     let mut delim = '\t';
     let mut list_spec: Option<String> = None;
     let mut i = 0;
@@ -118,6 +134,40 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<&'static str>> {
         if bytes.as_ref() == b"--" {
             i += 1;
             break;
+        }
+        if bytes.starts_with(b"--") {
+            let s = args[i].to_str().ok_or(None)?;
+            if s == "--help" {
+                return Ok(Options {
+                    mode: CutMode::Fields,
+                    positions: Positions {
+                        selected: Vec::new(),
+                        autostop: false,
+                    },
+                    delim: '\t',
+                    output_delim: None,
+                    complement: false,
+                    help: true,
+                    sflag: false,
+                    nflag: false,
+                    wflag: false,
+                    files: Vec::new(),
+                });
+            } else if s == "--complement" {
+                complement = true;
+            } else if let Some(val) = s.strip_prefix("--output-delimiter=") {
+                output_delim = Some(val.to_string());
+            } else if s == "--output-delimiter" {
+                i += 1;
+                if i >= args.len() {
+                    return Err(None);
+                }
+                output_delim = Some(args[i].to_string_lossy().into_owned());
+            } else {
+                return Err(None);
+            }
+            i += 1;
+            continue;
         }
         if bytes.len() > 1 && bytes[0] == b'-' {
             let mut j = 1;
@@ -208,11 +258,20 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<&'static str>> {
         mode,
         positions,
         delim,
+        output_delim,
+        complement,
+        help: false,
         sflag,
         nflag,
         wflag,
         files: args[i..].to_vec(),
     })
+}
+
+#[inline]
+fn is_selected(opts: &Options, pos: usize) -> bool {
+    let m = opts.positions.contains(pos);
+    if opts.complement { !m } else { m }
 }
 
 fn cut_reader<R: Read, W: Write>(reader: R, out: &mut W, opts: &Options) -> io::Result<()> {
@@ -235,21 +294,21 @@ fn cut_reader<R: Read, W: Write>(reader: R, out: &mut W, opts: &Options) -> io::
                         let mut byte_idx = 1usize;
                         for ch in s.chars() {
                             let clen = ch.len_utf8();
-                            if opts.positions.contains(byte_idx + clen - 1) {
+                            if is_selected(opts, byte_idx + clen - 1) {
                                 out.write_all(ch.encode_utf8(&mut enc).as_bytes())?;
                             }
                             byte_idx += clen;
                         }
                     } else {
                         for (idx, &b) in body.iter().enumerate() {
-                            if opts.positions.contains(idx + 1) {
+                            if is_selected(opts, idx + 1) {
                                 out.write_all(&[b])?;
                             }
                         }
                     }
                 } else {
                     for (idx, &b) in body.iter().enumerate() {
-                        if opts.positions.contains(idx + 1) {
+                        if is_selected(opts, idx + 1) {
                             out.write_all(&[b])?;
                         }
                     }
@@ -259,13 +318,13 @@ fn cut_reader<R: Read, W: Write>(reader: R, out: &mut W, opts: &Options) -> io::
             CutMode::Chars => {
                 if let Ok(s) = std::str::from_utf8(body) {
                     for (idx, ch) in s.chars().enumerate() {
-                        if opts.positions.contains(idx + 1) {
+                        if is_selected(opts, idx + 1) {
                             out.write_all(ch.encode_utf8(&mut enc).as_bytes())?;
                         }
                     }
                 } else {
                     for (idx, &b) in body.iter().enumerate() {
-                        if opts.positions.contains(idx + 1) {
+                        if is_selected(opts, idx + 1) {
                             out.write_all(&[b])?;
                         }
                     }
@@ -309,12 +368,16 @@ fn cut_reader<R: Read, W: Write>(reader: R, out: &mut W, opts: &Options) -> io::
                     s.split(opts.delim).collect()
                 };
 
-                let delim_bytes = opts.delim.encode_utf8(&mut enc);
+                let default_delim = opts.delim.encode_utf8(&mut enc);
+                let out_delim: &[u8] = match opts.output_delim {
+                    Some(ref s) => s.as_bytes(),
+                    None => default_delim.as_bytes(),
+                };
                 let mut printed = false;
                 for (idx, field) in fields.iter().enumerate() {
-                    if opts.positions.contains(idx + 1) {
+                    if is_selected(opts, idx + 1) {
                         if printed {
-                            out.write_all(delim_bytes.as_bytes())?;
+                            out.write_all(out_delim)?;
                         }
                         out.write_all(field.as_bytes())?;
                         printed = true;
@@ -342,6 +405,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
             return ExitCode::FAILURE;
         }
     };
+
+    if opts.help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
 
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
