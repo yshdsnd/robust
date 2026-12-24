@@ -17,10 +17,16 @@ const APPLETS: &[&str] = &[
     "chmod",
     #[cfg(feature = "chown")]
     "chown",
+    #[cfg(feature = "cksum")]
+    "cksum",
+    #[cfg(feature = "cmp")]
+    "cmp",
     #[cfg(feature = "col")]
     "col",
     #[cfg(feature = "colrm")]
     "colrm",
+    #[cfg(feature = "column")]
+    "column",
     #[cfg(feature = "comm")]
     "comm",
     #[cfg(feature = "csplit")]
@@ -43,6 +49,8 @@ const APPLETS: &[&str] = &[
     "factor",
     #[cfg(feature = "false")]
     "false",
+    #[cfg(feature = "fmt")]
+    "fmt",
     #[cfg(feature = "fold")]
     "fold",
     #[cfg(feature = "fsync")]
@@ -53,6 +61,8 @@ const APPLETS: &[&str] = &[
     "head",
     #[cfg(feature = "hostname")]
     "hostname",
+    #[cfg(feature = "join")]
+    "join",
     #[cfg(feature = "jot")]
     "jot",
     #[cfg(feature = "kill")]
@@ -111,6 +121,8 @@ const APPLETS: &[&str] = &[
     "sleep",
     #[cfg(feature = "split")]
     "split",
+    #[cfg(feature = "cksum")]
+    "sum",
     #[cfg(feature = "sync")]
     "sync",
     #[cfg(feature = "tabs")]
@@ -123,6 +135,8 @@ const APPLETS: &[&str] = &[
     "timeout",
     #[cfg(feature = "touch")]
     "touch",
+    #[cfg(feature = "tr")]
+    "tr",
     #[cfg(feature = "true")]
     "true",
     #[cfg(feature = "truncate")]
@@ -163,10 +177,16 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "chmod" => Some(cmd_chmod::run(args)),
         #[cfg(feature = "chown")]
         "chown" => Some(cmd_chown::run(args)),
+        #[cfg(feature = "cksum")]
+        "cksum" => Some(cmd_cksum::run(args)),
+        #[cfg(feature = "cmp")]
+        "cmp" => Some(cmd_cmp::run(args)),
         #[cfg(feature = "col")]
         "col" => Some(cmd_col::run(args)),
         #[cfg(feature = "colrm")]
         "colrm" => Some(cmd_colrm::run(args)),
+        #[cfg(feature = "column")]
+        "column" => Some(cmd_column::run(args)),
         #[cfg(feature = "comm")]
         "comm" => Some(cmd_comm::run(args)),
         #[cfg(feature = "csplit")]
@@ -189,6 +209,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "factor" => Some(cmd_factor::run(args)),
         #[cfg(feature = "false")]
         "false" => Some(cmd_false::run(args)),
+        #[cfg(feature = "fmt")]
+        "fmt" => Some(cmd_fmt::run(args)),
         #[cfg(feature = "fold")]
         "fold" => Some(cmd_fold::run(args)),
         #[cfg(feature = "fsync")]
@@ -199,6 +221,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "head" => Some(cmd_head::run(args)),
         #[cfg(feature = "hostname")]
         "hostname" => Some(cmd_hostname::run(args)),
+        #[cfg(feature = "join")]
+        "join" => Some(cmd_join::run(args)),
         #[cfg(feature = "jot")]
         "jot" => Some(cmd_jot::run(args)),
         #[cfg(feature = "kill")]
@@ -257,6 +281,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "sleep" => Some(cmd_sleep::run(args)),
         #[cfg(feature = "split")]
         "split" => Some(cmd_split::run(args)),
+        #[cfg(feature = "cksum")]
+        "sum" => Some(cmd_cksum::run_sum(args)),
         #[cfg(feature = "sync")]
         "sync" => Some(cmd_sync::run(args)),
         #[cfg(feature = "tabs")]
@@ -269,6 +295,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "timeout" => Some(cmd_timeout::run(args)),
         #[cfg(feature = "touch")]
         "touch" => Some(cmd_touch::run(args)),
+        #[cfg(feature = "tr")]
+        "tr" => Some(cmd_tr::run(args)),
         #[cfg(feature = "true")]
         "true" => Some(cmd_true::run(args)),
         #[cfg(feature = "truncate")]
