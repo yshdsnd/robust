@@ -64,6 +64,7 @@ ln -s /path/to/robust ./echo
 * [docs/robust.md](docs/robust.md) — コンセプト・設計方針・アーキテクチャ
 * [docs/command-scope.md](docs/command-scope.md) — `/usr/src` 実査に基づくコマンド 3 分類
 * [docs/roadmap.md](docs/roadmap.md) — 難易度別フェーズの実装予定コマンドリスト・進捗チェックリスト
+* [docs/extensions.md](docs/extensions.md) — ROBUST 独自拡張アイデアリスト（`--json`, `--unicode`, `--parallel` 等）
 
 ## ライセンス
 

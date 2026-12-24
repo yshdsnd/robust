@@ -1,0 +1,67 @@
+# ROBUST 独自拡張アイデアリスト
+
+ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互換」** を大原則としつつ、Rust で新規実装するからこそ実現できるモダンで便利な **ROBUST 独自拡張** を段階的に追加していく。
+
+## 1. 独自拡張の設計ポリシー
+
+1. **デフォルトは FreeBSD 100% 互換**
+   * 既存シェルスクリプトや FreeBSD ATF テストを一切壊さない。
+2. **ロングオプションで明示的にオプトイン**
+   * `--json`, `--unicode`, `--parallel`, `--color` のようにロングオプションで提供し、FreeBSD 本家の短オプション体系と将来にわたって衝突させない。
+3. **極小バイナリサイズとの両立**
+   * 外部依存が大きい拡張（例: `rayon` 並列化や高度な Unicode テーブル等）は Cargo Feature Flag（例: `ext-parallel`, `ext-unicode`）で切り離し可能にし、「超極小 Jail 向けビルド」の軽さを損なわない。
+4. **進捗ステータス凡例**
+   * ✅ 実装済み / ⬜ 未着手（本家互換実装の完了後に順次追加）
+
+---
+
+## 2. 横断的な共通拡張（複数コマンド共通）
+
+| 状態 | 拡張オプション | 概要 | 主な対象コマンド |
+| :---: | :--- | :--- | :--- |
+| ⬜ | `--json` | 従来のテキスト出力を壊さず構造化 JSON で出力（依存ゼロの軽量シリアライザで実現。FreeBSD `libxo` の思想をシンプルに展開） | `wc`, `stat`, `ls`, `du`, `df`, `id`, `uname`, `cksum`, `md5`/`sha256`, `which`, `printenv`, `hostname`, `nproc`, `realpath`, `uniq`, `tsort`, `grep`, `find` |
+| ⬜ | `--unicode` | Unicode 空白（全角スペース `U+3000` 等）・East Asian Width（全角幅 2）・書記素クラスタ（絵文字/結合文字）を厳密に扱う | `tsort`, `fold`, `colrm`, `expand`, `unexpand`, `rev`, `cut`, `wc`, `tr` |
+| ⬜ | `--parallel` / `--threads <N>` | `rayon` や SIMD を用いたマルチスレッド並列処理・高速化 | `wc`, `grep`, `sort`, `find`, `md5`/`sha256`, `cksum` |
+| ⬜ | `--color[=auto\|always\|never]` | 制御文字・差分・マッチ箇所・複数ファイルヘッダなどの視認性向上 | `cat` (`-v`/`-E`/`-T`), `head`, `tail`, `grep`, `diff`, `ls` |
+| ✅ | `robust --install` | 全アプレットのシンボリックリンク一括生成（`--copy`, `--force` 対応） | `robust-cli` |
+| ⬜ | `robust --uninstall` / `--info` | 配置したリンクの安全な一括削除、Capsicum 有効状態・ビルド構成・アプレット一覧の情報表示 | `robust-cli` |
+
+---
+
+## 3. コマンド別 独自拡張リスト
+
+### テキスト・ストリーム処理
+
+| 状態 | コマンド | 拡張オプション | 内容 |
+| :---: | :--- | :--- | :--- |
+| ⬜ | `tsort` | `--unicode`, `--json`, `--dot` | 全角スペース等の Unicode 空白区切り対応 / ソート結果と検出サイクルの JSON 出力 / Graphviz DOT 形式出力 |
+| ⬜ | `wc` | `--json`, `--parallel` | ファイル別・合計の構造化 JSON 出力 / 複数ファイル・大容量入力の並列カウント |
+| ⬜ | `cat` | `--color` | `-v` / `-E` / `-T` / `-A` での不可視文字・行末 `$`・タブ `^I` を色分け強調 |
+| ⬜ | `rev` | `--grapheme` | UTF-8 書記素クラスタ単位で反転（絵文字 ZWJ・結合濁点等を壊さない） |
+| ⬜ | `fold` | `--unicode` | East Asian Width に基づく全角幅 2 の厳密折り返し |
+| ⬜ | `colrm` | `--unicode` | East Asian Width に基づく全角幅 2 のカラム削除 |
+| ⬜ | `expand` / `unexpand` | `--unicode` | 全角幅 2 を考慮したタブ展開・圧縮 |
+| ⬜ | `cut` | `--complement`, `--output-delimiter=<str>` | 指定外フィールドの抽出・出力区切り文字列の任意指定 |
+| ⬜ | `uniq` | `--json` | 各行と出現回数の JSON 配列出力 |
+| ⬜ | `head` / `tail` | `--color` | 複数ファイル時の `==> filename <==` ヘッダ色付け |
+| ⬜ | `grep` | `--parallel`, `--json` | マルチスレッド並列検索・マッチ行/位置の JSON 出力 |
+| ⬜ | `sort` | `--parallel` | 並列マージソート |
+| ⬜ | `diff` | `--color`, `--json` | カラー unified diff・差分ハンクの JSON 出力 |
+
+### パス・環境・ユーティリティ
+
+| 状態 | コマンド | 拡張オプション | 内容 |
+| :---: | :--- | :--- | :--- |
+| ⬜ | `printenv` | `--json`, `--sort` | 環境変数を JSON オブジェクトで出力 / キー名昇順ソート出力 |
+| ⬜ | `which` | `--json`, `--resolve` | 検出結果の JSON 出力 / シンボリックリンク解決後の実体パス併記 |
+| ⬜ | `realpath` | `--relative-to=<dir>` | 指定ディレクトリからの相対パスを計算して出力 |
+| ⬜ | `sleep` | `--until <HH:MM\|ISO8601>` | 指定時刻までスリープ |
+| ⬜ | `hostname` / `nproc` / `uname` | `--json` | ホスト・CPU・カーネル情報の JSON 出力 |
+
+### ファイル・システム・ハッシュ（今後実装予定コマンド）
+
+| 状態 | コマンド | 拡張オプション | 内容 |
+| :---: | :--- | :--- | :--- |
+| ⬜ | `stat` / `ls` / `du` / `df` | `--json` | ファイルメタデータ・容量・マウント情報の構造化 JSON 出力 |
+| ⬜ | `find` | `--parallel`, `--json` | 並列ディレクトリ走査・結果の JSON 出力 |
+| ⬜ | `md5` / `sha256` / `cksum` | `--parallel`, `--json` | 複数ファイルの並列ハッシュ計算・JSON 出力 |
