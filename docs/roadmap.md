@@ -14,10 +14,10 @@
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
-| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 30 |
+| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 5 | 0 | 30 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **62** | **0** | **120** |
+| **合計** | | **67** | **0** | **120** |
 
 ---
 
@@ -116,15 +116,15 @@
 
 | 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
 | :---: | :--- | :---: | :--- | :---: | :--- |
-| ⬜ | `test` (`[`) | G1 | `/usr/src/bin/test` | ○ | 条件式パーサ |
-| ⬜ | `expr` | G1 | `/usr/src/bin/expr` | ○ | 算術・正規表現パーサ |
-| ⬜ | `printf` | G1 | `/usr/src/usr.bin/printf` | ○ | C 書式・エスケープ展開 |
+| ✅ | `test` (`[`) | G1 | `/usr/src/bin/test` | ○ | POSIX/BSD 条件式パーサ（ファイル・文字列・数値・新旧比較・括弧・`[` 統合） |
+| ✅ | `expr` | G1 | `/usr/src/bin/expr` | ○ | 算術・比較・論理・BRE 正規表現マッチ (`:`)・括弧・終了コード 0/1/2 |
+| ✅ | `printf` | G1 | `/usr/src/usr.bin/printf` | ○ | C 書式変換（幅/精度/`*`/`%b`/エスケープ・フォーマット再利用） |
 | ⬜ | `join` | G1 | `/usr/src/usr.bin/join` | ○ | リレーショナル結合 |
 | ⬜ | `fmt` | G1 | `/usr/src/usr.bin/fmt` | - | 段落整形 |
 | ⬜ | `cmp` | G1 | `/usr/src/usr.bin/cmp` | ○ | `-l`, `-s`, `-x`, `-z`, Capsicum |
 | ⬜ | `cksum` | G1 | `/usr/src/usr.bin/cksum` | - | CRC / `sum` 互換 |
-| ⬜ | `env` | G1 | `/usr/src/usr.bin/env` | ○ | FreeBSD `-S` 文字列分割・`-u`・`-i` |
-| ⬜ | `xargs` | G1 | `/usr/src/usr.bin/xargs` | ○ | `-0`, `-I`, `-J`, `-n`, `-P` |
+| ✅ | `env` | G1 | `/usr/src/usr.bin/env` | ○ | FreeBSD `-S` 文字列分割・`-0`/`-C`/`-i`/`-P`/`-u`/`-v`・終了コード 125/126/127 |
+| ✅ | `xargs` | G1 | `/usr/src/usr.bin/xargs` | ○ | `-0`, `-E`, `-I`, `-J`, `-L`, `-n`, `-s`, `-P`（並列）, `-r`, `-t`, `-p` |
 | ⬜ | `bintrans` (`base64`, `uu*`) | G1 | `/usr/src/usr.bin/bintrans` | ○ | `base64`/`uuencode`/`uudecode`/`qp` 統合 |
 | ⬜ | `md5` (`sha256` 等) | G1 | `/usr/src/sbin/md5` | ○ | 各種ダイジェスト統合、Capsicum |
 | ⬜ | `tr` | G1 | `/usr/src/usr.bin/tr` | ○ | 文字クラス・`-d`・`-s`・`-c` |

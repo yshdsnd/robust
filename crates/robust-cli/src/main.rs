@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const APPLETS: &[&str] = &[
+    #[cfg(feature = "test")]
+    "[",
     #[cfg(feature = "basename")]
     "basename",
     #[cfg(feature = "cat")]
@@ -31,8 +33,12 @@ const APPLETS: &[&str] = &[
     "domainname",
     #[cfg(feature = "echo")]
     "echo",
+    #[cfg(feature = "env")]
+    "env",
     #[cfg(feature = "expand")]
     "expand",
+    #[cfg(feature = "expr")]
+    "expr",
     #[cfg(feature = "factor")]
     "factor",
     #[cfg(feature = "false")]
@@ -83,6 +89,8 @@ const APPLETS: &[&str] = &[
     "pathchk",
     #[cfg(feature = "printenv")]
     "printenv",
+    #[cfg(feature = "printf")]
+    "printf",
     #[cfg(feature = "pwd")]
     "pwd",
     #[cfg(feature = "pwait")]
@@ -109,6 +117,8 @@ const APPLETS: &[&str] = &[
     "tabs",
     #[cfg(feature = "tee")]
     "tee",
+    #[cfg(feature = "test")]
+    "test",
     #[cfg(feature = "timeout")]
     "timeout",
     #[cfg(feature = "touch")]
@@ -133,12 +143,16 @@ const APPLETS: &[&str] = &[
     "wc",
     #[cfg(feature = "which")]
     "which",
+    #[cfg(feature = "xargs")]
+    "xargs",
     #[cfg(feature = "yes")]
     "yes",
 ];
 
 fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
     match cmd {
+        #[cfg(feature = "test")]
+        "[" => Some(cmd_test::run_bracket(args)),
         #[cfg(feature = "basename")]
         "basename" => Some(cmd_basename::run(args)),
         #[cfg(feature = "cat")]
@@ -165,8 +179,12 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "domainname" => Some(cmd_domainname::run(args)),
         #[cfg(feature = "echo")]
         "echo" => Some(cmd_echo::run(args)),
+        #[cfg(feature = "env")]
+        "env" => Some(cmd_env::run(args)),
         #[cfg(feature = "expand")]
         "expand" => Some(cmd_expand::run(args)),
+        #[cfg(feature = "expr")]
+        "expr" => Some(cmd_expr::run(args)),
         #[cfg(feature = "factor")]
         "factor" => Some(cmd_factor::run(args)),
         #[cfg(feature = "false")]
@@ -217,6 +235,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "pathchk" => Some(cmd_pathchk::run(args)),
         #[cfg(feature = "printenv")]
         "printenv" => Some(cmd_printenv::run(args)),
+        #[cfg(feature = "printf")]
+        "printf" => Some(cmd_printf::run(args)),
         #[cfg(feature = "pwd")]
         "pwd" => Some(cmd_pwd::run(args)),
         #[cfg(feature = "pwait")]
@@ -243,6 +263,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "tabs" => Some(cmd_tabs::run(args)),
         #[cfg(feature = "tee")]
         "tee" => Some(cmd_tee::run(args)),
+        #[cfg(feature = "test")]
+        "test" => Some(cmd_test::run(args)),
         #[cfg(feature = "timeout")]
         "timeout" => Some(cmd_timeout::run(args)),
         #[cfg(feature = "touch")]
@@ -267,6 +289,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "wc" => Some(cmd_wc::run(args)),
         #[cfg(feature = "which")]
         "which" => Some(cmd_which::run(args)),
+        #[cfg(feature = "xargs")]
+        "xargs" => Some(cmd_xargs::run(args)),
         #[cfg(feature = "yes")]
         "yes" => Some(cmd_yes::run(args)),
         _ => None,

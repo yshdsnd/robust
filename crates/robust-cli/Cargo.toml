@@ -22,7 +22,9 @@ default = [
     "dirname",
     "domainname",
     "echo",
+    "env",
     "expand",
+    "expr",
     "factor",
     "false",
     "fold",
@@ -47,6 +49,7 @@ default = [
     "paste",
     "pathchk",
     "printenv",
+    "printf",
     "pwd",
     "pwait",
     "realpath",
@@ -60,6 +63,7 @@ default = [
     "sync",
     "tabs",
     "tee",
+    "test",
     "timeout",
     "touch",
     "true",
@@ -71,6 +75,7 @@ default = [
     "uuidgen",
     "wc",
     "which",
+    "xargs",
     "yes",
 ]
 basename = ["dep:cmd-basename"]
@@ -85,7 +90,9 @@ cut = ["dep:cmd-cut"]
 dirname = ["dep:cmd-dirname"]
 domainname = ["dep:cmd-domainname"]
 echo = ["dep:cmd-echo"]
+env = ["dep:cmd-env"]
 expand = ["dep:cmd-expand"]
+expr = ["dep:cmd-expr"]
 factor = ["dep:cmd-factor"]
 "false" = ["dep:cmd-false"]
 fold = ["dep:cmd-fold"]
@@ -110,6 +117,7 @@ nproc = ["dep:cmd-nproc"]
 paste = ["dep:cmd-paste"]
 pathchk = ["dep:cmd-pathchk"]
 printenv = ["dep:cmd-printenv"]
+printf = ["dep:cmd-printf"]
 pwd = ["dep:cmd-pwd"]
 pwait = ["dep:cmd-pwait"]
 realpath = ["dep:cmd-realpath"]
@@ -123,6 +131,7 @@ split = ["dep:cmd-split"]
 sync = ["dep:cmd-sync"]
 tabs = ["dep:cmd-tabs"]
 tee = ["dep:cmd-tee"]
+test = ["dep:cmd-test"]
 timeout = ["dep:cmd-timeout"]
 touch = ["dep:cmd-touch"]
 "true" = ["dep:cmd-true"]
@@ -134,6 +143,7 @@ uniq = ["dep:cmd-uniq"]
 uuidgen = ["dep:cmd-uuidgen"]
 wc = ["dep:cmd-wc"]
 which = ["dep:cmd-which"]
+xargs = ["dep:cmd-xargs"]
 yes = ["dep:cmd-yes"]
 
 [dependencies]
@@ -150,7 +160,9 @@ cmd-cut = { path = "../cmd-cut", optional = true }
 cmd-dirname = { path = "../cmd-dirname", optional = true }
 cmd-domainname = { path = "../cmd-domainname", optional = true }
 cmd-echo = { path = "../cmd-echo", optional = true }
+cmd-env = { path = "../cmd-env", optional = true }
 cmd-expand = { path = "../cmd-expand", optional = true }
+cmd-expr = { path = "../cmd-expr", optional = true }
 cmd-factor = { path = "../cmd-factor", optional = true }
 cmd-false = { path = "../cmd-false", optional = true }
 cmd-fold = { path = "../cmd-fold", optional = true }
@@ -175,6 +187,7 @@ cmd-nproc = { path = "../cmd-nproc", optional = true }
 cmd-paste = { path = "../cmd-paste", optional = true }
 cmd-pathchk = { path = "../cmd-pathchk", optional = true }
 cmd-printenv = { path = "../cmd-printenv", optional = true }
+cmd-printf = { path = "../cmd-printf", optional = true }
 cmd-pwd = { path = "../cmd-pwd", optional = true }
 cmd-pwait = { path = "../cmd-pwait", optional = true }
 cmd-realpath = { path = "../cmd-realpath", optional = true }
@@ -188,6 +201,7 @@ cmd-split = { path = "../cmd-split", optional = true }
 cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-tabs = { path = "../cmd-tabs", optional = true }
 cmd-tee = { path = "../cmd-tee", optional = true }
+cmd-test = { path = "../cmd-test", optional = true }
 cmd-timeout = { path = "../cmd-timeout", optional = true }
 cmd-touch = { path = "../cmd-touch", optional = true }
 cmd-true = { path = "../cmd-true", optional = true }
@@ -199,4 +213,5 @@ cmd-uniq = { path = "../cmd-uniq", optional = true }
 cmd-uuidgen = { path = "../cmd-uuidgen", optional = true }
 cmd-wc = { path = "../cmd-wc", optional = true }
 cmd-which = { path = "../cmd-which", optional = true }
+cmd-xargs = { path = "../cmd-xargs", optional = true }
 cmd-yes = { path = "../cmd-yes", optional = true }

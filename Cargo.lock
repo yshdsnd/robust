@@ -101,9 +101,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-env"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-expand"
 version = "0.1.0"
 dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-expr"
+version = "0.1.0"
+dependencies = [
+ "regex",
  "robust-core",
 ]
 
@@ -290,6 +305,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-printf"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-pwait"
 version = "0.1.0"
 dependencies = [
@@ -389,6 +411,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-test"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-timeout"
 version = "0.1.0"
 dependencies = [
@@ -470,6 +500,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-xargs"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-yes"
 version = "0.1.0"
 dependencies = [
@@ -533,7 +570,9 @@ dependencies = [
  "cmd-dirname",
  "cmd-domainname",
  "cmd-echo",
+ "cmd-env",
  "cmd-expand",
+ "cmd-expr",
  "cmd-factor",
  "cmd-false",
  "cmd-fold",
@@ -558,6 +597,7 @@ dependencies = [
  "cmd-paste",
  "cmd-pathchk",
  "cmd-printenv",
+ "cmd-printf",
  "cmd-pwait",
  "cmd-pwd",
  "cmd-realpath",
@@ -571,6 +611,7 @@ dependencies = [
  "cmd-sync",
  "cmd-tabs",
  "cmd-tee",
+ "cmd-test",
  "cmd-timeout",
  "cmd-touch",
  "cmd-true",
@@ -582,6 +623,7 @@ dependencies = [
  "cmd-uuidgen",
  "cmd-wc",
  "cmd-which",
+ "cmd-xargs",
  "cmd-yes",
  "robust-core",
 ]
