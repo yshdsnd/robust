@@ -12,56 +12,74 @@ path = "src/main.rs"
 default = [
     "basename",
     "cat",
+    "colrm",
     "dirname",
     "domainname",
     "echo",
     "false",
     "fsync",
+    "getopt",
     "hostname",
     "logname",
     "nologin",
     "nproc",
+    "printenv",
     "pwd",
     "realpath",
+    "rev",
+    "sleep",
     "sync",
     "true",
     "tty",
+    "which",
     "yes",
 ]
 basename = ["dep:cmd-basename"]
 cat = ["dep:cmd-cat"]
+colrm = ["dep:cmd-colrm"]
 dirname = ["dep:cmd-dirname"]
 domainname = ["dep:cmd-domainname"]
 echo = ["dep:cmd-echo"]
 "false" = ["dep:cmd-false"]
 fsync = ["dep:cmd-fsync"]
+getopt = ["dep:cmd-getopt"]
 hostname = ["dep:cmd-hostname"]
 logname = ["dep:cmd-logname"]
 nologin = ["dep:cmd-nologin"]
 nproc = ["dep:cmd-nproc"]
+printenv = ["dep:cmd-printenv"]
 pwd = ["dep:cmd-pwd"]
 realpath = ["dep:cmd-realpath"]
+rev = ["dep:cmd-rev"]
+sleep = ["dep:cmd-sleep"]
 sync = ["dep:cmd-sync"]
 "true" = ["dep:cmd-true"]
 tty = ["dep:cmd-tty"]
+which = ["dep:cmd-which"]
 yes = ["dep:cmd-yes"]
 
 [dependencies]
 robust-core = { path = "../robust-core" }
 cmd-basename = { path = "../cmd-basename", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
+cmd-colrm = { path = "../cmd-colrm", optional = true }
 cmd-dirname = { path = "../cmd-dirname", optional = true }
 cmd-domainname = { path = "../cmd-domainname", optional = true }
 cmd-echo = { path = "../cmd-echo", optional = true }
 cmd-false = { path = "../cmd-false", optional = true }
 cmd-fsync = { path = "../cmd-fsync", optional = true }
+cmd-getopt = { path = "../cmd-getopt", optional = true }
 cmd-hostname = { path = "../cmd-hostname", optional = true }
 cmd-logname = { path = "../cmd-logname", optional = true }
 cmd-nologin = { path = "../cmd-nologin", optional = true }
 cmd-nproc = { path = "../cmd-nproc", optional = true }
+cmd-printenv = { path = "../cmd-printenv", optional = true }
 cmd-pwd = { path = "../cmd-pwd", optional = true }
 cmd-realpath = { path = "../cmd-realpath", optional = true }
+cmd-rev = { path = "../cmd-rev", optional = true }
+cmd-sleep = { path = "../cmd-sleep", optional = true }
 cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-true = { path = "../cmd-true", optional = true }
 cmd-tty = { path = "../cmd-tty", optional = true }
+cmd-which = { path = "../cmd-which", optional = true }
 cmd-yes = { path = "../cmd-yes", optional = true }

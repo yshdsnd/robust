@@ -9,6 +9,8 @@ const APPLETS: &[&str] = &[
     "basename",
     #[cfg(feature = "cat")]
     "cat",
+    #[cfg(feature = "colrm")]
+    "colrm",
     #[cfg(feature = "dirname")]
     "dirname",
     #[cfg(feature = "domainname")]
@@ -19,6 +21,8 @@ const APPLETS: &[&str] = &[
     "false",
     #[cfg(feature = "fsync")]
     "fsync",
+    #[cfg(feature = "getopt")]
+    "getopt",
     #[cfg(feature = "hostname")]
     "hostname",
     #[cfg(feature = "logname")]
@@ -27,16 +31,24 @@ const APPLETS: &[&str] = &[
     "nologin",
     #[cfg(feature = "nproc")]
     "nproc",
+    #[cfg(feature = "printenv")]
+    "printenv",
     #[cfg(feature = "pwd")]
     "pwd",
     #[cfg(feature = "realpath")]
     "realpath",
+    #[cfg(feature = "rev")]
+    "rev",
+    #[cfg(feature = "sleep")]
+    "sleep",
     #[cfg(feature = "sync")]
     "sync",
     #[cfg(feature = "true")]
     "true",
     #[cfg(feature = "tty")]
     "tty",
+    #[cfg(feature = "which")]
+    "which",
     #[cfg(feature = "yes")]
     "yes",
 ];
@@ -47,6 +59,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "basename" => Some(cmd_basename::run(args)),
         #[cfg(feature = "cat")]
         "cat" => Some(cmd_cat::run(args)),
+        #[cfg(feature = "colrm")]
+        "colrm" => Some(cmd_colrm::run(args)),
         #[cfg(feature = "dirname")]
         "dirname" => Some(cmd_dirname::run(args)),
         #[cfg(feature = "domainname")]
@@ -57,6 +71,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "false" => Some(cmd_false::run(args)),
         #[cfg(feature = "fsync")]
         "fsync" => Some(cmd_fsync::run(args)),
+        #[cfg(feature = "getopt")]
+        "getopt" => Some(cmd_getopt::run(args)),
         #[cfg(feature = "hostname")]
         "hostname" => Some(cmd_hostname::run(args)),
         #[cfg(feature = "logname")]
@@ -65,16 +81,24 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "nologin" => Some(cmd_nologin::run(args)),
         #[cfg(feature = "nproc")]
         "nproc" => Some(cmd_nproc::run(args)),
+        #[cfg(feature = "printenv")]
+        "printenv" => Some(cmd_printenv::run(args)),
         #[cfg(feature = "pwd")]
         "pwd" => Some(cmd_pwd::run(args)),
         #[cfg(feature = "realpath")]
         "realpath" => Some(cmd_realpath::run(args)),
+        #[cfg(feature = "rev")]
+        "rev" => Some(cmd_rev::run(args)),
+        #[cfg(feature = "sleep")]
+        "sleep" => Some(cmd_sleep::run(args)),
         #[cfg(feature = "sync")]
         "sync" => Some(cmd_sync::run(args)),
         #[cfg(feature = "true")]
         "true" => Some(cmd_true::run(args)),
         #[cfg(feature = "tty")]
         "tty" => Some(cmd_tty::run(args)),
+        #[cfg(feature = "which")]
+        "which" => Some(cmd_which::run(args)),
         #[cfg(feature = "yes")]
         "yes" => Some(cmd_yes::run(args)),
         _ => None,
