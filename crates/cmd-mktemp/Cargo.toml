@@ -1,0 +1,12 @@
+[package]
+name = "cmd-mktemp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mktemp"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }
