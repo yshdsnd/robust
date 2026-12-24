@@ -347,6 +347,38 @@ fn print_usage() {
     eprintln!("usage: robust <command> [args...]");
     eprintln!("       robust --list");
     eprintln!("       robust --install [-f|--force] [--copy] <dir>");
+    eprintln!("       robust [-h|--help] [-v|-V|--version]");
+}
+
+fn print_help() {
+    println!(
+        "ROBUST {} — Rust-Only BSD USerland Toolkit ({} applets)",
+        env!("CARGO_PKG_VERSION"),
+        APPLETS.len()
+    );
+    println!();
+    println!("Usage:");
+    println!("  robust <command> [args...]");
+    println!("  robust --list");
+    println!("  robust --install [-f|--force] [--copy] <dir>");
+    println!("  robust -h | --help");
+    println!("  robust -v | -V | --version");
+    println!();
+    println!("Options:");
+    println!("  --list                   List all compiled-in applets");
+    println!("  --install [opts] <dir>   Create applet symlinks in <dir>");
+    println!("    -f, --force              Overwrite existing symlinks/files");
+    println!("    --copy                   Copy robust binary into <dir> and link relatively");
+    println!("  -h, --help               Show this help message");
+    println!("  -v, -V, --version        Show version and applet count");
+}
+
+fn print_version() {
+    println!(
+        "robust {} ({} applets)",
+        env!("CARGO_PKG_VERSION"),
+        APPLETS.len()
+    );
 }
 
 fn main() -> ExitCode {
@@ -371,15 +403,27 @@ fn main() -> ExitCode {
     // 2. 直接実行（例: ./robust cat file.txt）
     if let Some(subcmd_os) = args.get(1) {
         if let Some(subcmd) = subcmd_os.to_str() {
-            if subcmd == "--list" {
-                list_applets();
-                return ExitCode::SUCCESS;
-            }
-            if subcmd == "--install" {
-                return install_applets(&args[2..]);
-            }
-            if let Some(code) = dispatch(subcmd, &args[2..]) {
-                return code;
+            match subcmd {
+                "-h" | "--help" => {
+                    print_help();
+                    return ExitCode::SUCCESS;
+                }
+                "-v" | "-V" | "--version" => {
+                    print_version();
+                    return ExitCode::SUCCESS;
+                }
+                "--list" => {
+                    list_applets();
+                    return ExitCode::SUCCESS;
+                }
+                "--install" => {
+                    return install_applets(&args[2..]);
+                }
+                _ => {
+                    if let Some(code) = dispatch(subcmd, &args[2..]) {
+                        return code;
+                    }
+                }
             }
         }
         eprintln!("robust: unknown command: {}", subcmd_os.to_string_lossy());
