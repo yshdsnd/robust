@@ -18,6 +18,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-colrm"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-dirname"
 version = "0.1.0"
 dependencies = [
@@ -55,6 +62,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-getopt"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-hostname"
 version = "0.1.0"
 dependencies = [
@@ -87,6 +101,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-printenv"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-pwd"
 version = "0.1.0"
 dependencies = [
@@ -95,6 +116,20 @@ dependencies = [
 
 [[package]]
 name = "cmd-realpath"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-rev"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-sleep"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -124,6 +159,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-which"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-yes"
 version = "0.1.0"
 dependencies = [
@@ -142,20 +185,26 @@ version = "0.1.0"
 dependencies = [
  "cmd-basename",
  "cmd-cat",
+ "cmd-colrm",
  "cmd-dirname",
  "cmd-domainname",
  "cmd-echo",
  "cmd-false",
  "cmd-fsync",
+ "cmd-getopt",
  "cmd-hostname",
  "cmd-logname",
  "cmd-nologin",
  "cmd-nproc",
+ "cmd-printenv",
  "cmd-pwd",
  "cmd-realpath",
+ "cmd-rev",
+ "cmd-sleep",
  "cmd-sync",
  "cmd-true",
  "cmd-tty",
+ "cmd-which",
  "cmd-yes",
  "robust-core",
 ]

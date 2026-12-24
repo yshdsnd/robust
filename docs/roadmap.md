@@ -12,12 +12,12 @@
 
 | フェーズ | 難易度目安 | 完了 | 作業中 | 対象数 |
 | :--- | :--- | ---: | ---: | ---: |
-| **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 16 | 0 | 22 |
+| **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 22 | 0 | 22 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 1 | 0 | 35 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 26 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 18 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **17** | **0** | **109** |
+| **合計** | | **23** | **0** | **109** |
 
 ---
 
@@ -35,12 +35,12 @@
 | ✅ | `basename` | G1 | `/usr/src/usr.bin/basename` | ○ | `-a`, `-s`, UTF-8 境界 suffix 除去・空文字挙動互換 |
 | ✅ | `dirname` | G1 | `/usr/src/usr.bin/dirname` | ○ | 複数引数・POSIX バイト列処理 |
 | ✅ | `yes` | G1 | `/usr/src/usr.bin/yes` | ○ | 複数引数結合・8190B バッファ最適化・BrokenPipe 対応 |
-| ⬜ | `sleep` | G1 | `/usr/src/bin/sleep` | ○ | 小数秒・シグナル、Capsicum |
-| ⬜ | `rev` | G1 | `/usr/src/usr.bin/rev` | - | 行反転 |
-| ⬜ | `printenv` | G1 | `/usr/src/usr.bin/printenv` | ○ | Capsicum |
-| ⬜ | `which` | G1 | `/usr/src/usr.bin/which` | - | `-a`, `-s` |
-| ⬜ | `getopt` | G1 | `/usr/src/usr.bin/getopt` | - | Capsicum |
-| ⬜ | `colrm` | G1 | `/usr/src/usr.bin/colrm` | - | Capsicum |
+| ✅ | `sleep` | G1 | `/usr/src/bin/sleep` | ○ | 小数秒・`s`/`m`/`h`/`d` 単位・複数引数合算対応 |
+| ✅ | `rev` | G1 | `/usr/src/usr.bin/rev` | - | UTF-8 文字単位反転・複数ファイル/stdin 対応 |
+| ✅ | `printenv` | G1 | `/usr/src/usr.bin/printenv` | ○ | 全出力・指定変数検索（未定義時は終了コード 1） |
+| ✅ | `which` | G1 | `/usr/src/usr.bin/which` | - | `-a`, `-s`, `PATH` 探索・実行権限チェック対応 |
+| ✅ | `getopt` | G1 | `/usr/src/usr.bin/getopt` | - | POSIX `getopt` パーサ（連結オプション・`:` サイレント対応） |
+| ✅ | `colrm` | G1 | `/usr/src/usr.bin/colrm` | - | 範囲指定カラム削除・タブ/バックスペース対応 |
 | ✅ | `sync` | G2 | `/usr/src/bin/sync` | - | `sync(2)` |
 | ✅ | `hostname` | G2 | `/usr/src/bin/hostname` | ○ | `-f`, `-s`, `-d`, `sethostname` 対応 |
 | ✅ | `domainname` | G2 | `/usr/src/bin/domainname` | - | `getdomainname` / `setdomainname` 対応 |
