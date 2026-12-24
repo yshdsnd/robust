@@ -26,7 +26,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | ⬜ | `--parallel` / `--threads <N>` | `rayon` や SIMD を用いたマルチスレッド並列処理・高速化 | `wc`, `grep`, `sort`, `find`, `md5`/`sha256`, `cksum` |
 | ⬜ | `--color[=auto\|always\|never]` | 制御文字・差分・マッチ箇所・複数ファイルヘッダなどの視認性向上 | `cat` (`-v`/`-E`/`-T`), `head`, `tail`, `grep`, `diff`, `ls` |
 | ✅ | `robust --install` | 全アプレットのシンボリックリンク一括生成（`--copy`, `--force` 対応） | `robust-cli` |
-| ⬜ | `robust --uninstall` / `--info` | 配置したリンクの安全な一括削除、Capsicum 有効状態・ビルド構成・アプレット一覧の情報表示 | `robust-cli` |
+| ✅ | `robust --uninstall` / `--info` | 配置したリンクの安全な一括削除、Capsicum 有効状態・ビルド構成・アプレット一覧の情報表示 | `robust-cli` |
 
 ---
 
@@ -39,7 +39,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | ✅ | `tsort` | `--unicode`, `--json`, `--dot`, `--mermaid`, `--help` | 全角スペース等の Unicode 空白区切り対応 / ソート結果と検出サイクルの JSON 出力 / Graphviz DOT・Mermaid (`flowchart TD`) 形式でのグラフ出力 |
 | 🚧 | `wc` | `--json` (✅), `--help` (✅), `--parallel` (⬜) | ファイル別・合計の構造化 JSON 出力 / 複数ファイル・大容量入力の並列カウント |
 | ✅ | `cat` | `--color[=auto\|always\|never]`, `--help` | `-v` / `-E` / `-T` / `-A` での不可視文字・行末 `$`・タブ `^I` を色分け強調 |
-| ⬜ | `rev` | `--grapheme` | UTF-8 書記素クラスタ単位で反転（絵文字 ZWJ・結合濁点等を壊さない） |
+| ✅ | `rev` | `--grapheme`, `--help` | UTF-8 書記素クラスタ単位で反転（絵文字 ZWJ・結合濁点等を壊さない） |
 | ✅ | `fold` | `--unicode`, `--help` | East Asian Width に基づく全角幅 2 の厳密折り返し |
 | ✅ | `colrm` | `--unicode`, `--help` | East Asian Width に基づく全角幅 2 のカラム削除 |
 | ✅ | `expand` / `unexpand` | `--unicode`, `--help` | 全角幅 2 を考慮したタブ展開・圧縮 |
@@ -54,11 +54,11 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 
 | 状態 | コマンド | 拡張オプション | 内容 |
 | :---: | :--- | :--- | :--- |
-| ⬜ | `printenv` | `--json`, `--sort` | 環境変数を JSON オブジェクトで出力 / キー名昇順ソート出力 |
-| ⬜ | `which` | `--json`, `--resolve` | 検出結果の JSON 出力 / シンボリックリンク解決後の実体パス併記 |
-| ⬜ | `realpath` | `--relative-to=<dir>` | 指定ディレクトリからの相対パスを計算して出力 |
-| ⬜ | `sleep` | `--until <HH:MM\|ISO8601>` | 指定時刻までスリープ |
-| ⬜ | `hostname` / `nproc` / `uname` | `--json` | ホスト・CPU・カーネル情報の JSON 出力 |
+| ✅ | `printenv` | `--json`, `--sort`, `--help` | 環境変数を JSON オブジェクトで出力 / キー名昇順ソート出力 |
+| ✅ | `which` | `--json`, `--resolve`, `--help` | 検出結果の JSON 出力 / シンボリックリンク解決後の実体パス併記 |
+| ✅ | `realpath` | `--relative-to=<dir>`, `--help` | 指定ディレクトリからの相対パスを計算して出力 |
+| ✅ | `sleep` | `--until <HH:MM\|ISO8601>`, `--help` | 指定時刻までスリープ |
+| 🚧 | `hostname` / `nproc` / `uname` | `--json`, `--help` (`hostname`/`nproc` ✅, `uname` ⬜) | ホスト・CPU・カーネル情報の JSON 出力 |
 
 ### ファイル・システム・ハッシュ（今後実装予定コマンド）
 

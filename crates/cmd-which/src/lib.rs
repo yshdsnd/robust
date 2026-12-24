@@ -5,13 +5,25 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use robust_core::{CmdResult, os_str_bytes};
+use robust_core::{CmdResult, json_quote, os_str_bytes};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Options {
     all: bool,
     silent: bool,
+    json: bool,
+    resolve: bool,
+    help: bool,
     programs: Vec<OsString>,
+}
+
+fn print_help() {
+    println!("usage: which [-as] program ...");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --json      Output matches as a JSON array");
+    println!("  --resolve   Show canonicalized target path for symlinks");
+    println!("  --help      Display this help message");
 }
 
 fn parse_args(args: &[OsString]) -> Result<Options, ()> {
@@ -23,6 +35,19 @@ fn parse_args(args: &[OsString]) -> Result<Options, ()> {
         if bytes.as_ref() == b"--" {
             i += 1;
             break;
+        }
+        if bytes.starts_with(b"--") {
+            match bytes.as_ref() {
+                b"--help" => {
+                    opts.help = true;
+                    return Ok(opts);
+                }
+                b"--json" => opts.json = true,
+                b"--resolve" => opts.resolve = true,
+                _ => return Err(()),
+            }
+            i += 1;
+            continue;
         }
         if bytes.len() > 1 && bytes[0] == b'-' {
             for &ch in &bytes[1..] {
@@ -107,6 +132,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
         }
     };
 
+    if opts.help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
+
     let Some(path_env) = env::var_os("PATH") else {
         return ExitCode::FAILURE;
     };
@@ -115,16 +145,31 @@ pub fn run(args: &[OsString]) -> CmdResult {
     let stdout = io::stdout();
     let mut out = stdout.lock();
     let mut exit_code = ExitCode::SUCCESS;
+    let mut json_entries: Vec<(String, String, Option<String>)> = Vec::new();
 
     for prog in &opts.programs {
         let prog_bytes = os_str_bytes(prog);
+        let prog_str = prog.to_string_lossy().into_owned();
         if prog_bytes.contains(&b'/') {
             let candidate = Path::new(prog);
             if is_executable_file(candidate) {
-                if !opts.silent {
-                    let _ = out
-                        .write_all(&prog_bytes)
-                        .and_then(|()| out.write_all(b"\n"));
+                let resolved = if opts.resolve {
+                    fs::canonicalize(candidate)
+                        .ok()
+                        .map(|p| p.display().to_string())
+                } else {
+                    None
+                };
+                if opts.json {
+                    json_entries.push((prog_str, candidate.display().to_string(), resolved));
+                } else if !opts.silent {
+                    let _ = out.write_all(&prog_bytes);
+                    if let Some(ref r) = resolved {
+                        if r != &candidate.display().to_string() {
+                            let _ = write!(out, " -> {r}");
+                        }
+                    }
+                    let _ = out.write_all(b"\n");
                 }
             } else {
                 exit_code = ExitCode::FAILURE;
@@ -137,10 +182,27 @@ pub fn run(args: &[OsString]) -> CmdResult {
             let candidate = join_dir_prog(dir, prog);
             if is_executable_file(&candidate) {
                 found = true;
-                if !opts.silent {
-                    let _ = out
-                        .write_all(&os_str_bytes(candidate.as_os_str()))
-                        .and_then(|()| out.write_all(b"\n"));
+                let resolved = if opts.resolve {
+                    fs::canonicalize(&candidate)
+                        .ok()
+                        .map(|p| p.display().to_string())
+                } else {
+                    None
+                };
+                if opts.json {
+                    json_entries.push((
+                        prog_str.clone(),
+                        candidate.display().to_string(),
+                        resolved,
+                    ));
+                } else if !opts.silent {
+                    let _ = out.write_all(&os_str_bytes(candidate.as_os_str()));
+                    if let Some(ref r) = resolved {
+                        if r != &candidate.display().to_string() {
+                            let _ = write!(out, " -> {r}");
+                        }
+                    }
+                    let _ = out.write_all(b"\n");
                 }
                 if !opts.all {
                     break;
@@ -150,6 +212,26 @@ pub fn run(args: &[OsString]) -> CmdResult {
         if !found {
             exit_code = ExitCode::FAILURE;
         }
+    }
+
+    if opts.json && !opts.silent {
+        let _ = write!(out, "[");
+        for (idx, (prog, path, resolved)) in json_entries.iter().enumerate() {
+            if idx > 0 {
+                let _ = write!(out, ",");
+            }
+            let _ = write!(
+                out,
+                "{{\"program\":{},\"path\":{}",
+                json_quote(prog),
+                json_quote(path)
+            );
+            if let Some(r) = resolved {
+                let _ = write!(out, ",\"resolved\":{}", json_quote(r));
+            }
+            let _ = write!(out, "}}");
+        }
+        let _ = writeln!(out, "]");
     }
 
     let _ = out.flush();

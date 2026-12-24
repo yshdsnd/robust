@@ -2,13 +2,23 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use robust_core::{CmdResult, os_str_bytes};
+use robust_core::{CmdResult, json_quote, os_str_bytes};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Options {
     sflag: bool,
     dflag: bool,
+    json: bool,
+    help: bool,
     name: Option<Vec<u8>>,
+}
+
+fn print_help() {
+    println!("usage: hostname [-f] [-s | -d] [name-of-host]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --json    Output hostname in structured JSON format");
+    println!("  --help    Display this help message");
 }
 
 fn parse_args(args: &[OsString]) -> Result<Options, ()> {
@@ -20,6 +30,18 @@ fn parse_args(args: &[OsString]) -> Result<Options, ()> {
         if bytes.as_ref() == b"--" {
             i += 1;
             break;
+        }
+        if bytes.starts_with(b"--") {
+            match bytes.as_ref() {
+                b"--help" => {
+                    opts.help = true;
+                    return Ok(opts);
+                }
+                b"--json" => opts.json = true,
+                _ => return Err(()),
+            }
+            i += 1;
+            continue;
         }
         if bytes.len() > 1 && bytes[0] == b'-' {
             for &ch in &bytes[1..] {
@@ -105,6 +127,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
         }
     };
 
+    if opts.help {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
+
     if let Some(name) = opts.name {
         if let Err(e) = set_hostname(&name) {
             eprintln!("hostname: sethostname: {e}");
@@ -124,11 +151,19 @@ pub fn run(args: &[OsString]) -> CmdResult {
     let display = format_hostname(&raw, opts.sflag, opts.dflag);
     let stdout = io::stdout();
     let mut out = stdout.lock();
-    if let Err(e) = out
-        .write_all(display)
-        .and_then(|()| out.write_all(b"\n"))
+    let res = if opts.json {
+        writeln!(
+            out,
+            "{{\"hostname\":{}}}",
+            json_quote(&String::from_utf8_lossy(display))
+        )
         .and_then(|()| out.flush())
-    {
+    } else {
+        out.write_all(display)
+            .and_then(|()| out.write_all(b"\n"))
+            .and_then(|()| out.flush())
+    };
+    if let Err(e) = res {
         eprintln!("hostname: stdout: {e}");
         return ExitCode::FAILURE;
     }
