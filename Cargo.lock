@@ -27,6 +27,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-col"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-colrm"
 version = "0.1.0"
 dependencies = [
@@ -85,6 +92,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-factor"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-false"
 version = "0.1.0"
 dependencies = [
@@ -125,6 +139,13 @@ name = "cmd-hostname"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-jot"
+version = "0.1.0"
+dependencies = [
  "robust-core",
 ]
 
@@ -175,6 +196,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-pathchk"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-printenv"
 version = "0.1.0"
 dependencies = [
@@ -197,6 +226,13 @@ dependencies = [
 
 [[package]]
 name = "cmd-rev"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-seq"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -235,6 +271,13 @@ dependencies = [
 
 [[package]]
 name = "cmd-true"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-tsort"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -331,6 +374,7 @@ version = "0.1.0"
 dependencies = [
  "cmd-basename",
  "cmd-cat",
+ "cmd-col",
  "cmd-colrm",
  "cmd-comm",
  "cmd-csplit",
@@ -339,27 +383,32 @@ dependencies = [
  "cmd-domainname",
  "cmd-echo",
  "cmd-expand",
+ "cmd-factor",
  "cmd-false",
  "cmd-fold",
  "cmd-fsync",
  "cmd-getopt",
  "cmd-head",
  "cmd-hostname",
+ "cmd-jot",
  "cmd-logname",
  "cmd-look",
  "cmd-nl",
  "cmd-nologin",
  "cmd-nproc",
  "cmd-paste",
+ "cmd-pathchk",
  "cmd-printenv",
  "cmd-pwd",
  "cmd-realpath",
  "cmd-rev",
+ "cmd-seq",
  "cmd-sleep",
  "cmd-split",
  "cmd-sync",
  "cmd-tee",
  "cmd-true",
+ "cmd-tsort",
  "cmd-tty",
  "cmd-unexpand",
  "cmd-uniq",

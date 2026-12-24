@@ -13,11 +13,11 @@
 | フェーズ | 難易度目安 | 完了 | 作業中 | 対象数 |
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 22 | 0 | 22 |
-| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 15 | 0 | 35 |
+| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 21 | 0 | 35 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 26 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 18 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **37** | **0** | **109** |
+| **合計** | | **43** | **0** | **109** |
 
 ---
 
@@ -75,12 +75,12 @@
 | ✅ | `split` | G1 | `/usr/src/usr.bin/split` | ○ | `-l`/`-b`/`-n`/`-p`（ERE）・`-a`/`-d`/`-c`・自動サフィックス拡張 |
 | ✅ | `csplit` | G1 | `/usr/src/usr.bin/csplit` | ○ | `/BRE/`・`%BRE%`・オフセット・行番号・`{rep}`・`-k`/`-s`/`-f`/`-n` |
 | ✅ | `look` | G1 | `/usr/src/usr.bin/look` | - | `-d`/`-f`/`-t`・二分探索・デフォルト辞書対応 |
-| ⬜ | `tsort` | G1 | `/usr/src/usr.bin/tsort` | ○ | トポロジカルソート |
-| ⬜ | `col` | G1 | `/usr/src/usr.bin/col` | ○ | 逆改行フィルタ、Capsicum |
-| ⬜ | `factor` | G1 | `/usr/src/usr.bin/factor` | ○ | 素因数分解 |
-| ⬜ | `jot` | G1 | `/usr/src/usr.bin/jot` | ○ | BSD 固有の数列・ランダム生成 |
-| ⬜ | `seq` | G1 | `/usr/src/usr.bin/seq` | ○ | `-f`, `-s`, `-w` |
-| ⬜ | `pathchk` | G1 | `/usr/src/usr.bin/pathchk` | - | `-p`, `-P` |
+| ✅ | `tsort` | G1 | `/usr/src/usr.bin/tsort` | ○ | `-d`/`-l`/`-q`・サイクル検出・stdin 時 Capsicum |
+| ✅ | `col` | G1 | `/usr/src/usr.bin/col` | ○ | `-b`/`-f`/`-h`/`-l`/`-p`/`-x`・逆改行/半改行・Capsicum |
+| ✅ | `factor` | G1 | `/usr/src/usr.bin/factor` | ○ | `-h`（16進）・`u128` Miller-Rabin＋Pollard's rho・Capsicum |
+| ✅ | `jot` | G1 | `/usr/src/usr.bin/jot` | ○ | `-b`/`-c`/`-n`/`-p`/`-r`/`-s`/`-w`・4 引数推論・Capsicum |
+| ✅ | `seq` | G1 | `/usr/src/usr.bin/seq` | ○ | `-f`/`-s`/`-t`/`-w`/`-ww`・負数引数・丸め補正・Capsicum |
+| ✅ | `pathchk` | G1 | `/usr/src/usr.bin/pathchk` | - | `-p`/`-P`・POSIX ポータブル文字/長検査 |
 
 ### 最小ファイル・プロセス操作（G2）
 

@@ -34,7 +34,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 
 | 状態 | コマンド | 拡張オプション | 内容 |
 | :---: | :--- | :--- | :--- |
-| ⬜ | `tsort` | `--unicode`, `--json`, `--dot` | 全角スペース等の Unicode 空白区切り対応 / ソート結果と検出サイクルの JSON 出力 / Graphviz DOT 形式出力 |
+| ⬜ | `tsort` | `--unicode`, `--json`, `--dot`, `--mermaid` | 全角スペース等の Unicode 空白区切り対応 / ソート結果と検出サイクルの JSON 出力 / Graphviz DOT・Mermaid (`flowchart TD`) 形式でのグラフ出力 |
 | ⬜ | `wc` | `--json`, `--parallel` | ファイル別・合計の構造化 JSON 出力 / 複数ファイル・大容量入力の並列カウント |
 | ⬜ | `cat` | `--color` | `-v` / `-E` / `-T` / `-A` での不可視文字・行末 `$`・タブ `^I` を色分け強調 |
 | ⬜ | `rev` | `--grapheme` | UTF-8 書記素クラスタ単位で反転（絵文字 ZWJ・結合濁点等を壊さない） |
