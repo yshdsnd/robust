@@ -19,6 +19,8 @@ const APPLETS: &[&str] = &[
     "bintrans",
     #[cfg(feature = "cat")]
     "cat",
+    #[cfg(feature = "chflags")]
+    "chflags",
     #[cfg(feature = "chown")]
     "chgrp",
     #[cfg(feature = "chmod")]
@@ -65,10 +67,14 @@ const APPLETS: &[&str] = &[
     "fsync",
     #[cfg(feature = "getopt")]
     "getopt",
+    #[cfg(feature = "id")]
+    "groups",
     #[cfg(feature = "head")]
     "head",
     #[cfg(feature = "hostname")]
     "hostname",
+    #[cfg(feature = "id")]
+    "id",
     #[cfg(feature = "join")]
     "join",
     #[cfg(feature = "jot")]
@@ -81,6 +87,8 @@ const APPLETS: &[&str] = &[
     "ln",
     #[cfg(feature = "lockf")]
     "lockf",
+    #[cfg(feature = "logger")]
+    "logger",
     #[cfg(feature = "logname")]
     "logname",
     #[cfg(feature = "look")]
@@ -163,6 +171,8 @@ const APPLETS: &[&str] = &[
     "tee",
     #[cfg(feature = "test")]
     "test",
+    #[cfg(feature = "time")]
+    "time",
     #[cfg(feature = "timeout")]
     "timeout",
     #[cfg(feature = "touch")]
@@ -177,6 +187,8 @@ const APPLETS: &[&str] = &[
     "tsort",
     #[cfg(feature = "tty")]
     "tty",
+    #[cfg(feature = "uname")]
+    "uname",
     #[cfg(feature = "unexpand")]
     "unexpand",
     #[cfg(feature = "uniq")]
@@ -193,6 +205,8 @@ const APPLETS: &[&str] = &[
     "wc",
     #[cfg(feature = "which")]
     "which",
+    #[cfg(feature = "id")]
+    "whoami",
     #[cfg(feature = "xargs")]
     "xargs",
     #[cfg(feature = "yes")]
@@ -215,6 +229,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "bintrans" => Some(cmd_bintrans::run(args)),
         #[cfg(feature = "cat")]
         "cat" => Some(cmd_cat::run(args)),
+        #[cfg(feature = "chflags")]
+        "chflags" => Some(cmd_chflags::run(args)),
         #[cfg(feature = "chown")]
         "chgrp" => Some(cmd_chown::run_chgrp(args)),
         #[cfg(feature = "chmod")]
@@ -261,10 +277,14 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "fsync" => Some(cmd_fsync::run(args)),
         #[cfg(feature = "getopt")]
         "getopt" => Some(cmd_getopt::run(args)),
+        #[cfg(feature = "id")]
+        "groups" => Some(cmd_id::run_groups(args)),
         #[cfg(feature = "head")]
         "head" => Some(cmd_head::run(args)),
         #[cfg(feature = "hostname")]
         "hostname" => Some(cmd_hostname::run(args)),
+        #[cfg(feature = "id")]
+        "id" => Some(cmd_id::run(args)),
         #[cfg(feature = "join")]
         "join" => Some(cmd_join::run(args)),
         #[cfg(feature = "jot")]
@@ -277,6 +297,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "ln" => Some(cmd_ln::run(args)),
         #[cfg(feature = "lockf")]
         "lockf" => Some(cmd_lockf::run(args)),
+        #[cfg(feature = "logger")]
+        "logger" => Some(cmd_logger::run(args)),
         #[cfg(feature = "logname")]
         "logname" => Some(cmd_logname::run(args)),
         #[cfg(feature = "look")]
@@ -359,6 +381,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "tee" => Some(cmd_tee::run(args)),
         #[cfg(feature = "test")]
         "test" => Some(cmd_test::run(args)),
+        #[cfg(feature = "time")]
+        "time" => Some(cmd_time::run(args)),
         #[cfg(feature = "timeout")]
         "timeout" => Some(cmd_timeout::run(args)),
         #[cfg(feature = "touch")]
@@ -373,6 +397,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "tsort" => Some(cmd_tsort::run(args)),
         #[cfg(feature = "tty")]
         "tty" => Some(cmd_tty::run(args)),
+        #[cfg(feature = "uname")]
+        "uname" => Some(cmd_uname::run(args)),
         #[cfg(feature = "unexpand")]
         "unexpand" => Some(cmd_unexpand::run(args)),
         #[cfg(feature = "uniq")]
@@ -389,6 +415,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "wc" => Some(cmd_wc::run(args)),
         #[cfg(feature = "which")]
         "which" => Some(cmd_which::run(args)),
+        #[cfg(feature = "id")]
+        "whoami" => Some(cmd_id::run_whoami(args)),
         #[cfg(feature = "xargs")]
         "xargs" => Some(cmd_xargs::run(args)),
         #[cfg(feature = "yes")]

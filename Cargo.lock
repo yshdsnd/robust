@@ -34,6 +34,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-chflags"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-chmod"
 version = "0.1.0"
 dependencies = [
@@ -210,6 +218,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-id"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-join"
 version = "0.1.0"
 dependencies = [
@@ -241,6 +257,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-lockf"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-logger"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -469,6 +493,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-time"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-timeout"
 version = "0.1.0"
 dependencies = [
@@ -514,6 +546,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-tty"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-uname"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -618,6 +658,7 @@ dependencies = [
  "cmd-basename",
  "cmd-bintrans",
  "cmd-cat",
+ "cmd-chflags",
  "cmd-chmod",
  "cmd-chown",
  "cmd-cksum",
@@ -642,11 +683,13 @@ dependencies = [
  "cmd-getopt",
  "cmd-head",
  "cmd-hostname",
+ "cmd-id",
  "cmd-join",
  "cmd-jot",
  "cmd-kill",
  "cmd-ln",
  "cmd-lockf",
+ "cmd-logger",
  "cmd-logname",
  "cmd-look",
  "cmd-md5",
@@ -676,6 +719,7 @@ dependencies = [
  "cmd-tabs",
  "cmd-tee",
  "cmd-test",
+ "cmd-time",
  "cmd-timeout",
  "cmd-touch",
  "cmd-tr",
@@ -683,6 +727,7 @@ dependencies = [
  "cmd-truncate",
  "cmd-tsort",
  "cmd-tty",
+ "cmd-uname",
  "cmd-unexpand",
  "cmd-uniq",
  "cmd-uuidgen",

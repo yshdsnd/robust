@@ -13,6 +13,7 @@ default = [
     "basename",
     "bintrans",
     "cat",
+    "chflags",
     "chmod",
     "chown",
     "cksum",
@@ -37,11 +38,13 @@ default = [
     "getopt",
     "head",
     "hostname",
+    "id",
     "join",
     "jot",
     "kill",
     "ln",
     "lockf",
+    "logger",
     "logname",
     "look",
     "md5",
@@ -71,6 +74,7 @@ default = [
     "tabs",
     "tee",
     "test",
+    "time",
     "timeout",
     "touch",
     "tr",
@@ -78,6 +82,7 @@ default = [
     "truncate",
     "tsort",
     "tty",
+    "uname",
     "unexpand",
     "uniq",
     "uuidgen",
@@ -89,6 +94,7 @@ default = [
 basename = ["dep:cmd-basename"]
 bintrans = ["dep:cmd-bintrans"]
 cat = ["dep:cmd-cat"]
+chflags = ["dep:cmd-chflags"]
 chmod = ["dep:cmd-chmod"]
 chown = ["dep:cmd-chown"]
 cksum = ["dep:cmd-cksum"]
@@ -113,11 +119,13 @@ fsync = ["dep:cmd-fsync"]
 getopt = ["dep:cmd-getopt"]
 head = ["dep:cmd-head"]
 hostname = ["dep:cmd-hostname"]
+id = ["dep:cmd-id"]
 join = ["dep:cmd-join"]
 jot = ["dep:cmd-jot"]
 kill = ["dep:cmd-kill"]
 ln = ["dep:cmd-ln"]
 lockf = ["dep:cmd-lockf"]
+logger = ["dep:cmd-logger"]
 logname = ["dep:cmd-logname"]
 look = ["dep:cmd-look"]
 md5 = ["dep:cmd-md5"]
@@ -147,6 +155,7 @@ sync = ["dep:cmd-sync"]
 tabs = ["dep:cmd-tabs"]
 tee = ["dep:cmd-tee"]
 test = ["dep:cmd-test"]
+time = ["dep:cmd-time"]
 timeout = ["dep:cmd-timeout"]
 touch = ["dep:cmd-touch"]
 tr = ["dep:cmd-tr"]
@@ -154,6 +163,7 @@ tr = ["dep:cmd-tr"]
 truncate = ["dep:cmd-truncate"]
 tsort = ["dep:cmd-tsort"]
 tty = ["dep:cmd-tty"]
+uname = ["dep:cmd-uname"]
 unexpand = ["dep:cmd-unexpand"]
 uniq = ["dep:cmd-uniq"]
 uuidgen = ["dep:cmd-uuidgen"]
@@ -167,6 +177,7 @@ robust-core = { path = "../robust-core" }
 cmd-basename = { path = "../cmd-basename", optional = true }
 cmd-bintrans = { path = "../cmd-bintrans", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
+cmd-chflags = { path = "../cmd-chflags", optional = true }
 cmd-chmod = { path = "../cmd-chmod", optional = true }
 cmd-chown = { path = "../cmd-chown", optional = true }
 cmd-cksum = { path = "../cmd-cksum", optional = true }
@@ -191,11 +202,13 @@ cmd-fsync = { path = "../cmd-fsync", optional = true }
 cmd-getopt = { path = "../cmd-getopt", optional = true }
 cmd-head = { path = "../cmd-head", optional = true }
 cmd-hostname = { path = "../cmd-hostname", optional = true }
+cmd-id = { path = "../cmd-id", optional = true }
 cmd-join = { path = "../cmd-join", optional = true }
 cmd-jot = { path = "../cmd-jot", optional = true }
 cmd-kill = { path = "../cmd-kill", optional = true }
 cmd-ln = { path = "../cmd-ln", optional = true }
 cmd-lockf = { path = "../cmd-lockf", optional = true }
+cmd-logger = { path = "../cmd-logger", optional = true }
 cmd-logname = { path = "../cmd-logname", optional = true }
 cmd-look = { path = "../cmd-look", optional = true }
 cmd-md5 = { path = "../cmd-md5", optional = true }
@@ -225,6 +238,7 @@ cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-tabs = { path = "../cmd-tabs", optional = true }
 cmd-tee = { path = "../cmd-tee", optional = true }
 cmd-test = { path = "../cmd-test", optional = true }
+cmd-time = { path = "../cmd-time", optional = true }
 cmd-timeout = { path = "../cmd-timeout", optional = true }
 cmd-touch = { path = "../cmd-touch", optional = true }
 cmd-tr = { path = "../cmd-tr", optional = true }
@@ -232,6 +246,7 @@ cmd-true = { path = "../cmd-true", optional = true }
 cmd-truncate = { path = "../cmd-truncate", optional = true }
 cmd-tsort = { path = "../cmd-tsort", optional = true }
 cmd-tty = { path = "../cmd-tty", optional = true }
+cmd-uname = { path = "../cmd-uname", optional = true }
 cmd-unexpand = { path = "../cmd-unexpand", optional = true }
 cmd-uniq = { path = "../cmd-uniq", optional = true }
 cmd-uuidgen = { path = "../cmd-uuidgen", optional = true }
