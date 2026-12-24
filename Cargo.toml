@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/robust-core",
     "crates/cmd-basename",
+    "crates/cmd-bintrans",
     "crates/cmd-cat",
     "crates/cmd-chmod",
     "crates/cmd-chown",
@@ -35,6 +36,7 @@ members = [
     "crates/cmd-lockf",
     "crates/cmd-logname",
     "crates/cmd-look",
+    "crates/cmd-md5",
     "crates/cmd-mkdir",
     "crates/cmd-mkfifo",
     "crates/cmd-mktemp",

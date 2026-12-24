@@ -1,0 +1,12 @@
+[package]
+name = "cmd-md5"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "md5"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }
