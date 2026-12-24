@@ -55,6 +55,8 @@ const APPLETS: &[&str] = &[
     "link",
     #[cfg(feature = "ln")]
     "ln",
+    #[cfg(feature = "lockf")]
+    "lockf",
     #[cfg(feature = "logname")]
     "logname",
     #[cfg(feature = "look")]
@@ -83,8 +85,12 @@ const APPLETS: &[&str] = &[
     "printenv",
     #[cfg(feature = "pwd")]
     "pwd",
+    #[cfg(feature = "pwait")]
+    "pwait",
     #[cfg(feature = "realpath")]
     "realpath",
+    #[cfg(feature = "renice")]
+    "renice",
     #[cfg(feature = "rev")]
     "rev",
     #[cfg(feature = "rm")]
@@ -99,6 +105,8 @@ const APPLETS: &[&str] = &[
     "split",
     #[cfg(feature = "sync")]
     "sync",
+    #[cfg(feature = "tabs")]
+    "tabs",
     #[cfg(feature = "tee")]
     "tee",
     #[cfg(feature = "timeout")]
@@ -119,6 +127,8 @@ const APPLETS: &[&str] = &[
     "uniq",
     #[cfg(feature = "rm")]
     "unlink",
+    #[cfg(feature = "uuidgen")]
+    "uuidgen",
     #[cfg(feature = "wc")]
     "wc",
     #[cfg(feature = "which")]
@@ -179,6 +189,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "link" => Some(cmd_ln::run_link(args)),
         #[cfg(feature = "ln")]
         "ln" => Some(cmd_ln::run(args)),
+        #[cfg(feature = "lockf")]
+        "lockf" => Some(cmd_lockf::run(args)),
         #[cfg(feature = "logname")]
         "logname" => Some(cmd_logname::run(args)),
         #[cfg(feature = "look")]
@@ -207,8 +219,12 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "printenv" => Some(cmd_printenv::run(args)),
         #[cfg(feature = "pwd")]
         "pwd" => Some(cmd_pwd::run(args)),
+        #[cfg(feature = "pwait")]
+        "pwait" => Some(cmd_pwait::run(args)),
         #[cfg(feature = "realpath")]
         "realpath" => Some(cmd_realpath::run(args)),
+        #[cfg(feature = "renice")]
+        "renice" => Some(cmd_renice::run(args)),
         #[cfg(feature = "rev")]
         "rev" => Some(cmd_rev::run(args)),
         #[cfg(feature = "rm")]
@@ -223,6 +239,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "split" => Some(cmd_split::run(args)),
         #[cfg(feature = "sync")]
         "sync" => Some(cmd_sync::run(args)),
+        #[cfg(feature = "tabs")]
+        "tabs" => Some(cmd_tabs::run(args)),
         #[cfg(feature = "tee")]
         "tee" => Some(cmd_tee::run(args)),
         #[cfg(feature = "timeout")]
@@ -243,6 +261,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "uniq" => Some(cmd_uniq::run(args)),
         #[cfg(feature = "rm")]
         "unlink" => Some(cmd_rm::run_unlink(args)),
+        #[cfg(feature = "uuidgen")]
+        "uuidgen" => Some(cmd_uuidgen::run(args)),
         #[cfg(feature = "wc")]
         "wc" => Some(cmd_wc::run(args)),
         #[cfg(feature = "which")]

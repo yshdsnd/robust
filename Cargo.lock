@@ -182,6 +182,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-lockf"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-logname"
 version = "0.1.0"
 dependencies = [
@@ -282,6 +290,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-pwait"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-pwd"
 version = "0.1.0"
 dependencies = [
@@ -292,6 +308,14 @@ dependencies = [
 name = "cmd-realpath"
 version = "0.1.0"
 dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-renice"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "robust-core",
 ]
 
@@ -341,6 +365,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-sync"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-tabs"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -409,6 +441,13 @@ dependencies = [
 
 [[package]]
 name = "cmd-uniq"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-uuidgen"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -504,6 +543,7 @@ dependencies = [
  "cmd-jot",
  "cmd-kill",
  "cmd-ln",
+ "cmd-lockf",
  "cmd-logname",
  "cmd-look",
  "cmd-mkdir",
@@ -517,8 +557,10 @@ dependencies = [
  "cmd-paste",
  "cmd-pathchk",
  "cmd-printenv",
+ "cmd-pwait",
  "cmd-pwd",
  "cmd-realpath",
+ "cmd-renice",
  "cmd-rev",
  "cmd-rm",
  "cmd-rmdir",
@@ -526,6 +568,7 @@ dependencies = [
  "cmd-sleep",
  "cmd-split",
  "cmd-sync",
+ "cmd-tabs",
  "cmd-tee",
  "cmd-timeout",
  "cmd-touch",
@@ -535,6 +578,7 @@ dependencies = [
  "cmd-tty",
  "cmd-unexpand",
  "cmd-uniq",
+ "cmd-uuidgen",
  "cmd-wc",
  "cmd-which",
  "cmd-yes",
