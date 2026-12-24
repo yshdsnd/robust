@@ -1,0 +1,13 @@
+[package]
+name = "cmd-uname"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "uname"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }
+libc = { workspace = true }

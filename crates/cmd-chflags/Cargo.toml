@@ -1,0 +1,13 @@
+[package]
+name = "cmd-chflags"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "chflags"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }
+libc = { workspace = true }

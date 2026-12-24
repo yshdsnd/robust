@@ -58,7 +58,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | ✅ | `which` | `--json`, `--resolve`, `--help` | 検出結果の JSON 出力 / シンボリックリンク解決後の実体パス併記 |
 | ✅ | `realpath` | `--relative-to=<dir>`, `--help` | 指定ディレクトリからの相対パスを計算して出力 |
 | ✅ | `sleep` | `--until <HH:MM\|ISO8601>`, `--help` | 指定時刻までスリープ |
-| 🚧 | `hostname` / `nproc` / `uname` | `--json`, `--help` (`hostname`/`nproc` ✅, `uname` ⬜) | ホスト・CPU・カーネル情報の JSON 出力 |
+| ✅ | `hostname` / `nproc` / `uname` / `id` | `--json`, `--help` | ホスト・CPU・カーネル・ユーザー/グループ情報の JSON 出力 |
 
 ### ファイル・システム・ハッシュ（今後実装予定コマンド）
 

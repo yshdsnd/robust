@@ -14,10 +14,10 @@
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
-| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 13 | 0 | 30 |
+| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 18 | 0 | 31 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **75** | **0** | **120** |
+| **合計** | | **80** | **0** | **121** |
 
 ---
 
@@ -140,10 +140,11 @@
 | ⬜ | `du` | G2 | `/usr/src/usr.bin/du` | ○ | `-h`, `-d`, `-s`, `-x`（`--json` 候補） |
 | ⬜ | `df` | G2 | `/usr/src/bin/df` | - | `statfs`/`statvfs`・`-h`・`-T` |
 | ⬜ | `date` | G2 | `/usr/src/bin/date` | ○ | BSD `-v` / `-j` / `-f` / `-r` 方言 |
-| ⬜ | `id` (`whoami`, `groups`) | G2 | `/usr/src/usr.bin/id` | - | UID/GID・グループ解決 |
-| ⬜ | `uname` | G2 | `/usr/src/usr.bin/uname` | - | `uname(2)` + FreeBSD `-K`/`-U` |
-| ⬜ | `time` | G2 | `/usr/src/usr.bin/time` | - | `rusage` 計測 |
-| ⬜ | `logger` | G2 | `/usr/src/usr.bin/logger` | - | `syslog` 送信 |
+| ✅ | `id` (`whoami`, `groups`) | G2 | `/usr/src/usr.bin/id` | - | `-G`/`-g`/`-u`/`-n`/`-r`/`-a`・`whoami`/`groups` 統合・`--json` |
+| ✅ | `uname` | G2 | `/usr/src/usr.bin/uname` | - | `-abimnoprsvKU`・`UNAME_*` 環境変数・`sysctlbyname`・`--json` |
+| ✅ | `time` | G2 | `/usr/src/usr.bin/time` | - | `-a`/`-h`/`-l`/`-o`/`-p`・`wait4(2)` rusage 計測 |
+| ✅ | `logger` | G2 | `/usr/src/usr.bin/logger` | - | `-f`/`-i`/`-p`/`-s`/`-t`・`openlog`/`syslog`/`closelog` |
+| ✅ | `chflags` | G2 | `/usr/src/bin/chflags` | ○ | `-H`/`-L`/`-P`/`-R`/`-f`/`-h`/`-v`/`-vv`/`-x`・FreeBSD `chflags(2)`/`lchflags(2)` |
 | ⬜ | `tail` | G2 | `/usr/src/usr.bin/tail` | ○ | `-f`/`-F`（`kqueue`/`statfs` 分岐） |
 | ⬜ | `xinstall` (`install`) | G2 | `/usr/src/usr.bin/xinstall` | ○ | `-d`, `-m`, `-o`, `-g`, `-C`, `chflags` |
 | ⬜ | `stty` | G2 | `/usr/src/bin/stty` | - | `termios` 制御 |

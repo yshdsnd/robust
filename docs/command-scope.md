@@ -95,6 +95,7 @@
 | `/usr/src/bin` | `pkill` (`pgrep`) | 630 | ○ | プロセス検索・シグナル送信（FreeBSD `sysctl` / Linux `/proc`） |
 | `/usr/src/bin` | `ps` | 3,287 | - | POSIX プロセス一覧（`sysctl KERN_PROC` / `/proc`・`libkvm` 除外） |
 | `/usr/src/bin` | `chmod` | 248 | ○ | モード変更（シンボル指定あり） |
+| `/usr/src/bin` | `chflags` | 209 | ○ | FreeBSD ファイルフラグ変更（`chflags(2)`/`lchflags(2)`、他 OS ではスタブ） |
 | `/usr/src/bin` | `ln` (`link`) | 378 | ○ | ハード/シンボリックリンク |
 | `/usr/src/bin` | `mv` | 495 | ○ | `acl`, `chflags`, `statfs`（FS 跨ぎ時） |
 | `/usr/src/bin` | `timeout` | 499 | ○ | プロセスグループ・シグナル制御 |
@@ -128,7 +129,7 @@
 ### グループ 3: スコープ外（OS 依存が極端に強い / 実装コスト過大）
 
 * **`/usr/src/bin`**:
-  * カーネル・権限・デバイス固有: `chflags`, `getfacl`, `setfacl`, `cpuset` (`jail`), `kenv` (`sysctl`), `chio`, `freebsd-version`, `rmail`
+  * カーネル・権限・デバイス固有: `getfacl`, `setfacl`, `cpuset` (`jail`), `kenv` (`sysctl`), `chio`, `freebsd-version`, `rmail`
   * 実装コスト過大: `sh` (17,534 LOC), `csh`, `pax` (14,402 LOC), `ed` (3,048 LOC)
 * **`/usr/src/sbin`**: `md5`（ハッシュ群）以外のほぼ全て（`mount`, `umount`, `fsck*`, `newfs`, `gpart`, `geom`, `ifconfig`, `route`, `pfctl`, `ipfw`, `ping`, `sysctl`, `kld*`, `init`, `reboot`, `dmesg`, `bectl`, `zfs`/`zpool` 等）
 * **`/usr/src/usr.bin`**: 監視・デバッグ・認証・開発ツール（`top`, `truss`, `ktrace`, `procstat`, `vmstat`, `fstat`, `sockstat`, `netstat`, `su`, `passwd`, `login`, `chpass`, `ldd`, `clang`, `bmake`, `vi`, `mandoc` 等）
