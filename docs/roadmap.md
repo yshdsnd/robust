@@ -13,11 +13,11 @@
 | フェーズ | 難易度目安 | 完了 | 作業中 | 対象数 |
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 22 | 0 | 22 |
-| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 28 | 0 | 35 |
+| **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 35 | 0 | 35 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 0 | 0 | 26 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 18 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **50** | **0** | **109** |
+| **合計** | | **57** | **0** | **109** |
 
 ---
 
@@ -90,16 +90,16 @@
 | ✅ | `rmdir` | G2 | `/usr/src/bin/rmdir` | ○ | `-p`, `-v`・usage 終了コード 2 対応 |
 | ✅ | `ln` (`link`) | G2 | `/usr/src/bin/ln` | ○ | `-s`, `-f`, `-F`, `-h`/`-n`, `-i`, `-L`, `-P`, `-v`, `-w`・`link` 統合 |
 | ✅ | `rm` (`unlink`) | G2 | `/usr/src/bin/rm` | ○ | `-d`, `-f`, `-i`, `-I`, `-P`, `-r`/`-R`, `-v`, `-W`, `-x`・`.`/`..`/`/` 保護・`unlink` 統合 |
-| ⬜ | `chmod` | G2 | `/usr/src/bin/chmod` | ○ | シンボル・8 進モード、`-R` |
-| ⬜ | `chown` (`chgrp`) | G2 | `/usr/src/usr.sbin/chown` | ○ | `-R`, `-h`, `-H`/`-L`/`-P` |
+| ✅ | `chmod` | G2 | `/usr/src/bin/chmod` | ○ | 8 進・シンボルモード（`X`/`u`/`g`/`o`/`s`/`t`・`-x` 先頭形式）, `-R`, `-H`/`-L`/`-P`, `-h`, `-f`, `-v`/`-vv` |
+| ✅ | `chown` (`chgrp`) | G2 | `/usr/src/usr.sbin/chown` | ○ | `owner[:group]`・`:group`・数値 UID/GID, `-R`, `-H`/`-L`/`-P`, `-h`, `-f`, `-v`/`-vv`, `-x`・`chgrp` 統合 |
 | ✅ | `touch` | G2 | `/usr/src/usr.bin/touch` | ○ | `-a`, `-c`, `-d`（ISO8601）, `-f`, `-h`, `-m`, `-r`, `-t`・`utimensat(2)` 対応 |
 | ✅ | `mktemp` | G2 | `/usr/src/usr.bin/mktemp` | ○ | `-d`, `-p`, `-q`, `-t`, `-u`・ロングオプション対応 |
 | ✅ | `truncate` | G2 | `/usr/src/usr.bin/truncate` | ○ | `-c`, `-r`, `-s`（`+`/`-`/`%`/`/`・単位サフィックス）対応 |
-| ⬜ | `mkfifo` | G2 | `/usr/src/usr.bin/mkfifo` | - | `-m` |
-| ⬜ | `kill` | G2 | `/usr/src/bin/kill` | - | `-l`, `-s` |
-| ⬜ | `nice` | G2 | `/usr/src/usr.bin/nice` | - | `-n` |
-| ⬜ | `nohup` | G2 | `/usr/src/usr.bin/nohup` | - | `SIGHUP` 無視 + `nohup.out` |
-| ⬜ | `timeout` | G2 | `/usr/src/bin/timeout` | ○ | `-k`, `-s`, `--foreground` |
+| ✅ | `mkfifo` | G2 | `/usr/src/usr.bin/mkfifo` | - | `-m`（8 進・シンボルモード）対応 |
+| ✅ | `kill` | G2 | `/usr/src/bin/kill` | - | `-l [exit_status]`, `-s`, `-signal_name`/`-signal_number`・終了コード 0/1/2 |
+| ✅ | `nice` | G2 | `/usr/src/usr.bin/nice` | - | `-n`, 旧形式 `-N`/`--N`・`getpriority`/`setpriority`・終了コード 126/127 |
+| ✅ | `nohup` | G2 | `/usr/src/usr.bin/nohup` | - | `SIGHUP` 無視 + `nohup.out`（`$HOME` フォールバック）・終了コード 126/127 |
+| ✅ | `timeout` | G2 | `/usr/src/bin/timeout` | ○ | `-f`/`--foreground`, `-k`/`--kill-after`, `-p`/`--preserve-status`, `-s`/`--signal`, `-v`/`--verbose` |
 
 ---
 

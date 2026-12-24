@@ -12,6 +12,8 @@ path = "src/main.rs"
 default = [
     "basename",
     "cat",
+    "chmod",
+    "chown",
     "col",
     "colrm",
     "comm",
@@ -29,12 +31,16 @@ default = [
     "head",
     "hostname",
     "jot",
+    "kill",
     "ln",
     "logname",
     "look",
     "mkdir",
+    "mkfifo",
     "mktemp",
+    "nice",
     "nl",
+    "nohup",
     "nologin",
     "nproc",
     "paste",
@@ -50,6 +56,7 @@ default = [
     "split",
     "sync",
     "tee",
+    "timeout",
     "touch",
     "true",
     "truncate",
@@ -63,6 +70,8 @@ default = [
 ]
 basename = ["dep:cmd-basename"]
 cat = ["dep:cmd-cat"]
+chmod = ["dep:cmd-chmod"]
+chown = ["dep:cmd-chown"]
 col = ["dep:cmd-col"]
 colrm = ["dep:cmd-colrm"]
 comm = ["dep:cmd-comm"]
@@ -80,12 +89,16 @@ getopt = ["dep:cmd-getopt"]
 head = ["dep:cmd-head"]
 hostname = ["dep:cmd-hostname"]
 jot = ["dep:cmd-jot"]
+kill = ["dep:cmd-kill"]
 ln = ["dep:cmd-ln"]
 logname = ["dep:cmd-logname"]
 look = ["dep:cmd-look"]
 mkdir = ["dep:cmd-mkdir"]
+mkfifo = ["dep:cmd-mkfifo"]
 mktemp = ["dep:cmd-mktemp"]
+nice = ["dep:cmd-nice"]
 nl = ["dep:cmd-nl"]
+nohup = ["dep:cmd-nohup"]
 nologin = ["dep:cmd-nologin"]
 nproc = ["dep:cmd-nproc"]
 paste = ["dep:cmd-paste"]
@@ -101,6 +114,7 @@ sleep = ["dep:cmd-sleep"]
 split = ["dep:cmd-split"]
 sync = ["dep:cmd-sync"]
 tee = ["dep:cmd-tee"]
+timeout = ["dep:cmd-timeout"]
 touch = ["dep:cmd-touch"]
 "true" = ["dep:cmd-true"]
 truncate = ["dep:cmd-truncate"]
@@ -116,6 +130,8 @@ yes = ["dep:cmd-yes"]
 robust-core = { path = "../robust-core" }
 cmd-basename = { path = "../cmd-basename", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
+cmd-chmod = { path = "../cmd-chmod", optional = true }
+cmd-chown = { path = "../cmd-chown", optional = true }
 cmd-col = { path = "../cmd-col", optional = true }
 cmd-colrm = { path = "../cmd-colrm", optional = true }
 cmd-comm = { path = "../cmd-comm", optional = true }
@@ -133,12 +149,16 @@ cmd-getopt = { path = "../cmd-getopt", optional = true }
 cmd-head = { path = "../cmd-head", optional = true }
 cmd-hostname = { path = "../cmd-hostname", optional = true }
 cmd-jot = { path = "../cmd-jot", optional = true }
+cmd-kill = { path = "../cmd-kill", optional = true }
 cmd-ln = { path = "../cmd-ln", optional = true }
 cmd-logname = { path = "../cmd-logname", optional = true }
 cmd-look = { path = "../cmd-look", optional = true }
 cmd-mkdir = { path = "../cmd-mkdir", optional = true }
+cmd-mkfifo = { path = "../cmd-mkfifo", optional = true }
 cmd-mktemp = { path = "../cmd-mktemp", optional = true }
+cmd-nice = { path = "../cmd-nice", optional = true }
 cmd-nl = { path = "../cmd-nl", optional = true }
+cmd-nohup = { path = "../cmd-nohup", optional = true }
 cmd-nologin = { path = "../cmd-nologin", optional = true }
 cmd-nproc = { path = "../cmd-nproc", optional = true }
 cmd-paste = { path = "../cmd-paste", optional = true }
@@ -154,6 +174,7 @@ cmd-sleep = { path = "../cmd-sleep", optional = true }
 cmd-split = { path = "../cmd-split", optional = true }
 cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-tee = { path = "../cmd-tee", optional = true }
+cmd-timeout = { path = "../cmd-timeout", optional = true }
 cmd-touch = { path = "../cmd-touch", optional = true }
 cmd-true = { path = "../cmd-true", optional = true }
 cmd-truncate = { path = "../cmd-truncate", optional = true }

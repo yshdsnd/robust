@@ -9,6 +9,12 @@ const APPLETS: &[&str] = &[
     "basename",
     #[cfg(feature = "cat")]
     "cat",
+    #[cfg(feature = "chown")]
+    "chgrp",
+    #[cfg(feature = "chmod")]
+    "chmod",
+    #[cfg(feature = "chown")]
+    "chown",
     #[cfg(feature = "col")]
     "col",
     #[cfg(feature = "colrm")]
@@ -43,6 +49,8 @@ const APPLETS: &[&str] = &[
     "hostname",
     #[cfg(feature = "jot")]
     "jot",
+    #[cfg(feature = "kill")]
+    "kill",
     #[cfg(feature = "ln")]
     "link",
     #[cfg(feature = "ln")]
@@ -53,10 +61,16 @@ const APPLETS: &[&str] = &[
     "look",
     #[cfg(feature = "mkdir")]
     "mkdir",
+    #[cfg(feature = "mkfifo")]
+    "mkfifo",
     #[cfg(feature = "mktemp")]
     "mktemp",
+    #[cfg(feature = "nice")]
+    "nice",
     #[cfg(feature = "nl")]
     "nl",
+    #[cfg(feature = "nohup")]
+    "nohup",
     #[cfg(feature = "nologin")]
     "nologin",
     #[cfg(feature = "nproc")]
@@ -87,6 +101,8 @@ const APPLETS: &[&str] = &[
     "sync",
     #[cfg(feature = "tee")]
     "tee",
+    #[cfg(feature = "timeout")]
+    "timeout",
     #[cfg(feature = "touch")]
     "touch",
     #[cfg(feature = "true")]
@@ -117,6 +133,12 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "basename" => Some(cmd_basename::run(args)),
         #[cfg(feature = "cat")]
         "cat" => Some(cmd_cat::run(args)),
+        #[cfg(feature = "chown")]
+        "chgrp" => Some(cmd_chown::run_chgrp(args)),
+        #[cfg(feature = "chmod")]
+        "chmod" => Some(cmd_chmod::run(args)),
+        #[cfg(feature = "chown")]
+        "chown" => Some(cmd_chown::run(args)),
         #[cfg(feature = "col")]
         "col" => Some(cmd_col::run(args)),
         #[cfg(feature = "colrm")]
@@ -151,6 +173,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "hostname" => Some(cmd_hostname::run(args)),
         #[cfg(feature = "jot")]
         "jot" => Some(cmd_jot::run(args)),
+        #[cfg(feature = "kill")]
+        "kill" => Some(cmd_kill::run(args)),
         #[cfg(feature = "ln")]
         "link" => Some(cmd_ln::run_link(args)),
         #[cfg(feature = "ln")]
@@ -161,10 +185,16 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "look" => Some(cmd_look::run(args)),
         #[cfg(feature = "mkdir")]
         "mkdir" => Some(cmd_mkdir::run(args)),
+        #[cfg(feature = "mkfifo")]
+        "mkfifo" => Some(cmd_mkfifo::run(args)),
         #[cfg(feature = "mktemp")]
         "mktemp" => Some(cmd_mktemp::run(args)),
+        #[cfg(feature = "nice")]
+        "nice" => Some(cmd_nice::run(args)),
         #[cfg(feature = "nl")]
         "nl" => Some(cmd_nl::run(args)),
+        #[cfg(feature = "nohup")]
+        "nohup" => Some(cmd_nohup::run(args)),
         #[cfg(feature = "nologin")]
         "nologin" => Some(cmd_nologin::run(args)),
         #[cfg(feature = "nproc")]
@@ -195,6 +225,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "sync" => Some(cmd_sync::run(args)),
         #[cfg(feature = "tee")]
         "tee" => Some(cmd_tee::run(args)),
+        #[cfg(feature = "timeout")]
+        "timeout" => Some(cmd_timeout::run(args)),
         #[cfg(feature = "touch")]
         "touch" => Some(cmd_touch::run(args)),
         #[cfg(feature = "true")]
