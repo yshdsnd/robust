@@ -43,10 +43,18 @@ const APPLETS: &[&str] = &[
     "hostname",
     #[cfg(feature = "jot")]
     "jot",
+    #[cfg(feature = "ln")]
+    "link",
+    #[cfg(feature = "ln")]
+    "ln",
     #[cfg(feature = "logname")]
     "logname",
     #[cfg(feature = "look")]
     "look",
+    #[cfg(feature = "mkdir")]
+    "mkdir",
+    #[cfg(feature = "mktemp")]
+    "mktemp",
     #[cfg(feature = "nl")]
     "nl",
     #[cfg(feature = "nologin")]
@@ -65,6 +73,10 @@ const APPLETS: &[&str] = &[
     "realpath",
     #[cfg(feature = "rev")]
     "rev",
+    #[cfg(feature = "rm")]
+    "rm",
+    #[cfg(feature = "rmdir")]
+    "rmdir",
     #[cfg(feature = "seq")]
     "seq",
     #[cfg(feature = "sleep")]
@@ -75,8 +87,12 @@ const APPLETS: &[&str] = &[
     "sync",
     #[cfg(feature = "tee")]
     "tee",
+    #[cfg(feature = "touch")]
+    "touch",
     #[cfg(feature = "true")]
     "true",
+    #[cfg(feature = "truncate")]
+    "truncate",
     #[cfg(feature = "tsort")]
     "tsort",
     #[cfg(feature = "tty")]
@@ -85,6 +101,8 @@ const APPLETS: &[&str] = &[
     "unexpand",
     #[cfg(feature = "uniq")]
     "uniq",
+    #[cfg(feature = "rm")]
+    "unlink",
     #[cfg(feature = "wc")]
     "wc",
     #[cfg(feature = "which")]
@@ -133,10 +151,18 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "hostname" => Some(cmd_hostname::run(args)),
         #[cfg(feature = "jot")]
         "jot" => Some(cmd_jot::run(args)),
+        #[cfg(feature = "ln")]
+        "link" => Some(cmd_ln::run_link(args)),
+        #[cfg(feature = "ln")]
+        "ln" => Some(cmd_ln::run(args)),
         #[cfg(feature = "logname")]
         "logname" => Some(cmd_logname::run(args)),
         #[cfg(feature = "look")]
         "look" => Some(cmd_look::run(args)),
+        #[cfg(feature = "mkdir")]
+        "mkdir" => Some(cmd_mkdir::run(args)),
+        #[cfg(feature = "mktemp")]
+        "mktemp" => Some(cmd_mktemp::run(args)),
         #[cfg(feature = "nl")]
         "nl" => Some(cmd_nl::run(args)),
         #[cfg(feature = "nologin")]
@@ -155,6 +181,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "realpath" => Some(cmd_realpath::run(args)),
         #[cfg(feature = "rev")]
         "rev" => Some(cmd_rev::run(args)),
+        #[cfg(feature = "rm")]
+        "rm" => Some(cmd_rm::run(args)),
+        #[cfg(feature = "rmdir")]
+        "rmdir" => Some(cmd_rmdir::run(args)),
         #[cfg(feature = "seq")]
         "seq" => Some(cmd_seq::run(args)),
         #[cfg(feature = "sleep")]
@@ -165,8 +195,12 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "sync" => Some(cmd_sync::run(args)),
         #[cfg(feature = "tee")]
         "tee" => Some(cmd_tee::run(args)),
+        #[cfg(feature = "touch")]
+        "touch" => Some(cmd_touch::run(args)),
         #[cfg(feature = "true")]
         "true" => Some(cmd_true::run(args)),
+        #[cfg(feature = "truncate")]
+        "truncate" => Some(cmd_truncate::run(args)),
         #[cfg(feature = "tsort")]
         "tsort" => Some(cmd_tsort::run(args)),
         #[cfg(feature = "tty")]
@@ -175,6 +209,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "unexpand" => Some(cmd_unexpand::run(args)),
         #[cfg(feature = "uniq")]
         "uniq" => Some(cmd_uniq::run(args)),
+        #[cfg(feature = "rm")]
+        "unlink" => Some(cmd_rm::run_unlink(args)),
         #[cfg(feature = "wc")]
         "wc" => Some(cmd_wc::run(args)),
         #[cfg(feature = "which")]

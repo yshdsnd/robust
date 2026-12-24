@@ -150,6 +150,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-ln"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-logname"
 version = "0.1.0"
 dependencies = [
@@ -159,6 +167,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-look"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-mkdir"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-mktemp"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -232,6 +255,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-rm"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-rmdir"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-seq"
 version = "0.1.0"
 dependencies = [
@@ -270,7 +308,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-touch"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-true"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-truncate"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -391,8 +444,11 @@ dependencies = [
  "cmd-head",
  "cmd-hostname",
  "cmd-jot",
+ "cmd-ln",
  "cmd-logname",
  "cmd-look",
+ "cmd-mkdir",
+ "cmd-mktemp",
  "cmd-nl",
  "cmd-nologin",
  "cmd-nproc",
@@ -402,12 +458,16 @@ dependencies = [
  "cmd-pwd",
  "cmd-realpath",
  "cmd-rev",
+ "cmd-rm",
+ "cmd-rmdir",
  "cmd-seq",
  "cmd-sleep",
  "cmd-split",
  "cmd-sync",
  "cmd-tee",
+ "cmd-touch",
  "cmd-true",
+ "cmd-truncate",
  "cmd-tsort",
  "cmd-tty",
  "cmd-unexpand",

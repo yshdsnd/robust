@@ -1,0 +1,12 @@
+[package]
+name = "cmd-rmdir"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "rmdir"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }
