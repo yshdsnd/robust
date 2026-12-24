@@ -347,7 +347,7 @@ fn print_usage() {
     eprintln!("usage: robust <command> [args...]");
     eprintln!("       robust --list");
     eprintln!("       robust --install [-f|--force] [--copy] <dir>");
-    eprintln!("       robust [-h|--help] [-v|-V|--version]");
+    eprintln!("       robust [-h|--help] [-v|--version]");
 }
 
 fn print_help() {
@@ -362,7 +362,7 @@ fn print_help() {
     println!("  robust --list");
     println!("  robust --install [-f|--force] [--copy] <dir>");
     println!("  robust -h | --help");
-    println!("  robust -v | -V | --version");
+    println!("  robust -v | --version");
     println!();
     println!("Options:");
     println!("  --list                   List all compiled-in applets");
@@ -370,7 +370,7 @@ fn print_help() {
     println!("    -f, --force              Overwrite existing symlinks/files");
     println!("    --copy                   Copy robust binary into <dir> and link relatively");
     println!("  -h, --help               Show this help message");
-    println!("  -v, -V, --version        Show version and applet count");
+    println!("  -v, --version            Show version and applet count");
 }
 
 fn print_version() {
@@ -408,7 +408,7 @@ fn main() -> ExitCode {
                     print_help();
                     return ExitCode::SUCCESS;
                 }
-                "-v" | "-V" | "--version" => {
+                "-v" | "--version" => {
                     print_version();
                     return ExitCode::SUCCESS;
                 }
