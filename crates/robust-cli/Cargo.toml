@@ -40,6 +40,7 @@ default = [
     "expr",
     "factor",
     "false",
+    "find",
     "fmt",
     "fold",
     "fsync",
@@ -92,6 +93,7 @@ default = [
     "sed",
     "seq",
     "sleep",
+    "sort",
     "split",
     "stat",
     "strings",
@@ -154,6 +156,7 @@ expand = ["dep:cmd-expand"]
 expr = ["dep:cmd-expr"]
 factor = ["dep:cmd-factor"]
 "false" = ["dep:cmd-false"]
+find = ["dep:cmd-find"]
 fmt = ["dep:cmd-fmt"]
 fold = ["dep:cmd-fold"]
 fsync = ["dep:cmd-fsync"]
@@ -206,6 +209,7 @@ rs = ["dep:cmd-rs"]
 sed = ["dep:cmd-sed"]
 seq = ["dep:cmd-seq"]
 sleep = ["dep:cmd-sleep"]
+sort = ["dep:cmd-sort"]
 split = ["dep:cmd-split"]
 stat = ["dep:cmd-stat"]
 strings = ["dep:cmd-strings"]
@@ -270,6 +274,7 @@ cmd-expand = { path = "../cmd-expand", optional = true }
 cmd-expr = { path = "../cmd-expr", optional = true }
 cmd-factor = { path = "../cmd-factor", optional = true }
 cmd-false = { path = "../cmd-false", optional = true }
+cmd-find = { path = "../cmd-find", optional = true }
 cmd-fmt = { path = "../cmd-fmt", optional = true }
 cmd-fold = { path = "../cmd-fold", optional = true }
 cmd-fsync = { path = "../cmd-fsync", optional = true }
@@ -322,6 +327,7 @@ cmd-rs = { path = "../cmd-rs", optional = true }
 cmd-sed = { path = "../cmd-sed", optional = true }
 cmd-seq = { path = "../cmd-seq", optional = true }
 cmd-sleep = { path = "../cmd-sleep", optional = true }
+cmd-sort = { path = "../cmd-sort", optional = true }
 cmd-split = { path = "../cmd-split", optional = true }
 cmd-stat = { path = "../cmd-stat", optional = true }
 cmd-strings = { path = "../cmd-strings", optional = true }

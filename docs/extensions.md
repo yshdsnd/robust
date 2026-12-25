@@ -66,7 +66,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | :---: | :--- | :--- | :--- |
 | ✅ | `stat` / `ls` / `du` / `df` | `--json`, `--help` (`ls` は `--color` も対応) | ファイルメタデータ・容量・マウント情報の構造化 JSON 出力 |
 | ✅ | `ps` / `pgrep` | `--json`, `--tree` (`ps`), `--help` | プロセス一覧・検索結果の構造化 JSON 出力 / 親子関係ツリー表示 |
-| ⬜ | `find` | `--parallel`, `--json` | 並列ディレクトリ走査・結果の JSON 出力 |
+| 🚧 | `find` | `--json` (✅), `--help` (✅), `--parallel` (⬜) | 並列ディレクトリ走査・結果の JSON 出力 |
 | 🚧 | `md5` / `sha256` / `cksum` | `--json` (`md5`/`sha*` ✅), `--help` (`md5`/`sha*` ✅), `--parallel` (⬜) | 複数ファイルの並列ハッシュ計算・JSON 出力 |
 
 ---
@@ -79,3 +79,11 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | :---: | :--- | :--- |
 | ⬜ | **`rustee`** | **Rust + FreeBSD `ee`** に由来する超軽量コンソールテキストエディタ（600〜800 LOC 規模・外部依存ゼロ）。`termios` + ANSI 直描画・UTF-8 対応・画面下ショートカット常時表示（保存・終了・検索・行ジャンプ・行切り取り）で、Jail 内の設定ファイル編集を `vi`/`ee` なしで完結させる。 |
 | ⬜ | **`rosh`** | **ROBUST Shell** — POSIX sh 実用コア（パイプ・リダイレクト・ヒアドキュメント・変数/算術/コマンド置換・制御構文・主要ビルトイン）＋ ROBUST 独自拡張（内蔵アプレット直接実行・対話履歴/補完・`--strict`）を備えた軽量シェル。`sh` リンク起動時は純 POSIX 互換モードで動作し、ワンバイナリ Jail の完結を目指す。 |
+
+---
+
+## 5. パッケージング・ビルド構成アイデア（完成後フェーズ）
+
+| 状態 | アイデア | 概要 |
+| :---: | :--- | :--- |
+| ⬜ | **カテゴリ別分割バイナリ（`robust-text`, `robust-fileutils`, `robust-archive` 等）** | コマンド数の増加に伴い、全入り 1 バイナリだけでなく Cargo Feature グループ（`text`, `file`, `path`, `process`, `system`, `encode`, `hash`, `archive`, `misc`, `minimal-jail` 等）でジャンル別バイナリを切り出し可能にする。`robust-cli` 側で `argv[0]` が `robust-*` の場合も親バイナリ扱いとすることで、`robust-archive --install /usr/local/bin` のように部分導入・部分管理が可能になる。 |

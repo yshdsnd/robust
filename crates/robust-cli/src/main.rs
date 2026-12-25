@@ -118,6 +118,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("false", "misc", false, &[]),
     #[cfg(feature = "grep")]
     applet("fgrep", "text", true, &["--json", "--color", "--help"]),
+    #[cfg(feature = "find")]
+    applet("find", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "fmt")]
     applet("fmt", "text", false, &[]),
     #[cfg(feature = "fold")]
@@ -260,6 +262,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("sha512sum", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "sleep")]
     applet("sleep", "process", true, &["--until", "--help"]),
+    #[cfg(feature = "sort")]
+    applet("sort", "text", true, &[]),
     #[cfg(feature = "split")]
     applet("split", "text", false, &[]),
     #[cfg(feature = "stat")]
@@ -433,6 +437,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "false" => Some(cmd_false::run(args)),
         #[cfg(feature = "grep")]
         "fgrep" => Some(cmd_grep::run_fgrep(args)),
+        #[cfg(feature = "find")]
+        "find" => Some(cmd_find::run(args)),
         #[cfg(feature = "fmt")]
         "fmt" => Some(cmd_fmt::run(args)),
         #[cfg(feature = "fold")]
@@ -575,6 +581,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "sha512sum" => Some(cmd_md5::run_sha512sum(args)),
         #[cfg(feature = "sleep")]
         "sleep" => Some(cmd_sleep::run(args)),
+        #[cfg(feature = "sort")]
+        "sort" => Some(cmd_sort::run(args)),
         #[cfg(feature = "split")]
         "split" => Some(cmd_split::run(args)),
         #[cfg(feature = "stat")]
