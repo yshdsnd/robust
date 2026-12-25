@@ -72,7 +72,10 @@ fn parse_args(args: &[OsString]) -> Result<(bool, Vec<Delim>, Vec<OsString>), Pa
                         delims = Some(parse_delimiters(val)?);
                         break;
                     }
-                    _ => return Err(ParseError::Usage),
+                    other => {
+                        eprintln!("paste: illegal option -- {}", other as char);
+                        return Err(ParseError::Usage)
+                    }
                 }
             }
             i += 1;

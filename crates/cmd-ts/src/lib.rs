@@ -79,7 +79,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             incremental = false;
                         }
                         b'm' => _monotonic = true,
-                        _ => return usage(),
+                        other => {
+                            eprintln!("ts: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                 }
                 i += 1;

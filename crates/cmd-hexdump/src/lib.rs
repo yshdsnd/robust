@@ -283,7 +283,10 @@ fn run_hexdump_common(args: &[OsString], default_mode: HexMode) -> ExitCode {
                             }
                             break;
                         }
-                        _ => return usage_hexdump(),
+                        other => {
+                            eprintln!("hexdump: illegal option -- {}", other as char);
+                            return usage_hexdump();
+                        }
                     }
                     j += 1;
                 }
@@ -433,10 +436,16 @@ fn parse_od_types(spec: &str) -> Result<Vec<OdFmt>, String> {
                     'o' => OdFmt::Octal(sz),
                     'u' => OdFmt::Unsigned(sz),
                     'x' => OdFmt::Hex(sz),
-                    _ => unreachable!(),
+                    other => {
+                        eprintln!("hexdump: illegal option -- {other}");
+                        unreachable!()
+                    }
                 });
             }
-            _ => return Err(format!("invalid type `{c}' in -t {spec}")),
+            other => {
+                eprintln!("hexdump: illegal option -- {other}");
+                return Err(format!("invalid type `{c}' in -t {spec}"))
+            }
         }
     }
     Ok(out)
@@ -519,7 +528,10 @@ pub fn run_od(args: &[OsString]) -> ExitCode {
                             }
                             break;
                         }
-                        _ => return usage_od(),
+                        other => {
+                            eprintln!("od: illegal option -- {}", other as char);
+                            return usage_od();
+                        }
                     }
                     j += 1;
                 }

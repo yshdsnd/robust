@@ -73,6 +73,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 }
             }
         } else {
+            eprintln!("nice: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
             return usage();
         }
         i += 1;

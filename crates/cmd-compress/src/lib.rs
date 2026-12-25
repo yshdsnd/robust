@@ -219,7 +219,10 @@ fn run_common(args: &[OsString], default_decompress: bool) -> ExitCode {
                             }
                             break;
                         }
-                        _ => return usage(default_decompress),
+                        other => {
+                            eprintln!("compress: illegal option -- {}", other as char);
+                            return usage(default_decompress)
+                        }
                     }
                     j += 1;
                 }

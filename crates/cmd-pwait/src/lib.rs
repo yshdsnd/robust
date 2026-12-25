@@ -26,7 +26,10 @@ fn parse_timeout(s: &str) -> Result<Duration, &'static str> {
             b's' => 1.0,
             b'm' => 60.0,
             b'h' => 3600.0,
-            _ => return Err("timeout unit"),
+            other => {
+                eprintln!("pwait: illegal option -- {}", other as char);
+                return Err("timeout unit")
+            }
         };
         (&s[..s.len() - 1], m)
     } else {
@@ -90,7 +93,10 @@ pub fn run(args: &[OsString]) -> CmdResult {
                     }
                     break;
                 }
-                _ => return usage(),
+                other => {
+                    eprintln!("pwait: illegal option -- {other}");
+                    return usage()
+                }
             }
             idx += 1;
         }

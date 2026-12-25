@@ -100,7 +100,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                         return Err(None);
                     }
                 }
-                _ => return Err(None),
+                other => {
+                    eprintln!("chmod: illegal option -- {other}");
+                    return Err(None)
+                }
             }
         }
         i += 1;
@@ -196,7 +199,10 @@ fn parse_mode(spec: &str) -> Result<ModeSpec, ()> {
                     b'u' | b'g' | b'o' => {
                         copy_from = Some(bytes[idx] as char);
                     }
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("chmod: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
                 idx += 1;
             }

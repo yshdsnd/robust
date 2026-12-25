@@ -254,7 +254,10 @@ fn run_common(args: &[OsString], default_cal: bool) -> ExitCode {
                     b'S' => monday_first = false,
                     b'y' => whole_year = true,
                     b'w' | b'h' => {}
-                    _ => return usage(default_cal),
+                    other => {
+                        eprintln!("ncal: illegal option -- {}", other as char);
+                        return usage(default_cal)
+                    }
                 }
             }
             continue;

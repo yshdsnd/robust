@@ -220,7 +220,10 @@ pub fn run(args: &[OsString]) -> CmdResult {
                     }
                     break;
                 }
-                _ => return usage(),
+                other => {
+                    eprintln!("env: illegal option -- {other}");
+                    return usage()
+                }
             }
             idx += 1;
         }

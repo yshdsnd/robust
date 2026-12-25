@@ -76,7 +76,10 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                             out_override = Some(PathBuf::from(val));
                             break;
                         }
-                        _ => return usage(),
+                        other => {
+                            eprintln!("zstd: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                     j += 1;
                 }

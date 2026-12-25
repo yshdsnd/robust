@@ -164,7 +164,8 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 'n' => nflag = true,
                 'r' => rflag = true,
                 'a' => {}
-                _ => {
+                other => {
+                    eprintln!("id: illegal option -- {other}");
                     eprintln!("usage: id [-Ggu] [-nr] [user]");
                     return ExitCode::FAILURE;
                 }
@@ -326,7 +327,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
 }
 
 pub fn run_whoami(args: &[OsString]) -> CmdResult {
-    if !args.is_empty() {
+    if let Some(first) = args.first() {
+        let s = first.to_string_lossy();
+        if s.starts_with('-') && s.len() > 1 && s != "--" {
+            eprintln!("whoami: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
+        }
         eprintln!("usage: whoami");
         return ExitCode::FAILURE;
     }

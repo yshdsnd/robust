@@ -60,7 +60,10 @@ fn parse_mode(spec: &str, base: u32) -> Result<u32, ()> {
                     b'x' | b'X' => perm |= 0o111,
                     b's' => perm |= 0o6000,
                     b't' => perm |= 0o1000,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("mkdir: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
                 i += 1;
             }
@@ -115,7 +118,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                         mode_str = Some(val);
                         break;
                     }
-                    _ => return Err(None),
+                    other => {
+                        eprintln!("mkdir: illegal option -- {}", other as char);
+                        return Err(None)
+                    }
                 }
             }
             i += 1;

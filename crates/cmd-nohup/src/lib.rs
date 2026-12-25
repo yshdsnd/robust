@@ -66,6 +66,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
         if s == "--" {
             i = 1;
         } else if s.starts_with('-') && s != "-" {
+            eprintln!("nohup: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
             return usage();
         }
     }

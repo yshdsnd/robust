@@ -108,6 +108,7 @@ fn parse_args(args: &[OsString]) -> Result<(Vec<usize>, bool, bool, Vec<OsString
                 stops = parse_stops(spec)?;
                 i += 1;
             } else {
+                eprintln!("expand: illegal option -- {}", bytes[1] as char);
                 return Err(ParseError::Usage);
             }
         } else {

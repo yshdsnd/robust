@@ -130,7 +130,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                         size_spec = Some(parse_size_arg(&val_str).map_err(Some)?);
                         break;
                     }
-                    _ => return Err(None),
+                    other => {
+                        eprintln!("truncate: illegal option -- {}", other as char);
+                        return Err(None)
+                    }
                 }
             }
             i += 1;

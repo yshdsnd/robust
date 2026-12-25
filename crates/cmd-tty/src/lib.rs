@@ -15,7 +15,10 @@ fn parse_args(args: &[OsString]) -> Result<bool, ()> {
             for &ch in &bytes[1..] {
                 match ch {
                     b's' => sflag = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("tty: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
         } else {

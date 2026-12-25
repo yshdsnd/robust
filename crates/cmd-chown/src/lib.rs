@@ -73,7 +73,10 @@ fn parse_args(args: &[OsString], is_chown: bool) -> Result<Options, Option<Strin
                 'h' => no_follow_self = true,
                 'v' => verbose += 1,
                 'x' => same_dev = true,
-                _ => return Err(None),
+                other => {
+                    eprintln!("chown: illegal option -- {other}");
+                    return Err(None)
+                }
             }
         }
         i += 1;

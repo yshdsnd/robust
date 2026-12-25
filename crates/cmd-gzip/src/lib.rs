@@ -60,7 +60,10 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                         b'v' => verbose = true,
                         b'q' | b'n' | b'N' => {}
                         b'1'..=b'9' => level = (ch - b'0') as u32,
-                        _ => return usage(),
+                        other => {
+                            eprintln!("gzip: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                 }
                 continue;

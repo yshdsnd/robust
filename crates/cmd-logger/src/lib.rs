@@ -114,7 +114,8 @@ pub fn run(args: &[OsString]) -> CmdResult {
                     }
                     break;
                 }
-                _ => {
+                other => {
+                    eprintln!("logger: illegal option -- {other}");
                     eprintln!("usage: logger [-is] [-f file] [-p pri] [-t tag] [message ...]");
                     return ExitCode::FAILURE;
                 }

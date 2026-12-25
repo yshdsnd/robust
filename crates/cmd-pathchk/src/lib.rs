@@ -27,7 +27,10 @@ fn parse_args(args: &[OsString]) -> Result<(bool, bool, Vec<OsString>), ()> {
                 match ch {
                     b'p' => pflag = true,
                     b'P' => big_pflag = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("pathchk: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

@@ -121,7 +121,10 @@ fn parse_args(args: &[OsString]) -> Result<(FoldOptions, Vec<OsString>), ParseEr
                         prev_digit = true;
                         j += 1;
                     }
-                    _ => return Err(ParseError::Usage),
+                    other => {
+                        eprintln!("fold: illegal option -- {}", other as char);
+                        return Err(ParseError::Usage)
+                    }
                 }
             }
             prev_digit = false;

@@ -104,7 +104,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ()> {
                         }
                         break;
                     }
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("mktemp: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

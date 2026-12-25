@@ -248,6 +248,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 }
             }
         } else {
+            eprintln!("cksum: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
             eprintln!("usage: cksum [-o 1 | 2 | 3] [file ...]");
             return ExitCode::FAILURE;
         }

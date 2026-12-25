@@ -194,7 +194,10 @@ fn parse_args(args: &[OsString]) -> Result<(UniqOptions, Option<OsString>, Optio
                         }
                         break;
                     }
-                    _ => return Err(ParseError::Usage),
+                    other => {
+                        eprintln!("uniq: illegal option -- {}", other as char);
+                        return Err(ParseError::Usage)
+                    }
                 }
             }
             i += 1;

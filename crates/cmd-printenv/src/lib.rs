@@ -45,6 +45,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, ()> {
             continue;
         }
         if bytes.len() > 1 && bytes[0] == b'-' {
+            eprintln!("printenv: illegal option -- {}", bytes[1] as char);
             return Err(());
         }
         break;

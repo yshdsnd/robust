@@ -76,7 +76,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ()> {
             for &ch in &bytes[1..] {
                 match ch {
                     b'q' => opts.qflag = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("realpath: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

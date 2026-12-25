@@ -112,7 +112,10 @@ fn parse_mode(spec: &str) -> Result<u32, String> {
                     b'x' | b'X' => perm |= 0o0111,
                     b's' => perm |= 0o6000,
                     b't' => perm |= 0o1000,
-                    _ => return Err(format!("invalid file mode: {spec}")),
+                    other => {
+                        eprintln!("install: illegal option -- {}", other as char);
+                        return Err(format!("invalid file mode: {spec}"))
+                    }
                 }
                 i += 1;
             }
@@ -465,7 +468,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             }
                             break;
                         }
-                        _ => return usage(),
+                        other => {
+                            eprintln!("install: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                     j += 1;
                 }

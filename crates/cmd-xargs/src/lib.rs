@@ -145,7 +145,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
                     }
                     break;
                 }
-                _ => return Err(usage()),
+                other => {
+                    eprintln!("xargs: illegal option -- {other}");
+                    return Err(usage())
+                }
             }
             idx += 1;
         }

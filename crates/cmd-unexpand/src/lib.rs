@@ -105,7 +105,10 @@ fn parse_args(args: &[OsString]) -> Result<(bool, Vec<usize>, bool, bool, Vec<Os
                         all = true;
                         break;
                     }
-                    _ => return Err(ParseError::Usage),
+                    other => {
+                        eprintln!("unexpand: illegal option -- {}", other as char);
+                        return Err(ParseError::Usage)
+                    }
                 }
             }
             i += 1;

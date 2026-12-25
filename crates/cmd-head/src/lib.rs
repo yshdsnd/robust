@@ -198,7 +198,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ParseError> {
                         }
                         break;
                     }
-                    _ => return Err(ParseError::Usage),
+                    other => {
+                        eprintln!("head: illegal option -- {}", other as char);
+                        return Err(ParseError::Usage)
+                    }
                 }
             }
             i += 1;

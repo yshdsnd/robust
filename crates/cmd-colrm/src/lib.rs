@@ -46,6 +46,7 @@ fn parse_args(args: &[OsString]) -> Result<(u64, u64, bool, bool), ParseError> {
             continue;
         }
         if s.starts_with('-') && s.len() > 1 {
+            eprintln!("colrm: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
             return Err(ParseError::Usage);
         }
         break;

@@ -272,7 +272,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             type_filter = Some(val);
                             break;
                         }
-                        _ => return usage(),
+                        other => {
+                            eprintln!("df: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                     j += 1;
                 }

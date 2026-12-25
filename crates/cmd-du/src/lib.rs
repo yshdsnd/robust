@@ -349,7 +349,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             opts.excludes.push(val);
                             break;
                         }
-                        _ => return usage(),
+                        other => {
+                            eprintln!("du: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                     j += 1;
                 }

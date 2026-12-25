@@ -229,7 +229,10 @@ pub fn run(args: &[OsString]) -> CmdResult {
                     b'd' => dflag = true,
                     b's' => sflag = true,
                     b'u' => uflag = true,
-                    _ => return usage(),
+                    other => {
+                        eprintln!("tr: illegal option -- {}", other as char);
+                        return usage()
+                    }
                 }
             }
             i += 1;

@@ -163,7 +163,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                         }
                         break;
                     }
-                    _ => return Err(None),
+                    other => {
+                        eprintln!("split: illegal option -- {}", other as char);
+                        return Err(None)
+                    }
                 }
             }
             i += 1;

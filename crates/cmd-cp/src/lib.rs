@@ -640,7 +640,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                         b's' => sym_link = true,
                         b'v' => verbose = true,
                         b'x' => one_fs = true,
-                        _ => return usage(),
+                        other => {
+                            eprintln!("cp: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                 }
                 continue;

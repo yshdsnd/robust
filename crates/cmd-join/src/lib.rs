@@ -99,7 +99,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
                         'a' => match val.as_str() {
                             "1" => unpair1 = true,
                             "2" => unpair2 = true,
-                            _ => return Err(usage()),
+                            other => {
+                                eprintln!("join: illegal option -- {other}");
+                                return Err(usage())
+                            }
                         },
                         'v' => {
                             join_out = false;
@@ -147,7 +150,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
                     }
                     break;
                 }
-                _ => return Err(usage()),
+                other => {
+                    eprintln!("join: illegal option -- {other}");
+                    return Err(usage())
+                }
             }
             idx += 1;
         }

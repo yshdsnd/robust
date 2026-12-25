@@ -69,7 +69,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ()> {
                     b'd' => opts.debug = true,
                     b'l' => opts.longest = true,
                     b'q' => opts.quiet = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("tsort: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

@@ -249,7 +249,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             }
                         }
                         'm' | 'o' | 'O' => {}
-                        _ => return usage(),
+                        other => {
+                            eprintln!("tar: illegal option -- {other}");
+                            return usage()
+                        }
                     }
                     j += 1;
                 }

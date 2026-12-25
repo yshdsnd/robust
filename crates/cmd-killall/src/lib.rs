@@ -97,7 +97,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             }
                             break;
                         }
-                        _ => return usage(),
+                        other => {
+                            eprintln!("killall: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                     j += 1;
                 }

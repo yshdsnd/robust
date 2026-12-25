@@ -94,6 +94,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                     continue;
                 }
                 if !matches!(ch, b'b' | b'd' | b'f' | b'h' | b'i' | b'l' | b'n' | b's' | b'v' | b'w') {
+                    eprintln!("nl: illegal option -- {}", ch as char);
                     return Err(None);
                 }
                 let val_os: OsString = if j + 1 < bytes.len() {
@@ -163,7 +164,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                         }
                         opts.width = w as usize;
                     }
-                    _ => return Err(None),
+                    other => {
+                        eprintln!("nl: illegal option -- {}", other as char);
+                        return Err(None)
+                    }
                 }
                 break;
             }

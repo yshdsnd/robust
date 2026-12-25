@@ -119,6 +119,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
             } else if let Some(&(_, preset)) = FORMATS.iter().find(|&&(name, _)| name == rest) {
                 stops = Some(preset.to_vec());
             } else {
+                eprintln!("tabs: illegal option -- {}", rest.chars().next().unwrap_or('?'));
                 return usage();
             }
             i += 1;

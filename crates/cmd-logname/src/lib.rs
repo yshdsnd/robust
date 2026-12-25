@@ -25,7 +25,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
         return ExitCode::FAILURE;
     }
 
-    if !args.is_empty() {
+    if let Some(first) = args.first() {
+        let s = first.to_string_lossy();
+        if s.starts_with('-') && s.len() > 1 && s != "--" {
+            eprintln!("logname: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
+        }
         eprintln!("usage: logname");
         return ExitCode::FAILURE;
     }

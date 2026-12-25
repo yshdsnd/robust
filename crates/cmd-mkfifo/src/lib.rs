@@ -56,7 +56,10 @@ fn parse_mode(spec: &str, base: u32) -> Result<u32, ()> {
                     b'r' => perms |= 4,
                     b'w' => perms |= 2,
                     b'x' => perms |= 1,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("mkfifo: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
                 idx += 1;
             }
@@ -108,6 +111,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
         } else if let Some(rest) = s.strip_prefix("-m") {
             mode_str = Some(rest.to_string());
         } else {
+            eprintln!("mkfifo: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
             usage();
             return ExitCode::FAILURE;
         }
