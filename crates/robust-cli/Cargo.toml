@@ -25,8 +25,11 @@ default = [
     "cp",
     "csplit",
     "cut",
+    "date",
+    "df",
     "dirname",
     "domainname",
+    "du",
     "echo",
     "env",
     "expand",
@@ -72,6 +75,7 @@ default = [
     "seq",
     "sleep",
     "split",
+    "stat",
     "sync",
     "tabs",
     "tee",
@@ -108,8 +112,11 @@ comm = ["dep:cmd-comm"]
 cp = ["dep:cmd-cp"]
 csplit = ["dep:cmd-csplit"]
 cut = ["dep:cmd-cut"]
+date = ["dep:cmd-date"]
+df = ["dep:cmd-df"]
 dirname = ["dep:cmd-dirname"]
 domainname = ["dep:cmd-domainname"]
+du = ["dep:cmd-du"]
 echo = ["dep:cmd-echo"]
 env = ["dep:cmd-env"]
 expand = ["dep:cmd-expand"]
@@ -155,6 +162,7 @@ rmdir = ["dep:cmd-rmdir"]
 seq = ["dep:cmd-seq"]
 sleep = ["dep:cmd-sleep"]
 split = ["dep:cmd-split"]
+stat = ["dep:cmd-stat"]
 sync = ["dep:cmd-sync"]
 tabs = ["dep:cmd-tabs"]
 tee = ["dep:cmd-tee"]
@@ -193,8 +201,11 @@ cmd-comm = { path = "../cmd-comm", optional = true }
 cmd-cp = { path = "../cmd-cp", optional = true }
 cmd-csplit = { path = "../cmd-csplit", optional = true }
 cmd-cut = { path = "../cmd-cut", optional = true }
+cmd-date = { path = "../cmd-date", optional = true }
+cmd-df = { path = "../cmd-df", optional = true }
 cmd-dirname = { path = "../cmd-dirname", optional = true }
 cmd-domainname = { path = "../cmd-domainname", optional = true }
+cmd-du = { path = "../cmd-du", optional = true }
 cmd-echo = { path = "../cmd-echo", optional = true }
 cmd-env = { path = "../cmd-env", optional = true }
 cmd-expand = { path = "../cmd-expand", optional = true }
@@ -240,6 +251,7 @@ cmd-rmdir = { path = "../cmd-rmdir", optional = true }
 cmd-seq = { path = "../cmd-seq", optional = true }
 cmd-sleep = { path = "../cmd-sleep", optional = true }
 cmd-split = { path = "../cmd-split", optional = true }
+cmd-stat = { path = "../cmd-stat", optional = true }
 cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-tabs = { path = "../cmd-tabs", optional = true }
 cmd-tee = { path = "../cmd-tee", optional = true }

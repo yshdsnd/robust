@@ -14,10 +14,10 @@
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
-| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 20 | 0 | 31 |
+| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 24 | 0 | 31 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **82** | **0** | **121** |
+| **合計** | | **86** | **0** | **121** |
 
 ---
 
@@ -136,10 +136,10 @@
 | :---: | :--- | :---: | :--- | :---: | :--- |
 | ✅ | `mv` | G2 | `/usr/src/bin/mv` | ○ | `-f`/`-i`/`-n`/`-h`/`-v`・EXDEV 時の自前再帰コピー＆`chflags` 保持＋削除 |
 | ✅ | `cp` | G2 | `/usr/src/bin/cp` | ○ | `-R`/`-r`/`-H`/`-L`/`-P`/`-a`/`-f`/`-i`/`-n`/`-l`/`-s`/`-p`/`-N`/`-v`/`-x`・FreeBSD 末尾 `/`・`chflags` 保存 |
-| ⬜ | `stat` (`readlink`) | G2 | `/usr/src/usr.bin/stat` | ○ | BSD `-f` フォーマット・`chflags` |
-| ⬜ | `du` | G2 | `/usr/src/usr.bin/du` | ○ | `-h`, `-d`, `-s`, `-x`（`--json` 候補） |
-| ⬜ | `df` | G2 | `/usr/src/bin/df` | - | `statfs`/`statvfs`・`-h`・`-T` |
-| ⬜ | `date` | G2 | `/usr/src/bin/date` | ○ | BSD `-v` / `-j` / `-f` / `-r` 方言 |
+| ✅ | `stat` (`readlink`) | G2 | `/usr/src/usr.bin/stat` | ○ | BSD `-f` フォーマット・`-F`/`-L`/`-n`/`-q`/`-l`/`-r`/`-s`/`-x`/`-t`・`chflags`・`readlink` 統合・`--json` |
+| ✅ | `du` | G2 | `/usr/src/usr.bin/du` | ○ | `-a`/`-s`/`-d`/`-c`/`-h`/`--si`/`-k`/`-m`/`-g`/`-B`/`-A`/`-H`/`-L`/`-P`/`-l`/`-n`/`-x`/`-I`・`--json` |
+| ✅ | `df` | G2 | `/usr/src/bin/df` | - | FreeBSD `getmntinfo`/`statfs`・`-a`/`-c`/`-g`/`-h`/`-H`/`-i`/`-k`/`-l`/`-m`/`-n`/`-P`/`-T`/`-t`・`--json` |
+| ✅ | `date` | G2 | `/usr/src/bin/date` | ○ | `-u`/`-R`/`-I`/`-r`（epoch/ファイル）/`-f`/`-j`/`-v`（BSD 日付演算）/`-z`/`+%N`・`--json` |
 | ✅ | `id` (`whoami`, `groups`) | G2 | `/usr/src/usr.bin/id` | - | `-G`/`-g`/`-u`/`-n`/`-r`/`-a`・`whoami`/`groups` 統合・`--json` |
 | ✅ | `uname` | G2 | `/usr/src/usr.bin/uname` | - | `-abimnoprsvKU`・`UNAME_*` 環境変数・`sysctlbyname`・`--json` |
 | ✅ | `time` | G2 | `/usr/src/usr.bin/time` | - | `-a`/`-h`/`-l`/`-o`/`-p`・`wait4(2)` rusage 計測 |

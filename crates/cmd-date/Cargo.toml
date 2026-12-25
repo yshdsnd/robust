@@ -1,0 +1,13 @@
+[package]
+name = "cmd-date"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "date"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+robust-core = { path = "../robust-core" }

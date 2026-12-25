@@ -1,0 +1,691 @@
+use std::ffi::{CStr, CString, OsString};
+use std::fs::{self, Metadata};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::path::Path;
+use std::process::ExitCode;
+
+use robust_core::json_quote;
+
+const DEFAULT_TIME_FMT: &str = "%b %e %T %Y";
+const DEF_FORMAT: &str = "%d %i %Sp %l %Su %Sg %r %z \"%Sa\" \"%Sm\" \"%Sc\" \"%SB\" %k %b %f %N";
+const RAW_FORMAT: &str = "%d %i %#p %l %u %g %r %z %a %m %c %B %k %b %f %N";
+const LS_FORMAT: &str = "%Sp %l %Su %Sg %Z %Sm %N%SY";
+const LSF_FORMAT: &str = "%Sp %l %Su %Sg %Z %Sm %N%T%SY";
+const SHELL_FORMAT: &str = "st_dev=%d st_ino=%i st_mode=%#p st_nlink=%l st_uid=%u st_gid=%g st_rdev=%r st_size=%z st_atime=%a st_mtime=%m st_ctime=%c st_birthtime=%B st_blksize=%k st_blocks=%b st_flags=%f";
+const LINUX_FORMAT: &str = "  File: \"%N\"%n  Size: %-11z  FileType: %HT%n  Mode: (%OMp%03OLp/%.10Sp)         Uid: (%5u/%8Su)  Gid: (%5g/%8Sg)%nDevice: %Hd,%Ld   Inode: %i    Links: %l%nAccess: %Sa%nModify: %Sm%nChange: %Sc%n Birth: %SB";
+
+fn usage_stat() -> ExitCode {
+    eprintln!("usage: stat [-FLnq] [-f format | -l | -r | -s | -x] [-t timefmt] [file ...]");
+    ExitCode::FAILURE
+}
+
+fn usage_readlink() -> ExitCode {
+    eprintln!("usage: readlink [-fn] [file ...]");
+    ExitCode::FAILURE
+}
+
+fn print_help_stat() {
+    println!("usage: stat [-FLnq] [-f format | -l | -r | -s | -x] [-t timefmt] [file ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --json    Output file metadata as JSON");
+    println!("  --help    Display this help message");
+}
+
+#[cfg(target_os = "freebsd")]
+fn get_flags(meta: &Metadata) -> u64 {
+    use std::os::freebsd::fs::MetadataExt as FreeBsdMetadataExt;
+    u64::from(meta.st_flags())
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn get_flags(_meta: &Metadata) -> u64 {
+    0
+}
+
+#[cfg(target_os = "freebsd")]
+fn get_birthtime(meta: &Metadata) -> i64 {
+    use std::os::freebsd::fs::MetadataExt as FreeBsdMetadataExt;
+    meta.st_birthtime()
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn get_birthtime(meta: &Metadata) -> i64 {
+    meta.ctime()
+}
+
+fn uid_name(uid: u32) -> String {
+    unsafe {
+        let pw = libc::getpwuid(uid as libc::uid_t);
+        if !pw.is_null() && !(*pw).pw_name.is_null() {
+            return CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned();
+        }
+    }
+    uid.to_string()
+}
+
+fn gid_name(gid: u32) -> String {
+    unsafe {
+        let gr = libc::getgrgid(gid as libc::gid_t);
+        if !gr.is_null() && !(*gr).gr_name.is_null() {
+            return CStr::from_ptr((*gr).gr_name).to_string_lossy().into_owned();
+        }
+    }
+    gid.to_string()
+}
+
+fn format_mode_str(mode: u32) -> String {
+    let ft = match mode & (libc::S_IFMT as u32) {
+        x if x == libc::S_IFDIR as u32 => 'd',
+        x if x == libc::S_IFLNK as u32 => 'l',
+        x if x == libc::S_IFCHR as u32 => 'c',
+        x if x == libc::S_IFBLK as u32 => 'b',
+        x if x == libc::S_IFIFO as u32 => 'p',
+        x if x == libc::S_IFSOCK as u32 => 's',
+        _ => '-',
+    };
+    let mut s = String::with_capacity(10);
+    s.push(ft);
+    s.push(if mode & 0o400 != 0 { 'r' } else { '-' });
+    s.push(if mode & 0o200 != 0 { 'w' } else { '-' });
+    s.push(match (mode & 0o100 != 0, mode & 0o4000 != 0) {
+        (true, true) => 's',
+        (false, true) => 'S',
+        (true, false) => 'x',
+        (false, false) => '-',
+    });
+    s.push(if mode & 0o040 != 0 { 'r' } else { '-' });
+    s.push(if mode & 0o020 != 0 { 'w' } else { '-' });
+    s.push(match (mode & 0o010 != 0, mode & 0o2000 != 0) {
+        (true, true) => 's',
+        (false, true) => 'S',
+        (true, false) => 'x',
+        (false, false) => '-',
+    });
+    s.push(if mode & 0o004 != 0 { 'r' } else { '-' });
+    s.push(if mode & 0o002 != 0 { 'w' } else { '-' });
+    s.push(match (mode & 0o001 != 0, mode & 0o1000 != 0) {
+        (true, true) => 't',
+        (false, true) => 'T',
+        (true, false) => 'x',
+        (false, false) => '-',
+    });
+    s
+}
+
+fn filetype_name(meta: &Metadata) -> &'static str {
+    let ft = meta.file_type();
+    if ft.is_dir() {
+        "Directory"
+    } else if ft.is_symlink() {
+        "Symbolic Link"
+    } else if ft.is_fifo() {
+        "Fifo File"
+    } else if ft.is_socket() {
+        "Socket"
+    } else if ft.is_block_device() {
+        "Block Device"
+    } else if ft.is_char_device() {
+        "Character Device"
+    } else {
+        "Regular File"
+    }
+}
+
+fn filetype_indicator(meta: &Metadata) -> &'static str {
+    let ft = meta.file_type();
+    if ft.is_dir() {
+        "/"
+    } else if ft.is_symlink() {
+        "@"
+    } else if ft.is_fifo() {
+        "|"
+    } else if ft.is_socket() {
+        "="
+    } else if ft.is_file() && (meta.mode() & 0o111 != 0) {
+        "*"
+    } else {
+        ""
+    }
+}
+
+fn format_time(sec: i64, fmt: &str) -> String {
+    let t = sec as libc::time_t;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    let res = unsafe { libc::localtime_r(&t, &mut tm) };
+    if res.is_null() {
+        return sec.to_string();
+    }
+    let Ok(c_fmt) = CString::new(fmt) else {
+        return sec.to_string();
+    };
+    let mut buf = [0u8; 256];
+    let n = unsafe {
+        libc::strftime(
+            buf.as_mut_ptr() as *mut libc::c_char,
+            buf.len(),
+            c_fmt.as_ptr(),
+            &tm,
+        )
+    };
+    String::from_utf8_lossy(&buf[..n]).into_owned()
+}
+
+fn major_dev(dev: u64) -> u64 {
+    (dev >> 8) & 0xff
+}
+
+fn minor_dev(dev: u64) -> u64 {
+    dev & 0xff
+}
+
+fn format_int(val: i128, base: char, sharp: bool) -> String {
+    match base {
+        'O' => {
+            if sharp && val != 0 {
+                format!("0{:o}", val as u128)
+            } else {
+                format!("{:o}", val as u128)
+            }
+        }
+        'X' => {
+            if sharp && val != 0 {
+                format!("0x{:x}", val as u128)
+            } else {
+                format!("{:x}", val as u128)
+            }
+        }
+        'U' => format!("{}", val as u128),
+        _ => format!("{val}"),
+    }
+}
+
+fn apply_width(s: String, width: Option<usize>, left: bool, zero_pad: bool) -> String {
+    let Some(w) = width else {
+        return s;
+    };
+    if s.len() >= w {
+        return s;
+    }
+    let pad = w - s.len();
+    if left {
+        format!("{s}{}", " ".repeat(pad))
+    } else if zero_pad {
+        format!("{}{s}", "0".repeat(pad))
+    } else {
+        format!("{}{s}", " ".repeat(pad))
+    }
+}
+
+fn format_stat(
+    meta: &Metadata,
+    path: &Path,
+    fmt: &str,
+    timefmt: &str,
+    index: usize,
+) -> String {
+    let bytes = fmt.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+
+    while i < bytes.len() {
+        if bytes[i] != b'%' {
+            let ch = fmt[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+        i += 1;
+        if i >= bytes.len() {
+            out.push('%');
+            break;
+        }
+
+        // Simple escapes
+        match bytes[i] {
+            b'%' => {
+                out.push('%');
+                i += 1;
+                continue;
+            }
+            b'n' => {
+                out.push('\n');
+                i += 1;
+                continue;
+            }
+            b't' => {
+                out.push('\t');
+                i += 1;
+                continue;
+            }
+            b'@' => {
+                out.push_str(&index.to_string());
+                i += 1;
+                continue;
+            }
+            _ => {}
+        }
+
+        // Flags
+        let mut sharp = false;
+        let mut left = false;
+        let mut zero_pad = false;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'#' => sharp = true,
+                b'-' => left = true,
+                b'0' => zero_pad = true,
+                b' ' | b'+' => {}
+                _ => break,
+            }
+            i += 1;
+        }
+
+        // Width
+        let mut width: Option<usize> = None;
+        let w_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i > w_start {
+            width = std::str::from_utf8(&bytes[w_start..i]).ok().and_then(|s| s.parse().ok());
+        }
+
+        // Precision
+        let mut prec: Option<usize> = None;
+        if i < bytes.len() && bytes[i] == b'.' {
+            i += 1;
+            let p_start = i;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            if i > p_start {
+                prec = std::str::from_utf8(&bytes[p_start..i]).ok().and_then(|s| s.parse().ok());
+            }
+        }
+
+        // Output format modifier: D, O, U, X, F, S
+        let mut ofmt: Option<char> = None;
+        if i < bytes.len() && matches!(bytes[i], b'D' | b'O' | b'U' | b'X' | b'F' | b'S') {
+            ofmt = Some(bytes[i] as char);
+            i += 1;
+        }
+
+        // Subfield piece: H, M, L
+        let mut piece: Option<char> = None;
+        if i < bytes.len() && matches!(bytes[i], b'H' | b'M' | b'L') {
+            piece = Some(bytes[i] as char);
+            i += 1;
+        }
+
+        if i >= bytes.len() {
+            break;
+        }
+        let spec = bytes[i] as char;
+        i += 1;
+
+        let piece_str = match spec {
+            'd' => {
+                let v = match piece {
+                    Some('H') => major_dev(meta.dev()),
+                    Some('L') => minor_dev(meta.dev()),
+                    _ => meta.dev(),
+                };
+                format_int(v as i128, ofmt.unwrap_or('D'), sharp)
+            }
+            'i' => format_int(meta.ino() as i128, ofmt.unwrap_or('U'), sharp),
+            'p' => {
+                if ofmt == Some('S') {
+                    format_mode_str(meta.mode())
+                } else {
+                    let m = meta.mode();
+                    let v = match piece {
+                        Some('H') => (m >> 12) & 0xf,
+                        Some('M') => (m >> 9) & 0o7,
+                        Some('L') => m & 0o777,
+                        _ => m,
+                    };
+                    format_int(v as i128, ofmt.unwrap_or('O'), sharp)
+                }
+            }
+            'l' => format_int(meta.nlink() as i128, ofmt.unwrap_or('U'), sharp),
+            'u' => {
+                if ofmt == Some('S') {
+                    uid_name(meta.uid())
+                } else {
+                    format_int(meta.uid() as i128, ofmt.unwrap_or('U'), sharp)
+                }
+            }
+            'g' => {
+                if ofmt == Some('S') {
+                    gid_name(meta.gid())
+                } else {
+                    format_int(meta.gid() as i128, ofmt.unwrap_or('U'), sharp)
+                }
+            }
+            'r' => {
+                let v = match piece {
+                    Some('H') => major_dev(meta.rdev()),
+                    Some('L') => minor_dev(meta.rdev()),
+                    _ => meta.rdev(),
+                };
+                format_int(v as i128, ofmt.unwrap_or('D'), sharp)
+            }
+            'z' => format_int(meta.size() as i128, ofmt.unwrap_or('D'), sharp),
+            'Z' => {
+                if meta.file_type().is_char_device() || meta.file_type().is_block_device() {
+                    format!("{},{}", major_dev(meta.rdev()), minor_dev(meta.rdev()))
+                } else {
+                    format_int(meta.size() as i128, ofmt.unwrap_or('D'), sharp)
+                }
+            }
+            'a' => {
+                if ofmt == Some('S') {
+                    format_time(meta.atime(), timefmt)
+                } else {
+                    format_int(meta.atime() as i128, ofmt.unwrap_or('D'), sharp)
+                }
+            }
+            'm' => {
+                if ofmt == Some('S') {
+                    format_time(meta.mtime(), timefmt)
+                } else {
+                    format_int(meta.mtime() as i128, ofmt.unwrap_or('D'), sharp)
+                }
+            }
+            'c' => {
+                if ofmt == Some('S') {
+                    format_time(meta.ctime(), timefmt)
+                } else {
+                    format_int(meta.ctime() as i128, ofmt.unwrap_or('D'), sharp)
+                }
+            }
+            'B' => {
+                let bt = get_birthtime(meta);
+                if ofmt == Some('S') {
+                    format_time(bt, timefmt)
+                } else {
+                    format_int(bt as i128, ofmt.unwrap_or('D'), sharp)
+                }
+            }
+            'k' => format_int(meta.blksize() as i128, ofmt.unwrap_or('D'), sharp),
+            'b' => format_int(meta.blocks() as i128, ofmt.unwrap_or('D'), sharp),
+            'f' => format_int(get_flags(meta) as i128, ofmt.unwrap_or('U'), sharp),
+            'N' => path.to_string_lossy().into_owned(),
+            'R' => fs::canonicalize(path)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| path.to_string_lossy().into_owned()),
+            'Y' => {
+                if meta.file_type().is_symlink() {
+                    let target = fs::read_link(path)
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    if ofmt == Some('S') {
+                        format!(" -> {target}")
+                    } else {
+                        target
+                    }
+                } else {
+                    String::new()
+                }
+            }
+            'T' => {
+                if piece == Some('H') {
+                    filetype_name(meta).to_string()
+                } else {
+                    filetype_indicator(meta).to_string()
+                }
+            }
+            other => format!("%{other}"),
+        };
+
+        let piece_str = if let Some(p) = prec {
+            if ofmt == Some('S') || matches!(spec, 'N' | 'R' | 'Y' | 'T') {
+                piece_str.chars().take(p).collect()
+            } else {
+                piece_str
+            }
+        } else {
+            piece_str
+        };
+
+        out.push_str(&apply_width(piece_str, width, left, zero_pad));
+    }
+
+    out
+}
+
+fn format_stat_json(meta: &Metadata, path: &Path) -> String {
+    let symlink_target = if meta.file_type().is_symlink() {
+        fs::read_link(path)
+            .ok()
+            .map(|p| json_quote(&p.to_string_lossy()))
+            .unwrap_or_else(|| "null".to_string())
+    } else {
+        "null".to_string()
+    };
+
+    format!(
+        "{{\"path\":{},\"type\":{},\"size\":{},\"blocks\":{},\"blksize\":{},\"dev\":{},\"ino\":{},\"mode\":{},\"mode_octal\":{},\"mode_str\":{},\"nlink\":{},\"uid\":{},\"user\":{},\"gid\":{},\"group\":{},\"atime\":{},\"mtime\":{},\"ctime\":{},\"birthtime\":{},\"flags\":{},\"symlink_target\":{}}}",
+        json_quote(&path.to_string_lossy()),
+        json_quote(filetype_name(meta)),
+        meta.size(),
+        meta.blocks(),
+        meta.blksize(),
+        meta.dev(),
+        meta.ino(),
+        meta.mode(),
+        json_quote(&format!("{:04o}", meta.mode() & 0o7777)),
+        json_quote(&format_mode_str(meta.mode())),
+        meta.nlink(),
+        meta.uid(),
+        json_quote(&uid_name(meta.uid())),
+        meta.gid(),
+        json_quote(&gid_name(meta.gid())),
+        meta.atime(),
+        meta.mtime(),
+        meta.ctime(),
+        get_birthtime(meta),
+        get_flags(meta),
+        symlink_target,
+    )
+}
+
+pub fn run_readlink(args: &[OsString]) -> ExitCode {
+    let mut canonical = false;
+    let mut no_newline = false;
+    let mut files: Vec<&Path> = Vec::new();
+    let mut parsing_opts = true;
+
+    for arg in args {
+        if parsing_opts {
+            let b = arg.as_bytes();
+            if b == b"--" {
+                parsing_opts = false;
+                continue;
+            }
+            if b.len() > 1 && b[0] == b'-' {
+                for &ch in &b[1..] {
+                    match ch {
+                        b'f' => canonical = true,
+                        b'n' => no_newline = true,
+                        _ => return usage_readlink(),
+                    }
+                }
+                continue;
+            }
+            parsing_opts = false;
+        }
+        files.push(Path::new(arg));
+    }
+
+    if files.is_empty() {
+        return ExitCode::SUCCESS;
+    }
+
+    let mut rc = ExitCode::SUCCESS;
+    for path in files {
+        let res = if canonical {
+            fs::canonicalize(path)
+        } else {
+            fs::read_link(path)
+        };
+        match res {
+            Ok(target) => {
+                if no_newline {
+                    print!("{}", target.display());
+                } else {
+                    println!("{}", target.display());
+                }
+            }
+            Err(_) => {
+                rc = ExitCode::FAILURE;
+            }
+        }
+    }
+    rc
+}
+
+pub fn run(args: &[OsString]) -> ExitCode {
+    let mut follow_links = false;
+    let mut no_newline = false;
+    let mut quiet = false;
+    let mut ls_f = false;
+    let mut json = false;
+    let mut fmt_override: Option<String> = None;
+    let mut timefmt = DEFAULT_TIME_FMT.to_string();
+    let mut files: Vec<&Path> = Vec::new();
+
+    let mut i = 0;
+    let mut parsing_opts = true;
+    while i < args.len() {
+        if parsing_opts {
+            let b = args[i].as_bytes();
+            if b == b"--" {
+                parsing_opts = false;
+                i += 1;
+                continue;
+            }
+            if b == b"--help" {
+                print_help_stat();
+                return ExitCode::SUCCESS;
+            }
+            if b == b"--json" {
+                json = true;
+                i += 1;
+                continue;
+            }
+            if b.len() > 1 && b[0] == b'-' {
+                let mut j = 1;
+                while j < b.len() {
+                    match b[j] {
+                        b'F' => ls_f = true,
+                        b'L' => follow_links = true,
+                        b'n' => no_newline = true,
+                        b'q' => quiet = true,
+                        b'l' => fmt_override = Some(LS_FORMAT.to_string()),
+                        b'r' => fmt_override = Some(RAW_FORMAT.to_string()),
+                        b's' => fmt_override = Some(SHELL_FORMAT.to_string()),
+                        b'x' => fmt_override = Some(LINUX_FORMAT.to_string()),
+                        b'f' => {
+                            let val = if j + 1 < b.len() {
+                                String::from_utf8_lossy(&b[j + 1..]).into_owned()
+                            } else if i + 1 < args.len() {
+                                i += 1;
+                                args[i].to_string_lossy().into_owned()
+                            } else {
+                                return usage_stat();
+                            };
+                            fmt_override = Some(val);
+                            break;
+                        }
+                        b't' => {
+                            let val = if j + 1 < b.len() {
+                                String::from_utf8_lossy(&b[j + 1..]).into_owned()
+                            } else if i + 1 < args.len() {
+                                i += 1;
+                                args[i].to_string_lossy().into_owned()
+                            } else {
+                                return usage_stat();
+                            };
+                            timefmt = val;
+                            break;
+                        }
+                        _ => return usage_stat(),
+                    }
+                    j += 1;
+                }
+                i += 1;
+                continue;
+            }
+            parsing_opts = false;
+        }
+        files.push(Path::new(&args[i]));
+        i += 1;
+    }
+
+    let fmt = match fmt_override {
+        Some(f) => f,
+        None if ls_f => LSF_FORMAT.to_string(),
+        None => DEF_FORMAT.to_string(),
+    };
+
+    if files.is_empty() {
+        files.push(Path::new("."));
+    }
+
+    let mut rc = ExitCode::SUCCESS;
+    let mut json_entries = Vec::new();
+
+    for (idx, path) in files.iter().enumerate() {
+        let meta = if follow_links {
+            fs::metadata(path)
+        } else {
+            fs::symlink_metadata(path)
+        };
+        match meta {
+            Ok(m) => {
+                if json {
+                    json_entries.push(format_stat_json(&m, path));
+                } else {
+                    let s = format_stat(&m, path, &fmt, &timefmt, idx + 1);
+                    if no_newline {
+                        print!("{s}");
+                    } else {
+                        println!("{s}");
+                    }
+                }
+            }
+            Err(e) => {
+                if !quiet {
+                    eprintln!("stat: {}: {}", path.display(), e);
+                }
+                rc = ExitCode::FAILURE;
+            }
+        }
+    }
+
+    if json {
+        if json_entries.len() == 1 {
+            println!("{}", json_entries[0]);
+        } else {
+            println!("[\n  {}\n]", json_entries.join(",\n  "));
+        }
+    }
+
+    rc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mode_formatting() {
+        assert_eq!(format_mode_str((libc::S_IFREG as u32) | 0o644), "-rw-r--r--");
+        assert_eq!(format_mode_str((libc::S_IFDIR as u32) | 0o755), "drwxr-xr-x");
+        assert_eq!(format_mode_str((libc::S_IFREG as u32) | 0o4755), "-rwsr-xr-x");
+        assert_eq!(format_mode_str((libc::S_IFDIR as u32) | 0o1777), "drwxrwxrwt");
+    }
+}

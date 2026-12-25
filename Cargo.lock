@@ -123,6 +123,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-date"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-df"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-dirname"
 version = "0.1.0"
 dependencies = [
@@ -131,6 +147,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-domainname"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-du"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -475,6 +499,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-stat"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-sync"
 version = "0.1.0"
 dependencies = [
@@ -684,8 +716,11 @@ dependencies = [
  "cmd-cp",
  "cmd-csplit",
  "cmd-cut",
+ "cmd-date",
+ "cmd-df",
  "cmd-dirname",
  "cmd-domainname",
+ "cmd-du",
  "cmd-echo",
  "cmd-env",
  "cmd-expand",
@@ -731,6 +766,7 @@ dependencies = [
  "cmd-seq",
  "cmd-sleep",
  "cmd-split",
+ "cmd-stat",
  "cmd-sync",
  "cmd-tabs",
  "cmd-tee",
