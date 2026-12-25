@@ -39,6 +39,8 @@ default = [
     "fmt",
     "fold",
     "fsync",
+    "getconf",
+    "getent",
     "getopt",
     "head",
     "hostname",
@@ -46,6 +48,7 @@ default = [
     "join",
     "jot",
     "kill",
+    "killall",
     "ln",
     "lockf",
     "logger",
@@ -63,6 +66,7 @@ default = [
     "nproc",
     "paste",
     "pathchk",
+    "pkill",
     "printenv",
     "printf",
     "pwd",
@@ -129,6 +133,8 @@ factor = ["dep:cmd-factor"]
 fmt = ["dep:cmd-fmt"]
 fold = ["dep:cmd-fold"]
 fsync = ["dep:cmd-fsync"]
+getconf = ["dep:cmd-getconf"]
+getent = ["dep:cmd-getent"]
 getopt = ["dep:cmd-getopt"]
 head = ["dep:cmd-head"]
 hostname = ["dep:cmd-hostname"]
@@ -136,6 +142,7 @@ id = ["dep:cmd-id"]
 join = ["dep:cmd-join"]
 jot = ["dep:cmd-jot"]
 kill = ["dep:cmd-kill"]
+killall = ["dep:cmd-killall"]
 ln = ["dep:cmd-ln"]
 lockf = ["dep:cmd-lockf"]
 logger = ["dep:cmd-logger"]
@@ -153,6 +160,7 @@ nologin = ["dep:cmd-nologin"]
 nproc = ["dep:cmd-nproc"]
 paste = ["dep:cmd-paste"]
 pathchk = ["dep:cmd-pathchk"]
+pkill = ["dep:cmd-pkill"]
 printenv = ["dep:cmd-printenv"]
 printf = ["dep:cmd-printf"]
 pwd = ["dep:cmd-pwd"]
@@ -221,6 +229,8 @@ cmd-false = { path = "../cmd-false", optional = true }
 cmd-fmt = { path = "../cmd-fmt", optional = true }
 cmd-fold = { path = "../cmd-fold", optional = true }
 cmd-fsync = { path = "../cmd-fsync", optional = true }
+cmd-getconf = { path = "../cmd-getconf", optional = true }
+cmd-getent = { path = "../cmd-getent", optional = true }
 cmd-getopt = { path = "../cmd-getopt", optional = true }
 cmd-head = { path = "../cmd-head", optional = true }
 cmd-hostname = { path = "../cmd-hostname", optional = true }
@@ -228,6 +238,7 @@ cmd-id = { path = "../cmd-id", optional = true }
 cmd-join = { path = "../cmd-join", optional = true }
 cmd-jot = { path = "../cmd-jot", optional = true }
 cmd-kill = { path = "../cmd-kill", optional = true }
+cmd-killall = { path = "../cmd-killall", optional = true }
 cmd-ln = { path = "../cmd-ln", optional = true }
 cmd-lockf = { path = "../cmd-lockf", optional = true }
 cmd-logger = { path = "../cmd-logger", optional = true }
@@ -245,6 +256,7 @@ cmd-nologin = { path = "../cmd-nologin", optional = true }
 cmd-nproc = { path = "../cmd-nproc", optional = true }
 cmd-paste = { path = "../cmd-paste", optional = true }
 cmd-pathchk = { path = "../cmd-pathchk", optional = true }
+cmd-pkill = { path = "../cmd-pkill", optional = true }
 cmd-printenv = { path = "../cmd-printenv", optional = true }
 cmd-printf = { path = "../cmd-printf", optional = true }
 cmd-pwd = { path = "../cmd-pwd", optional = true }

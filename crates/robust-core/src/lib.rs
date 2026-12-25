@@ -3,6 +3,8 @@ use std::ffi::OsStr;
 use std::io;
 use std::process::ExitCode;
 
+pub mod proc;
+
 /// 各コマンドが実装する共通の戻り値型
 pub type CmdResult = ExitCode;
 

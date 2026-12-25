@@ -227,6 +227,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-getconf"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "cmd-getent"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "cmd-getopt"
 version = "0.1.0"
 dependencies = [
@@ -275,6 +289,15 @@ name = "cmd-kill"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-killall"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "regex",
  "robust-core",
 ]
 
@@ -406,6 +429,15 @@ name = "cmd-pathchk"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-pkill"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "regex",
  "robust-core",
 ]
 
@@ -752,6 +784,8 @@ dependencies = [
  "cmd-fmt",
  "cmd-fold",
  "cmd-fsync",
+ "cmd-getconf",
+ "cmd-getent",
  "cmd-getopt",
  "cmd-head",
  "cmd-hostname",
@@ -759,6 +793,7 @@ dependencies = [
  "cmd-join",
  "cmd-jot",
  "cmd-kill",
+ "cmd-killall",
  "cmd-ln",
  "cmd-lockf",
  "cmd-logger",
@@ -776,6 +811,7 @@ dependencies = [
  "cmd-nproc",
  "cmd-paste",
  "cmd-pathchk",
+ "cmd-pkill",
  "cmd-printenv",
  "cmd-printf",
  "cmd-pwait",

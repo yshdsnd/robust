@@ -14,10 +14,10 @@
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
-| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 27 | 0 | 31 |
+| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 31 | 0 | 31 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **89** | **0** | **121** |
+| **合計** | | **93** | **0** | **121** |
 
 ---
 
@@ -148,10 +148,10 @@
 | ✅ | `tail` | G2 | `/usr/src/usr.bin/tail` | ○ | `-n`/`-c`/`-b`/`-f`/`-F`/`-r`/`-q`/`-v`・`+N`/`-N`・Capsicum・`--color` |
 | ✅ | `xinstall` (`install`) | G2 | `/usr/src/usr.bin/xinstall` | ○ | `-d`/`-m`/`-o`/`-g`/`-C`/`-p`/`-b`/`-B`/`-D`/`-S`/`-s`/`-l`/`-f`（`chflags`）/`-U`/`-v` |
 | ✅ | `stty` | G2 | `/usr/src/bin/stty` | - | `-a`/`-e`/`-g`（`gfmt1:` 保存・復元）/`-f`・`size`/`speed`/`raw`/`sane`/フラグ/制御文字 |
-| ⬜ | `pkill` (`pgrep`) | G2 | `/usr/src/bin/pkill` | ○ | パターンによるプロセス検索・シグナル送信（FreeBSD `sysctl`/Linux `/proc` 分岐） |
-| ⬜ | `killall` | G2 | `/usr/src/usr.bin/killall` | - | プロセス名指定での終了（`ps`/`pkill` とプロセス取得基盤共有） |
-| ⬜ | `getconf` | G2 | `/usr/src/usr.bin/getconf` | - | **POSIX** — `sysconf`/`pathconf`/`confstr` 定数取得 |
-| ⬜ | `getent` | G2 | `/usr/src/usr.bin/getent` | - | `passwd`/`group`/`hosts`/`services` 等 DB 検索 |
+| ✅ | `pkill` (`pgrep`) | G2 | `/usr/src/bin/pkill` | ○ | FreeBSD `sysctl KERN_PROC`/Linux `/proc` 共通基盤・`-f`/`-i`/`-x`/`-v`/`-n`/`-o`/`-l`/`-q`/`-c`/`-d`/`-u`/`-U`/`-G`/`-P`/`-g`/`-s`/`-j`・`pgrep --json` |
+| ✅ | `killall` | G2 | `/usr/src/usr.bin/killall` | - | `-d`/`-e`/`-l`/`-m`/`-s`/`-v`/`-I`/`-u`/`-j`/`-SIGNAL`（`robust-core::proc` 共有） |
+| ✅ | `getconf` | G2 | `/usr/src/usr.bin/getconf` | - | **POSIX** — `-a`/`-v`・`sysconf`/`pathconf`/`confstr` 定数取得 |
+| ✅ | `getent` | G2 | `/usr/src/usr.bin/getent` | - | `passwd`/`group`/`hosts`/`services`/`protocols`/`networks`/`shells` 検索・終了コード 0/1/2 |
 
 ---
 
