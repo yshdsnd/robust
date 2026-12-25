@@ -15,9 +15,9 @@
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 31 | 0 | 31 |
-| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 8 | 0 | 20 |
+| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 14 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **101** | **0** | **121** |
+| **合計** | | **107** | **0** | **121** |
 
 ---
 
@@ -174,13 +174,13 @@
 | ⬜ | `xz` (`unxz`) | G2 | `/usr/src/usr.bin/xz` | - | Rust クレート活用 |
 | ⬜ | `zstd` (`unzstd`) | G2 | `/usr/src/usr.bin/zstd` | - | Rust クレート活用 |
 | ⬜ | `tar` | G2 | `/usr/src/usr.bin/tar` | ○ | アーカイブ作成・展開 |
-| ⬜ | `ncal` (`cal`) | G1 | `/usr/src/usr.bin/ncal` | ○ | カレンダー計算・表示 |
-| ⬜ | `ts` | G1 | `/usr/src/usr.bin/ts` | - | タイムスタンプ付与 |
-| ⬜ | `vis` / `unvis` | G1 | `/usr/src/usr.bin/vis` | - | 可視化エンコード/デコード |
-| ⬜ | `strings` | G1 | `/usr/src/usr.bin/strings` | - | バイナリ内文字列抽出 |
-| ⬜ | `rs` | G1 | `/usr/src/usr.bin/rs` | ○ | データ配列整形 |
+| ✅ | `ncal` (`cal`) | G1 | `/usr/src/usr.bin/ncal` | ○ | `-3`/`-C`/`-j`/`-M`/`-S`/`-y`・`cal` 横並び/`ncal` 縦並び・`LC_TIME` ロケール対応 |
+| ✅ | `ts` | G1 | `/usr/src/usr.bin/ts` | - | `[format]`・`-i`/`-s`/`-m`・`%.S` マイクロ秒展開・`LC_TIME`・Capsicum |
+| ✅ | `vis` / `unvis` | G1 | `/usr/src/usr.bin/vis` | - | `-c`/`-h`（HTTP URL）/`-l`/`-n`/`-o`/`-t`/`-w`・`unvis` 統合・Capsicum |
+| ✅ | `strings` | G1 | `/usr/src/usr.bin/strings` | - | `-a`/`-f`/`-o`/`-n`/`-<num>`/`-t d\|o\|x`/`-e s\|S\|b\|l`（UTF-16 対応）・Capsicum |
+| ✅ | `rs` | G1 | `/usr/src/usr.bin/rs` | ○ | `[rows [cols]]`・`-t`/`-T`（転置）/`-c`/`-C`/`-s`/`-S`/`-w`/`-g`/`-j`/`-k`/`-z`・Capsicum |
 | ✅ | `ps` | G2 | `/usr/src/bin/ps` | - | **POSIX** — BSD(`aux`等)/POSIX(`-ef`/`-o`/`-p`/`-U`/`-J`/`-d`/`-m`/`-r`)・`robust-core::proc` 共有・`--json`/`--tree` |
-| ⬜ | `pr` | G1 | `/usr/src/usr.bin/pr` | ○ | **POSIX** — テキストページ整形・多段組・ヘッダ付与 |
+| ✅ | `pr` | G1 | `/usr/src/usr.bin/pr` | ○ | **POSIX** — `-<col>` 多段組/`-a`/`-m`/`-d`/`-f`/`-h`/`-l`/`-n`/`-o`/`-s`/`-t`/`-w`/`+page`・`LC_TIME` |
 
 ---
 

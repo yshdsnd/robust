@@ -64,6 +64,7 @@ default = [
     "mkfifo",
     "mktemp",
     "mv",
+    "ncal",
     "nice",
     "nl",
     "nohup",
@@ -73,6 +74,7 @@ default = [
     "patch",
     "pathchk",
     "pkill",
+    "pr",
     "printenv",
     "printf",
     "ps",
@@ -83,11 +85,13 @@ default = [
     "rev",
     "rm",
     "rmdir",
+    "rs",
     "sed",
     "seq",
     "sleep",
     "split",
     "stat",
+    "strings",
     "stty",
     "sync",
     "tabs",
@@ -100,12 +104,14 @@ default = [
     "tr",
     "true",
     "truncate",
+    "ts",
     "tsort",
     "tty",
     "uname",
     "unexpand",
     "uniq",
     "uuidgen",
+    "vis",
     "wc",
     "which",
     "xargs",
@@ -166,6 +172,7 @@ mkdir = ["dep:cmd-mkdir"]
 mkfifo = ["dep:cmd-mkfifo"]
 mktemp = ["dep:cmd-mktemp"]
 mv = ["dep:cmd-mv"]
+ncal = ["dep:cmd-ncal"]
 nice = ["dep:cmd-nice"]
 nl = ["dep:cmd-nl"]
 nohup = ["dep:cmd-nohup"]
@@ -175,6 +182,7 @@ paste = ["dep:cmd-paste"]
 patch = ["dep:cmd-patch"]
 pathchk = ["dep:cmd-pathchk"]
 pkill = ["dep:cmd-pkill"]
+pr = ["dep:cmd-pr"]
 printenv = ["dep:cmd-printenv"]
 printf = ["dep:cmd-printf"]
 ps = ["dep:cmd-ps"]
@@ -185,11 +193,13 @@ renice = ["dep:cmd-renice"]
 rev = ["dep:cmd-rev"]
 rm = ["dep:cmd-rm"]
 rmdir = ["dep:cmd-rmdir"]
+rs = ["dep:cmd-rs"]
 sed = ["dep:cmd-sed"]
 seq = ["dep:cmd-seq"]
 sleep = ["dep:cmd-sleep"]
 split = ["dep:cmd-split"]
 stat = ["dep:cmd-stat"]
+strings = ["dep:cmd-strings"]
 stty = ["dep:cmd-stty"]
 sync = ["dep:cmd-sync"]
 tabs = ["dep:cmd-tabs"]
@@ -202,12 +212,14 @@ touch = ["dep:cmd-touch"]
 tr = ["dep:cmd-tr"]
 "true" = ["dep:cmd-true"]
 truncate = ["dep:cmd-truncate"]
+ts = ["dep:cmd-ts"]
 tsort = ["dep:cmd-tsort"]
 tty = ["dep:cmd-tty"]
 uname = ["dep:cmd-uname"]
 unexpand = ["dep:cmd-unexpand"]
 uniq = ["dep:cmd-uniq"]
 uuidgen = ["dep:cmd-uuidgen"]
+vis = ["dep:cmd-vis"]
 wc = ["dep:cmd-wc"]
 which = ["dep:cmd-which"]
 xargs = ["dep:cmd-xargs"]
@@ -270,6 +282,7 @@ cmd-mkdir = { path = "../cmd-mkdir", optional = true }
 cmd-mkfifo = { path = "../cmd-mkfifo", optional = true }
 cmd-mktemp = { path = "../cmd-mktemp", optional = true }
 cmd-mv = { path = "../cmd-mv", optional = true }
+cmd-ncal = { path = "../cmd-ncal", optional = true }
 cmd-nice = { path = "../cmd-nice", optional = true }
 cmd-nl = { path = "../cmd-nl", optional = true }
 cmd-nohup = { path = "../cmd-nohup", optional = true }
@@ -279,6 +292,7 @@ cmd-paste = { path = "../cmd-paste", optional = true }
 cmd-patch = { path = "../cmd-patch", optional = true }
 cmd-pathchk = { path = "../cmd-pathchk", optional = true }
 cmd-pkill = { path = "../cmd-pkill", optional = true }
+cmd-pr = { path = "../cmd-pr", optional = true }
 cmd-printenv = { path = "../cmd-printenv", optional = true }
 cmd-printf = { path = "../cmd-printf", optional = true }
 cmd-ps = { path = "../cmd-ps", optional = true }
@@ -289,11 +303,13 @@ cmd-renice = { path = "../cmd-renice", optional = true }
 cmd-rev = { path = "../cmd-rev", optional = true }
 cmd-rm = { path = "../cmd-rm", optional = true }
 cmd-rmdir = { path = "../cmd-rmdir", optional = true }
+cmd-rs = { path = "../cmd-rs", optional = true }
 cmd-sed = { path = "../cmd-sed", optional = true }
 cmd-seq = { path = "../cmd-seq", optional = true }
 cmd-sleep = { path = "../cmd-sleep", optional = true }
 cmd-split = { path = "../cmd-split", optional = true }
 cmd-stat = { path = "../cmd-stat", optional = true }
+cmd-strings = { path = "../cmd-strings", optional = true }
 cmd-stty = { path = "../cmd-stty", optional = true }
 cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-tabs = { path = "../cmd-tabs", optional = true }
@@ -306,12 +322,14 @@ cmd-touch = { path = "../cmd-touch", optional = true }
 cmd-tr = { path = "../cmd-tr", optional = true }
 cmd-true = { path = "../cmd-true", optional = true }
 cmd-truncate = { path = "../cmd-truncate", optional = true }
+cmd-ts = { path = "../cmd-ts", optional = true }
 cmd-tsort = { path = "../cmd-tsort", optional = true }
 cmd-tty = { path = "../cmd-tty", optional = true }
 cmd-uname = { path = "../cmd-uname", optional = true }
 cmd-unexpand = { path = "../cmd-unexpand", optional = true }
 cmd-uniq = { path = "../cmd-uniq", optional = true }
 cmd-uuidgen = { path = "../cmd-uuidgen", optional = true }
+cmd-vis = { path = "../cmd-vis", optional = true }
 cmd-wc = { path = "../cmd-wc", optional = true }
 cmd-which = { path = "../cmd-which", optional = true }
 cmd-xargs = { path = "../cmd-xargs", optional = true }

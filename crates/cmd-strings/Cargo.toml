@@ -1,0 +1,12 @@
+[package]
+name = "cmd-strings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "strings"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }

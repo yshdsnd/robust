@@ -416,6 +416,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-ncal"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-nice"
 version = "0.1.0"
 dependencies = [
@@ -480,6 +488,14 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "regex",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-pr"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "robust-core",
 ]
 
@@ -558,6 +574,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-rs"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-sed"
 version = "0.1.0"
 dependencies = [
@@ -593,6 +616,13 @@ name = "cmd-stat"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-strings"
+version = "0.1.0"
+dependencies = [
  "robust-core",
 ]
 
@@ -689,6 +719,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-ts"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-tsort"
 version = "0.1.0"
 dependencies = [
@@ -727,6 +765,13 @@ dependencies = [
 
 [[package]]
 name = "cmd-uuidgen"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-vis"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -867,6 +912,7 @@ dependencies = [
  "cmd-mkfifo",
  "cmd-mktemp",
  "cmd-mv",
+ "cmd-ncal",
  "cmd-nice",
  "cmd-nl",
  "cmd-nohup",
@@ -876,6 +922,7 @@ dependencies = [
  "cmd-patch",
  "cmd-pathchk",
  "cmd-pkill",
+ "cmd-pr",
  "cmd-printenv",
  "cmd-printf",
  "cmd-ps",
@@ -886,11 +933,13 @@ dependencies = [
  "cmd-rev",
  "cmd-rm",
  "cmd-rmdir",
+ "cmd-rs",
  "cmd-sed",
  "cmd-seq",
  "cmd-sleep",
  "cmd-split",
  "cmd-stat",
+ "cmd-strings",
  "cmd-stty",
  "cmd-sync",
  "cmd-tabs",
@@ -903,12 +952,14 @@ dependencies = [
  "cmd-tr",
  "cmd-true",
  "cmd-truncate",
+ "cmd-ts",
  "cmd-tsort",
  "cmd-tty",
  "cmd-uname",
  "cmd-unexpand",
  "cmd-uniq",
  "cmd-uuidgen",
+ "cmd-vis",
  "cmd-wc",
  "cmd-which",
  "cmd-xargs",
