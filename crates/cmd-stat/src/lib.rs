@@ -5,7 +5,7 @@ use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::Path;
 use std::process::ExitCode;
 
-use robust_core::json_quote;
+use robust_core::{init_locale_time, json_quote};
 
 const DEFAULT_TIME_FMT: &str = "%b %e %T %Y";
 const DEF_FORMAT: &str = "%d %i %Sp %l %Su %Sg %r %z \"%Sa\" \"%Sm\" \"%Sc\" \"%SB\" %k %b %f %N";
@@ -548,6 +548,8 @@ pub fn run_readlink(args: &[OsString]) -> ExitCode {
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
+    init_locale_time();
+
     let mut follow_links = false;
     let mut no_newline = false;
     let mut quiet = false;
