@@ -43,6 +43,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("base64", "encode", true, &[]),
     #[cfg(feature = "basename")]
     applet("basename", "path", true, &[]),
+    #[cfg(feature = "bc")]
+    applet("bc", "misc", true, &[]),
     #[cfg(feature = "bintrans")]
     applet("bintrans", "encode", true, &[]),
     #[cfg(feature = "bzip2")]
@@ -90,6 +92,8 @@ const APPLETS: &[AppletInfo] = &[
     ),
     #[cfg(feature = "date")]
     applet("date", "system", false, EXT_JSON_HELP),
+    #[cfg(feature = "dc")]
+    applet("dc", "misc", true, &[]),
     #[cfg(feature = "dd")]
     applet("dd", "file", true, &[]),
     #[cfg(feature = "df")]
@@ -375,6 +379,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "base64" => Some(cmd_bintrans::run_base64(args)),
         #[cfg(feature = "basename")]
         "basename" => Some(cmd_basename::run(args)),
+        #[cfg(feature = "bc")]
+        "bc" => Some(cmd_bc::run(args)),
         #[cfg(feature = "bintrans")]
         "bintrans" => Some(cmd_bintrans::run(args)),
         #[cfg(feature = "bzip2")]
@@ -417,6 +423,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "cut" => Some(cmd_cut::run(args)),
         #[cfg(feature = "date")]
         "date" => Some(cmd_date::run(args)),
+        #[cfg(feature = "dc")]
+        "dc" => Some(cmd_dc::run(args)),
         #[cfg(feature = "dd")]
         "dd" => Some(cmd_dd::run(args)),
         #[cfg(feature = "df")]

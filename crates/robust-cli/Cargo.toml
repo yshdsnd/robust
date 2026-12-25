@@ -11,6 +11,7 @@ path = "src/main.rs"
 [features]
 default = [
     "basename",
+    "bc",
     "bintrans",
     "bzip2",
     "cat",
@@ -28,6 +29,7 @@ default = [
     "csplit",
     "cut",
     "date",
+    "dc",
     "dd",
     "df",
     "diff",
@@ -130,6 +132,7 @@ default = [
     "zstd",
 ]
 basename = ["dep:cmd-basename"]
+bc = ["dep:cmd-bc"]
 bintrans = ["dep:cmd-bintrans"]
 bzip2 = ["dep:cmd-bzip2"]
 cat = ["dep:cmd-cat"]
@@ -147,6 +150,7 @@ cp = ["dep:cmd-cp"]
 csplit = ["dep:cmd-csplit"]
 cut = ["dep:cmd-cut"]
 date = ["dep:cmd-date"]
+dc = ["dep:cmd-dc"]
 dd = ["dep:cmd-dd"]
 df = ["dep:cmd-df"]
 diff = ["dep:cmd-diff"]
@@ -251,6 +255,7 @@ zstd = ["dep:cmd-zstd"]
 [dependencies]
 robust-core = { path = "../robust-core" }
 cmd-basename = { path = "../cmd-basename", optional = true }
+cmd-bc = { path = "../cmd-bc", optional = true }
 cmd-bintrans = { path = "../cmd-bintrans", optional = true }
 cmd-bzip2 = { path = "../cmd-bzip2", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
@@ -268,6 +273,7 @@ cmd-cp = { path = "../cmd-cp", optional = true }
 cmd-csplit = { path = "../cmd-csplit", optional = true }
 cmd-cut = { path = "../cmd-cut", optional = true }
 cmd-date = { path = "../cmd-date", optional = true }
+cmd-dc = { path = "../cmd-dc", optional = true }
 cmd-dd = { path = "../cmd-dd", optional = true }
 cmd-df = { path = "../cmd-df", optional = true }
 cmd-diff = { path = "../cmd-diff", optional = true }

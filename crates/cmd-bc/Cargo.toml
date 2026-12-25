@@ -1,0 +1,13 @@
+[package]
+name = "cmd-bc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "bc"
+path = "src/main.rs"
+
+[dependencies]
+cmd-dc = { path = "../cmd-dc" }
+robust-core = { path = "../robust-core" }
