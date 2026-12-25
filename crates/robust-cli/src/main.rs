@@ -160,6 +160,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("kill", "process", false, &[]),
     #[cfg(feature = "killall")]
     applet("killall", "process", false, &[]),
+    #[cfg(feature = "less")]
+    applet("less", "text", false, &[]),
     #[cfg(feature = "ln")]
     applet("link", "file", false, &[]),
     #[cfg(feature = "ln")]
@@ -184,8 +186,12 @@ const APPLETS: &[AppletInfo] = &[
     applet("mkfifo", "file", false, &[]),
     #[cfg(feature = "mktemp")]
     applet("mktemp", "file", false, &[]),
+    #[cfg(feature = "less")]
+    applet("more", "text", false, &[]),
     #[cfg(feature = "mv")]
     applet("mv", "file", false, &[]),
+    #[cfg(feature = "nc")]
+    applet("nc", "misc", false, &[]),
     #[cfg(feature = "ncal")]
     applet("ncal", "misc", false, &[]),
     #[cfg(feature = "nice")]
@@ -236,6 +242,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("rmdir", "file", false, &[]),
     #[cfg(feature = "rs")]
     applet("rs", "text", true, &[]),
+    #[cfg(feature = "script")]
+    applet("script", "system", false, &[]),
     #[cfg(feature = "sed")]
     applet("sed", "text", true, &[]),
     #[cfg(feature = "seq")]
@@ -479,6 +487,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "kill" => Some(cmd_kill::run(args)),
         #[cfg(feature = "killall")]
         "killall" => Some(cmd_killall::run(args)),
+        #[cfg(feature = "less")]
+        "less" => Some(cmd_less::run(args)),
         #[cfg(feature = "ln")]
         "link" => Some(cmd_ln::run_link(args)),
         #[cfg(feature = "ln")]
@@ -503,8 +513,12 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "mkfifo" => Some(cmd_mkfifo::run(args)),
         #[cfg(feature = "mktemp")]
         "mktemp" => Some(cmd_mktemp::run(args)),
+        #[cfg(feature = "less")]
+        "more" => Some(cmd_less::run_more(args)),
         #[cfg(feature = "mv")]
         "mv" => Some(cmd_mv::run(args)),
+        #[cfg(feature = "nc")]
+        "nc" => Some(cmd_nc::run(args)),
         #[cfg(feature = "ncal")]
         "ncal" => Some(cmd_ncal::run(args)),
         #[cfg(feature = "nice")]
@@ -555,6 +569,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "rmdir" => Some(cmd_rmdir::run(args)),
         #[cfg(feature = "rs")]
         "rs" => Some(cmd_rs::run(args)),
+        #[cfg(feature = "script")]
+        "script" => Some(cmd_script::run(args)),
         #[cfg(feature = "sed")]
         "sed" => Some(cmd_sed::run(args)),
         #[cfg(feature = "seq")]

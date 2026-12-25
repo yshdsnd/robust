@@ -397,6 +397,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-less"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "regex",
+]
+
+[[package]]
 name = "cmd-ln"
 version = "0.1.0"
 dependencies = [
@@ -479,6 +487,10 @@ version = "0.1.0"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "cmd-nc"
+version = "0.1.0"
 
 [[package]]
 name = "cmd-ncal"
@@ -643,6 +655,13 @@ name = "cmd-rs"
 version = "0.1.0"
 dependencies = [
  "robust-core",
+]
+
+[[package]]
+name = "cmd-script"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -1090,6 +1109,7 @@ dependencies = [
  "cmd-jot",
  "cmd-kill",
  "cmd-killall",
+ "cmd-less",
  "cmd-ln",
  "cmd-lockf",
  "cmd-logger",
@@ -1101,6 +1121,7 @@ dependencies = [
  "cmd-mkfifo",
  "cmd-mktemp",
  "cmd-mv",
+ "cmd-nc",
  "cmd-ncal",
  "cmd-nice",
  "cmd-nl",
@@ -1123,6 +1144,7 @@ dependencies = [
  "cmd-rm",
  "cmd-rmdir",
  "cmd-rs",
+ "cmd-script",
  "cmd-sed",
  "cmd-seq",
  "cmd-sleep",

@@ -16,8 +16,8 @@
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 31 | 0 | 31 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 20 | 0 | 20 |
-| **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 2 | 0 | 8 |
-| **合計** | | **115** | **0** | **121** |
+| **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 5 | 0 | 8 |
+| **合計** | | **118** | **0** | **121** |
 
 ---
 
@@ -195,6 +195,6 @@
 | ⬜ | `awk` | G1 | `/usr/src/usr.bin/awk` | ○ | スクリプト言語処理系 |
 | ⬜ | `gh-bc` (`bc`) | G1 | `/usr/src/usr.bin/gh-bc` | ○ | 任意精度計算言語 |
 | ⬜ | `dc` | G1 | `/usr/src/usr.bin/dc` | ○ | 逆ポーランド記法電卓 |
-| ⬜ | `less` (`more`) | G2 | `/usr/src/usr.bin/less` | - | 端末ページャ |
-| ⬜ | `script` | G2 | `/usr/src/usr.bin/script` | - | PTY 録画 |
-| ⬜ | `nc` | G2 | `/usr/src/usr.bin/nc` | - | TCP/UDP/UNIX ソケット |
+| ✅ | `less` (`more`) | G2 | `/usr/src/usr.bin/less` | - | `termios`+`/dev/tty`+ANSI ページャ・`-N`/`-S`/`-i`/`-I`/`-F`/`-X`/`-E`/`-p`/`+N`・対話スクロール＆`/?` 正規表現検索＆ハイライト・`more` 統合 |
+| ✅ | `script` | G2 | `/usr/src/usr.bin/script` | - | POSIX PTY (`posix_openpt`+`fork`+`poll`) 録画・`-a`/`-f`/`-k`/`-q`/`-t`・終了コード透過 |
+| ✅ | `nc` | G2 | `/usr/src/usr.bin/nc` | - | TCP/UDP/UNIX ソケット・`-l`/`-k`/`-u`/`-U`/`-z`（ポートレンジ対応）/`-w`/`-4`/`-6`/`-N`/`-v` |

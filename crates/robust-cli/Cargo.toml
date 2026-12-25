@@ -57,6 +57,7 @@ default = [
     "jot",
     "kill",
     "killall",
+    "less",
     "ln",
     "lockf",
     "logger",
@@ -68,6 +69,7 @@ default = [
     "mkfifo",
     "mktemp",
     "mv",
+    "nc",
     "ncal",
     "nice",
     "nl",
@@ -90,6 +92,7 @@ default = [
     "rm",
     "rmdir",
     "rs",
+    "script",
     "sed",
     "seq",
     "sleep",
@@ -173,6 +176,7 @@ join = ["dep:cmd-join"]
 jot = ["dep:cmd-jot"]
 kill = ["dep:cmd-kill"]
 killall = ["dep:cmd-killall"]
+less = ["dep:cmd-less"]
 ln = ["dep:cmd-ln"]
 lockf = ["dep:cmd-lockf"]
 logger = ["dep:cmd-logger"]
@@ -184,6 +188,7 @@ mkdir = ["dep:cmd-mkdir"]
 mkfifo = ["dep:cmd-mkfifo"]
 mktemp = ["dep:cmd-mktemp"]
 mv = ["dep:cmd-mv"]
+nc = ["dep:cmd-nc"]
 ncal = ["dep:cmd-ncal"]
 nice = ["dep:cmd-nice"]
 nl = ["dep:cmd-nl"]
@@ -206,6 +211,7 @@ rev = ["dep:cmd-rev"]
 rm = ["dep:cmd-rm"]
 rmdir = ["dep:cmd-rmdir"]
 rs = ["dep:cmd-rs"]
+script = ["dep:cmd-script"]
 sed = ["dep:cmd-sed"]
 seq = ["dep:cmd-seq"]
 sleep = ["dep:cmd-sleep"]
@@ -291,6 +297,7 @@ cmd-join = { path = "../cmd-join", optional = true }
 cmd-jot = { path = "../cmd-jot", optional = true }
 cmd-kill = { path = "../cmd-kill", optional = true }
 cmd-killall = { path = "../cmd-killall", optional = true }
+cmd-less = { path = "../cmd-less", optional = true }
 cmd-ln = { path = "../cmd-ln", optional = true }
 cmd-lockf = { path = "../cmd-lockf", optional = true }
 cmd-logger = { path = "../cmd-logger", optional = true }
@@ -302,6 +309,7 @@ cmd-mkdir = { path = "../cmd-mkdir", optional = true }
 cmd-mkfifo = { path = "../cmd-mkfifo", optional = true }
 cmd-mktemp = { path = "../cmd-mktemp", optional = true }
 cmd-mv = { path = "../cmd-mv", optional = true }
+cmd-nc = { path = "../cmd-nc", optional = true }
 cmd-ncal = { path = "../cmd-ncal", optional = true }
 cmd-nice = { path = "../cmd-nice", optional = true }
 cmd-nl = { path = "../cmd-nl", optional = true }
@@ -324,6 +332,7 @@ cmd-rev = { path = "../cmd-rev", optional = true }
 cmd-rm = { path = "../cmd-rm", optional = true }
 cmd-rmdir = { path = "../cmd-rmdir", optional = true }
 cmd-rs = { path = "../cmd-rs", optional = true }
+cmd-script = { path = "../cmd-script", optional = true }
 cmd-sed = { path = "../cmd-sed", optional = true }
 cmd-seq = { path = "../cmd-seq", optional = true }
 cmd-sleep = { path = "../cmd-sleep", optional = true }
