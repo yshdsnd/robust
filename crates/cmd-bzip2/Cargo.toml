@@ -1,0 +1,13 @@
+[package]
+name = "cmd-bzip2"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "bzip2"
+path = "src/main.rs"
+
+[dependencies]
+bzip2 = "0.6"
+robust-core = { path = "../robust-core" }

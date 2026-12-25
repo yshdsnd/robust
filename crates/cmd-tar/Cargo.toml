@@ -1,0 +1,16 @@
+[package]
+name = "cmd-tar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "tar"
+path = "src/main.rs"
+
+[dependencies]
+bzip2 = "0.6"
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+lzma-rs = "0.3"
+ruzstd = "0.9"
+tar = "0.4"
