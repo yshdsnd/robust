@@ -45,7 +45,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | ✅ | `expand` / `unexpand` | `--unicode`, `--help` | 全角幅 2 を考慮したタブ展開・圧縮 |
 | ✅ | `cut` | `--complement`, `--output-delimiter=<str>`, `--help` | 指定外フィールドの抽出・出力区切り文字列の任意指定 |
 | ✅ | `uniq` | `--json`, `--help` | 各行と出現回数の JSON 配列出力 |
-| 🚧 | `head` / `tail` | `--color[=auto\|always\|never]` (`head` ✅, `tail` ⬜), `--help` | 複数ファイル時の `==> filename <==` ヘッダ色付け |
+| ✅ | `head` / `tail` | `--color[=auto\|always\|never]`, `--help` | 複数ファイル時の `==> filename <==` ヘッダ色付け |
 | ⬜ | `grep` | `--parallel`, `--json` | マルチスレッド並列検索・マッチ行/位置の JSON 出力 |
 | ⬜ | `sort` | `--parallel` | 並列マージソート |
 | ⬜ | `diff` | `--color`, `--json` | カラー unified diff・差分ハンクの JSON 出力 |

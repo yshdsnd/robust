@@ -116,6 +116,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("hostname", "system", false, EXT_JSON_HELP),
     #[cfg(feature = "id")]
     applet("id", "system", false, EXT_JSON_HELP),
+    #[cfg(feature = "xinstall")]
+    applet("install", "file", false, &[]),
     #[cfg(feature = "join")]
     applet("join", "text", false, &[]),
     #[cfg(feature = "jot")]
@@ -208,12 +210,16 @@ const APPLETS: &[AppletInfo] = &[
     applet("split", "text", false, &[]),
     #[cfg(feature = "stat")]
     applet("stat", "file", false, EXT_JSON_HELP),
+    #[cfg(feature = "stty")]
+    applet("stty", "system", false, &[]),
     #[cfg(feature = "cksum")]
     applet("sum", "hash", true, &[]),
     #[cfg(feature = "sync")]
     applet("sync", "file", false, &[]),
     #[cfg(feature = "tabs")]
     applet("tabs", "system", false, &[]),
+    #[cfg(feature = "tail")]
+    applet("tail", "text", true, EXT_COLOR_HELP),
     #[cfg(feature = "tee")]
     applet("tee", "text", true, &[]),
     #[cfg(feature = "test")]
@@ -345,6 +351,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "hostname" => Some(cmd_hostname::run(args)),
         #[cfg(feature = "id")]
         "id" => Some(cmd_id::run(args)),
+        #[cfg(feature = "xinstall")]
+        "install" => Some(cmd_xinstall::run(args)),
         #[cfg(feature = "join")]
         "join" => Some(cmd_join::run(args)),
         #[cfg(feature = "jot")]
@@ -437,12 +445,16 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "split" => Some(cmd_split::run(args)),
         #[cfg(feature = "stat")]
         "stat" => Some(cmd_stat::run(args)),
+        #[cfg(feature = "stty")]
+        "stty" => Some(cmd_stty::run(args)),
         #[cfg(feature = "cksum")]
         "sum" => Some(cmd_cksum::run_sum(args)),
         #[cfg(feature = "sync")]
         "sync" => Some(cmd_sync::run(args)),
         #[cfg(feature = "tabs")]
         "tabs" => Some(cmd_tabs::run(args)),
+        #[cfg(feature = "tail")]
+        "tail" => Some(cmd_tail::run(args)),
         #[cfg(feature = "tee")]
         "tee" => Some(cmd_tee::run(args)),
         #[cfg(feature = "test")]
