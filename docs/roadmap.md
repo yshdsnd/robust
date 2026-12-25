@@ -15,9 +15,9 @@
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 31 | 0 | 31 |
-| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 20 |
+| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 2 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **93** | **0** | **121** |
+| **合計** | | **95** | **0** | **121** |
 
 ---
 
@@ -162,7 +162,7 @@
 | 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
 | :---: | :--- | :---: | :--- | :---: | :--- |
 | ⬜ | `hexdump` (`hd`, `od`) | G1 | `/usr/src/usr.bin/hexdump` | ○ | フォーマット文字列エンジン |
-| ⬜ | `ls` | G2 | `/usr/src/bin/ls` | ○ | 多彩な表示オプション・カラー・`acl`/`chflags` |
+| ✅ | `ls` | G2 | `/usr/src/bin/ls` | ○ | `-a`/`-A`/`-d`/`-R`/`-l`/`-1`/`-C`/`-x`/`-m`/`-i`/`-s`/`-n`/`-h`/`-F`/`-p`/`-T`/`-o`（`chflags`）/`-c`/`-u`/`-U`/`-t`/`-S`/`-r`/`-f`/`-G`・`LC_TIME`・`--json`/`--color` |
 | ⬜ | `dd` | G2 | `/usr/src/bin/dd` | ○ | ブロック変換・`conv=`・`status=progress` |
 | ⬜ | `grep` (`egrep`, `fgrep`) | G1 | `/usr/src/usr.bin/grep` | ○ | 並列化・SIMD 高速化候補 |
 | ⬜ | `sed` | G1 | `/usr/src/usr.bin/sed` | ○ | BSD `-i ""` 方言・スクリプトエンジン |
@@ -179,7 +179,7 @@
 | ⬜ | `vis` / `unvis` | G1 | `/usr/src/usr.bin/vis` | - | 可視化エンコード/デコード |
 | ⬜ | `strings` | G1 | `/usr/src/usr.bin/strings` | - | バイナリ内文字列抽出 |
 | ⬜ | `rs` | G1 | `/usr/src/usr.bin/rs` | ○ | データ配列整形 |
-| ⬜ | `ps` | G2 | `/usr/src/bin/ps` | - | **POSIX** — プロセス一覧（FreeBSD `sysctl KERN_PROC`/Linux `/proc`・`--json`/`--tree` 候補） |
+| ✅ | `ps` | G2 | `/usr/src/bin/ps` | - | **POSIX** — BSD(`aux`等)/POSIX(`-ef`/`-o`/`-p`/`-U`/`-J`/`-d`/`-m`/`-r`)・`robust-core::proc` 共有・`--json`/`--tree` |
 | ⬜ | `pr` | G1 | `/usr/src/usr.bin/pr` | ○ | **POSIX** — テキストページ整形・多段組・ヘッダ付与 |
 
 ---

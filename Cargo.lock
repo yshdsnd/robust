@@ -341,6 +341,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-ls"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-md5"
 version = "0.1.0"
 dependencies = [
@@ -452,6 +460,14 @@ dependencies = [
 name = "cmd-printf"
 version = "0.1.0"
 dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-ps"
+version = "0.1.0"
+dependencies = [
+ "libc",
  "robust-core",
 ]
 
@@ -799,6 +815,7 @@ dependencies = [
  "cmd-logger",
  "cmd-logname",
  "cmd-look",
+ "cmd-ls",
  "cmd-md5",
  "cmd-mkdir",
  "cmd-mkfifo",
@@ -814,6 +831,7 @@ dependencies = [
  "cmd-pkill",
  "cmd-printenv",
  "cmd-printf",
+ "cmd-ps",
  "cmd-pwait",
  "cmd-pwd",
  "cmd-realpath",

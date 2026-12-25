@@ -1,0 +1,540 @@
+use std::collections::{HashMap, HashSet};
+use std::ffi::{CStr, CString, OsString};
+use std::process::ExitCode;
+
+use robust_core::json_quote;
+use robust_core::proc::{ProcInfo, list_processes};
+
+#[derive(Debug, Clone)]
+struct ColumnSpec {
+    key: String,
+    header: String,
+    right_align: bool,
+}
+
+fn usage() -> ExitCode {
+    eprintln!("usage: ps [-aAdefHlmrsuwx] [-J jid] [-o fmt] [-p pid] [-U user]");
+    ExitCode::FAILURE
+}
+
+fn print_help() {
+    println!("usage: ps [-aAdefHlmrsuwx] [-J jid] [-o fmt] [-p pid] [-U user]");
+    println!("       ps [aux | ax | ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --json    Output process list as JSON");
+    println!("  --tree    Display process hierarchy as a tree");
+    println!("  --help    Display this help message");
+}
+
+fn uid_name(uid: u32, cache: &mut HashMap<u32, String>) -> String {
+    if let Some(s) = cache.get(&uid) {
+        return s.clone();
+    }
+    let name = unsafe {
+        let pw = libc::getpwuid(uid as libc::uid_t);
+        if !pw.is_null() && !(*pw).pw_name.is_null() {
+            CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()
+        } else {
+            uid.to_string()
+        }
+    };
+    cache.insert(uid, name.clone());
+    name
+}
+
+fn resolve_uid_list(spec: &str) -> Result<HashSet<u32>, String> {
+    let mut set = HashSet::new();
+    for tok in spec.split([',', ' ']).filter(|s| !s.is_empty()) {
+        if let Ok(u) = tok.parse::<u32>() {
+            set.insert(u);
+        } else {
+            let c = CString::new(tok).map_err(|_| format!("invalid user: {tok}"))?;
+            let pw = unsafe { libc::getpwnam(c.as_ptr()) };
+            if pw.is_null() {
+                return Err(format!("unknown user: {tok}"));
+            }
+            set.insert(unsafe { (*pw).pw_uid });
+        }
+    }
+    Ok(set)
+}
+
+fn parse_i32_list(spec: &str) -> Result<HashSet<i32>, String> {
+    let mut set = HashSet::new();
+    for tok in spec.split([',', ' ']).filter(|s| !s.is_empty()) {
+        let v: i32 = tok.parse().map_err(|_| format!("invalid id: {tok}"))?;
+        set.insert(v);
+    }
+    Ok(set)
+}
+
+fn page_size_kb() -> u64 {
+    let ps = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    if ps > 0 {
+        (ps as u64) / 1024
+    } else {
+        4
+    }
+}
+
+fn format_runtime(usec: u64) -> String {
+    let total_secs = usec / 1_000_000;
+    let mins = total_secs / 60;
+    let secs = total_secs % 60;
+    let hundredths = (usec % 1_000_000) / 10_000;
+    format!("{mins}:{secs:02}.{hundredths:02}")
+}
+
+fn format_start_time(sec: i64) -> String {
+    if sec <= 0 {
+        return "-".to_string();
+    }
+    let t = sec as libc::time_t;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
+        return "-".to_string();
+    }
+    let mut buf = [0u8; 32];
+    let n = unsafe {
+        libc::strftime(
+            buf.as_mut_ptr() as *mut libc::c_char,
+            buf.len(),
+            c"%H:%M".as_ptr(),
+            &tm,
+        )
+    };
+    String::from_utf8_lossy(&buf[..n]).into_owned()
+}
+
+fn default_col_meta(key: &str) -> Option<(&'static str, bool)> {
+    match key {
+        "pid" => Some(("PID", true)),
+        "ppid" => Some(("PPID", true)),
+        "pgid" => Some(("PGID", true)),
+        "sid" => Some(("SID", true)),
+        "uid" => Some(("UID", true)),
+        "ruid" => Some(("RUID", true)),
+        "user" => Some(("USER", false)),
+        "gid" => Some(("GID", true)),
+        "jid" => Some(("JID", true)),
+        "stat" | "state" => Some(("STAT", false)),
+        "vsz" => Some(("VSZ", true)),
+        "rss" => Some(("RSS", true)),
+        "time" => Some(("TIME", true)),
+        "start" | "stime" => Some(("STARTED", false)),
+        "comm" => Some(("COMMAND", false)),
+        "args" | "command" | "cmd" => Some(("COMMAND", false)),
+        _ => None,
+    }
+}
+
+fn parse_o_spec(spec: &str) -> Result<Vec<ColumnSpec>, String> {
+    let mut cols = Vec::new();
+    for item in spec.split([',', ' ']).filter(|s| !s.is_empty()) {
+        let (key_raw, custom_hdr) = match item.split_once('=') {
+            Some((k, h)) => (k, Some(h.to_string())),
+            None => (item, None),
+        };
+        let key = key_raw.to_ascii_lowercase();
+        let Some((def_hdr, right_align)) = default_col_meta(&key) else {
+            return Err(format!("{key_raw}: keyword not found"));
+        };
+        let header = custom_hdr.unwrap_or_else(|| def_hdr.to_string());
+        cols.push(ColumnSpec {
+            key,
+            header,
+            right_align,
+        });
+    }
+    Ok(cols)
+}
+
+fn cell_value(
+    p: &ProcInfo,
+    key: &str,
+    ps_kb: u64,
+    uid_cache: &mut HashMap<u32, String>,
+    tree_prefix: Option<&str>,
+) -> String {
+    match key {
+        "pid" => p.pid.to_string(),
+        "ppid" => p.ppid.to_string(),
+        "pgid" => p.pgid.to_string(),
+        "sid" => p.sid.to_string(),
+        "uid" => p.uid.to_string(),
+        "ruid" => p.ruid.to_string(),
+        "user" => uid_name(p.uid, uid_cache),
+        "gid" => p.gid.to_string(),
+        "jid" => p.jid.to_string(),
+        "stat" | "state" => p.stat_char.to_string(),
+        "vsz" => (p.vsize / 1024).to_string(),
+        "rss" => (p.rss_pages.max(0) as u64 * ps_kb).to_string(),
+        "time" => format_runtime(p.runtime_usec),
+        "start" | "stime" => format_start_time(p.start_sec),
+        "comm" => match tree_prefix {
+            Some(pre) => format!("{pre}{}", p.comm),
+            None => p.comm.clone(),
+        },
+        "args" | "command" | "cmd" => match tree_prefix {
+            Some(pre) => format!("{pre}{}", p.args),
+            None => p.args.clone(),
+        },
+        _ => String::new(),
+    }
+}
+
+fn build_tree_order<'a>(procs: &[&'a ProcInfo]) -> Vec<(&'a ProcInfo, String)> {
+    let pid_set: HashSet<i32> = procs.iter().map(|p| p.pid).collect();
+    let mut children: HashMap<i32, Vec<&'a ProcInfo>> = HashMap::new();
+    let mut roots: Vec<&'a ProcInfo> = Vec::new();
+
+    for &p in procs {
+        if p.ppid == p.pid || !pid_set.contains(&p.ppid) {
+            roots.push(p);
+        } else {
+            children.entry(p.ppid).or_default().push(p);
+        }
+    }
+    roots.sort_by_key(|p| p.pid);
+    for list in children.values_mut() {
+        list.sort_by_key(|p| p.pid);
+    }
+
+    fn dfs<'a>(
+        p: &'a ProcInfo,
+        prefix: &str,
+        is_root: bool,
+        is_last: bool,
+        children: &HashMap<i32, Vec<&'a ProcInfo>>,
+        out: &mut Vec<(&'a ProcInfo, String)>,
+        visited: &mut HashSet<i32>,
+    ) {
+        if !visited.insert(p.pid) {
+            return;
+        }
+        let own_prefix = if is_root {
+            String::new()
+        } else if is_last {
+            format!("{prefix}└─ ")
+        } else {
+            format!("{prefix}├─ ")
+        };
+        out.push((p, own_prefix));
+
+        let child_prefix = if is_root {
+            String::new()
+        } else if is_last {
+            format!("{prefix}   ")
+        } else {
+            format!("{prefix}│  ")
+        };
+
+        if let Some(kids) = children.get(&p.pid) {
+            for (idx, &kid) in kids.iter().enumerate() {
+                dfs(
+                    kid,
+                    &child_prefix,
+                    false,
+                    idx + 1 == kids.len(),
+                    children,
+                    out,
+                    visited,
+                );
+            }
+        }
+    }
+
+    let mut out = Vec::with_capacity(procs.len());
+    let mut visited = HashSet::new();
+    for (idx, &r) in roots.iter().enumerate() {
+        dfs(r, "", true, idx + 1 == roots.len(), &children, &mut out, &mut visited);
+    }
+    out
+}
+
+pub fn run(args: &[OsString]) -> ExitCode {
+    let mut all_users = false;
+    let mut all_no_tty = false;
+    let mut fmt_user = false;
+    let mut fmt_full = false;
+    let mut fmt_long = false;
+    let mut tree = false;
+    let mut sort_rss = false;
+    let mut sort_cpu = false;
+    let mut json = false;
+    let mut custom_cols: Vec<ColumnSpec> = Vec::new();
+    let mut pid_filter: Option<HashSet<i32>> = None;
+    let mut uid_filter: Option<HashSet<u32>> = None;
+    let mut jid_filter: Option<HashSet<i32>> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        let s = args[i].to_string_lossy();
+        if s == "--help" {
+            print_help();
+            return ExitCode::SUCCESS;
+        }
+        if s == "--json" {
+            json = true;
+            i += 1;
+            continue;
+        }
+        if s == "--tree" {
+            tree = true;
+            i += 1;
+            continue;
+        }
+
+        // BSD style options without leading '-' as first argument (e.g., `ps aux`, `ps ax`)
+        let is_bsd_first = i == 0 && !s.starts_with('-') && !s.is_empty();
+        if s.starts_with('-') || is_bsd_first {
+            let chars: Vec<char> = if is_bsd_first {
+                s.chars().collect()
+            } else {
+                s[1..].chars().collect()
+            };
+            let mut j = 0;
+            while j < chars.len() {
+                match chars[j] {
+                    'a' => all_users = true,
+                    'x' => all_no_tty = true,
+                    'e' | 'A' => {
+                        all_users = true;
+                        all_no_tty = true;
+                    }
+                    'u' => fmt_user = true,
+                    'f' => fmt_full = true,
+                    'l' => fmt_long = true,
+                    'd' => tree = true,
+                    'm' => sort_rss = true,
+                    'r' => sort_cpu = true,
+                    'w' | 'H' | 'S' => {}
+                    'o' | 'p' | 'U' | 'J' => {
+                        let opt = chars[j];
+                        let val = if j + 1 < chars.len() {
+                            chars[j + 1..].iter().collect::<String>()
+                        } else if i + 1 < args.len() {
+                            i += 1;
+                            args[i].to_string_lossy().into_owned()
+                        } else {
+                            return usage();
+                        };
+                        match opt {
+                            'o' => match parse_o_spec(&val) {
+                                Ok(mut cols) => custom_cols.append(&mut cols),
+                                Err(e) => {
+                                    eprintln!("ps: {e}");
+                                    return ExitCode::FAILURE;
+                                }
+                            },
+                            'p' => match parse_i32_list(&val) {
+                                Ok(set) => {
+                                    all_users = true;
+                                    all_no_tty = true;
+                                    pid_filter = Some(set);
+                                }
+                                Err(e) => {
+                                    eprintln!("ps: {e}");
+                                    return ExitCode::FAILURE;
+                                }
+                            },
+                            'U' => match resolve_uid_list(&val) {
+                                Ok(set) => {
+                                    all_users = true;
+                                    all_no_tty = true;
+                                    uid_filter = Some(set);
+                                }
+                                Err(e) => {
+                                    eprintln!("ps: {e}");
+                                    return ExitCode::FAILURE;
+                                }
+                            },
+                            'J' => match parse_i32_list(&val) {
+                                Ok(set) => {
+                                    all_users = true;
+                                    all_no_tty = true;
+                                    jid_filter = Some(set);
+                                }
+                                Err(e) => {
+                                    eprintln!("ps: {e}");
+                                    return ExitCode::FAILURE;
+                                }
+                            },
+                            _ => unreachable!(),
+                        }
+                        break;
+                    }
+                    _ => return usage(),
+                }
+                j += 1;
+            }
+            i += 1;
+            continue;
+        }
+        return usage();
+    }
+
+    let procs = match list_processes(true) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("ps: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let my_uid = unsafe { libc::geteuid() };
+    let mut selected: Vec<&ProcInfo> = procs
+        .iter()
+        .filter(|p| {
+            if let Some(ref pf) = pid_filter {
+                if !pf.contains(&p.pid) {
+                    return false;
+                }
+            }
+            if let Some(ref uf) = uid_filter {
+                if !uf.contains(&p.ruid) && !uf.contains(&p.uid) {
+                    return false;
+                }
+            }
+            if let Some(ref jf) = jid_filter {
+                if !jf.contains(&p.jid) {
+                    return false;
+                }
+            }
+            if !all_users && p.uid != my_uid && p.ruid != my_uid {
+                return false;
+            }
+            let _ = all_no_tty;
+            true
+        })
+        .collect();
+
+    if sort_rss {
+        selected.sort_by(|a, b| b.rss_pages.cmp(&a.rss_pages).then(a.pid.cmp(&b.pid)));
+    } else if sort_cpu {
+        selected.sort_by(|a, b| b.runtime_usec.cmp(&a.runtime_usec).then(a.pid.cmp(&b.pid)));
+    } else {
+        selected.sort_by_key(|p| p.pid);
+    }
+
+    let ps_kb = page_size_kb();
+    let mut uid_cache = HashMap::new();
+
+    if json {
+        println!("[");
+        for (idx, p) in selected.iter().enumerate() {
+            let user = uid_name(p.uid, &mut uid_cache);
+            let comma = if idx + 1 < selected.len() { "," } else { "" };
+            println!(
+                "  {{\"pid\":{},\"ppid\":{},\"pgid\":{},\"sid\":{},\"uid\":{},\"user\":{},\"gid\":{},\"jid\":{},\"stat\":{},\"vsz_kb\":{},\"rss_kb\":{},\"time\":{},\"comm\":{},\"args\":{}}}{}",
+                p.pid,
+                p.ppid,
+                p.pgid,
+                p.sid,
+                p.uid,
+                json_quote(&user),
+                p.gid,
+                p.jid,
+                json_quote(&p.stat_char.to_string()),
+                p.vsize / 1024,
+                p.rss_pages.max(0) as u64 * ps_kb,
+                json_quote(&format_runtime(p.runtime_usec)),
+                json_quote(&p.comm),
+                json_quote(&p.args),
+                comma
+            );
+        }
+        println!("]");
+        return ExitCode::SUCCESS;
+    }
+
+    let cols: Vec<ColumnSpec> = if !custom_cols.is_empty() {
+        custom_cols
+    } else if fmt_user {
+        parse_o_spec("user,pid,vsz,rss,stat,start,time,command").unwrap()
+    } else if fmt_full {
+        parse_o_spec("user,pid,ppid,stat,start,time,command").unwrap()
+    } else if fmt_long {
+        parse_o_spec("uid,pid,ppid,vsz,rss,stat,time,command").unwrap()
+    } else {
+        parse_o_spec("pid,stat,time,command").unwrap()
+    };
+
+    let ordered: Vec<(&ProcInfo, Option<String>)> = if tree {
+        build_tree_order(&selected)
+            .into_iter()
+            .map(|(p, pre)| (p, Some(pre)))
+            .collect()
+    } else {
+        selected.into_iter().map(|p| (p, None)).collect()
+    };
+
+    let mut rows: Vec<Vec<String>> = Vec::with_capacity(ordered.len());
+    for (p, pre) in &ordered {
+        let mut row = Vec::with_capacity(cols.len());
+        for col in &cols {
+            row.push(cell_value(p, &col.key, ps_kb, &mut uid_cache, pre.as_deref()));
+        }
+        rows.push(row);
+    }
+
+    let mut widths: Vec<usize> = cols.iter().map(|c| c.header.len()).collect();
+    for row in &rows {
+        for (idx, cell) in row.iter().enumerate() {
+            if idx + 1 < cols.len() {
+                widths[idx] = widths[idx].max(cell.len());
+            }
+        }
+    }
+
+    let show_header = cols.iter().any(|c| !c.header.is_empty());
+    if show_header {
+        let mut line = String::new();
+        for (idx, col) in cols.iter().enumerate() {
+            if idx > 0 {
+                line.push(' ');
+            }
+            if idx + 1 == cols.len() {
+                line.push_str(&col.header);
+            } else if col.right_align {
+                line.push_str(&format!("{:>w$}", col.header, w = widths[idx]));
+            } else {
+                line.push_str(&format!("{:<w$}", col.header, w = widths[idx]));
+            }
+        }
+        println!("{}", line.trim_end());
+    }
+
+    for row in &rows {
+        let mut line = String::new();
+        for (idx, cell) in row.iter().enumerate() {
+            if idx > 0 {
+                line.push(' ');
+            }
+            if idx + 1 == cols.len() {
+                line.push_str(cell);
+            } else if cols[idx].right_align {
+                line.push_str(&format!("{:>w$}", cell, w = widths[idx]));
+            } else {
+                line.push_str(&format!("{:<w$}", cell, w = widths[idx]));
+            }
+        }
+        println!("{line}");
+    }
+
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_custom_o_spec() {
+        let cols = parse_o_spec("pid=PROC,comm=").unwrap();
+        assert_eq!(cols.len(), 2);
+        assert_eq!(cols[0].header, "PROC");
+        assert_eq!(cols[1].header, "");
+    }
+}
