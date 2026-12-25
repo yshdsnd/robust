@@ -15,9 +15,9 @@
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 31 | 0 | 31 |
-| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 6 | 0 | 20 |
+| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 8 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **99** | **0** | **121** |
+| **合計** | | **101** | **0** | **121** |
 
 ---
 
@@ -161,9 +161,9 @@
 
 | 状態 | コマンド | 分類 | 本家ソース | ATF | 備考 |
 | :---: | :--- | :---: | :--- | :---: | :--- |
-| ⬜ | `hexdump` (`hd`, `od`) | G1 | `/usr/src/usr.bin/hexdump` | ○ | フォーマット文字列エンジン |
+| ✅ | `hexdump` (`hd`, `od`) | G1 | `/usr/src/usr.bin/hexdump` | ○ | `hexdump` (`-b`/`-c`/`-C`/`-d`/`-o`/`-x`/`-v`/`-n`/`-s`), `hd`, `od` (`-A`/`-t`/`-j`/`-N`/旧ショートカット)・重複行 `*` 省略・Capsicum |
 | ✅ | `ls` | G2 | `/usr/src/bin/ls` | ○ | `-a`/`-A`/`-d`/`-R`/`-l`/`-1`/`-C`/`-x`/`-m`/`-i`/`-s`/`-n`/`-h`/`-F`/`-p`/`-T`/`-o`（`chflags`）/`-c`/`-u`/`-U`/`-t`/`-S`/`-r`/`-f`/`-G`・`LC_TIME`・`--json`/`--color` |
-| ⬜ | `dd` | G2 | `/usr/src/bin/dd` | ○ | ブロック変換・`conv=`・`status=progress` |
+| ✅ | `dd` | G2 | `/usr/src/bin/dd` | ○ | `if`/`of`/`bs`/`ibs`/`obs`/`count`/`skip`/`seek`/`conv=`(`lcase`/`ucase`/`swab`/`noerror`/`notrunc`/`sync`/`fsync`/`fdatasync`/`sparse`)/`status=`・Capsicum |
 | ✅ | `grep` (`egrep`, `fgrep`) | G1 | `/usr/src/usr.bin/grep` | ○ | BRE/ERE/Fixed・`-i`/`-v`/`-n`/`-c`/`-l`/`-L`/`-q`/`-s`/`-w`/`-x`/`-o`/`-b`/`-H`/`-h`/`-m`/`-e`/`-f`/`-A`/`-B`/`-C`/`-r`/`-R`/`--include`/`--exclude`・Capsicum・`--color`/`--json` |
 | ✅ | `sed` | G1 | `/usr/src/usr.bin/sed` | ○ | FreeBSD `-i ""` / `-i .bak` 方言・BRE/ERE・後方参照 `\1`〜`\9`/`&`・アドレス範囲・`s`/`d`/`D`/`p`/`P`/`q`/`Q`/`a`/`i`/`c`/`y`/`=`/`n`/`N`/`h`/`H`/`g`/`G`/`x`/`{}`/`:`/`b`/`t`/`T`/`r`/`w`・Capsicum |
 | ✅ | `diff` | G1 | `/usr/src/usr.bin/diff` | ○ | Myers O(ND)・unified(`-u`/`-U`)/context(`-c`/`-C`)/normal/brief(`-q`)/`-s`/`-i`/`-b`/`-w`/`-B`/`-r`/`-N`/`-a`/`-L`・`--color`/`--json` |
