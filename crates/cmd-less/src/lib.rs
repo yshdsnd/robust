@@ -532,7 +532,12 @@ fn run_common(args: &[OsString], is_more: bool) -> ExitCode {
 
     let lines: Vec<String> = if use_md {
         let (_, cols) = term_size(io::stdout().as_raw_fd());
-        markdown::render_markdown(&content, cols)
+        let avail = if opts.line_numbers {
+            cols.saturating_sub(7)
+        } else {
+            cols
+        };
+        markdown::render_markdown(&content, avail)
     } else {
         content.lines().map(String::from).collect()
     };

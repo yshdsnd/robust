@@ -132,7 +132,98 @@ fn pad_cell(rendered: &str, col_w: usize, align: Align) -> String {
     }
 }
 
-fn render_table(header: &[String], aligns: &[Align], rows: &[Vec<String>]) -> Vec<String> {
+/// Wrap an ANSI-styled string to fit within `max_w` visible terminal columns,
+/// preserving active ANSI SGR styles across wrapped lines and respecting fullwidth chars.
+fn wrap_styled(s: &str, max_w: usize) -> Vec<String> {
+    let max_w = max_w.max(2);
+    if visible_width(s) <= max_w {
+        return vec![s.to_string()];
+    }
+
+    let mut lines = Vec::new();
+    let mut cur = String::new();
+    let mut cur_w = 0usize;
+    let mut active_sgr = String::new();
+
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.peek() == Some(&'[') {
+            let mut seq = String::from("\x1b[");
+            chars.next();
+            for nc in chars.by_ref() {
+                seq.push(nc);
+                if ('@'..='~').contains(&nc) {
+                    break;
+                }
+            }
+            if seq == "\x1b[0m" || seq == "\x1b[m" {
+                active_sgr.clear();
+            } else if seq.ends_with('m') {
+                active_sgr.push_str(&seq);
+            }
+            cur.push_str(&seq);
+            continue;
+        }
+
+        let cw = char_width(c);
+        if cur_w + cw > max_w && cur_w > 0 {
+            if !active_sgr.is_empty() {
+                cur.push_str("\x1b[0m");
+            }
+            lines.push(cur);
+            cur = active_sgr.clone();
+            cur_w = 0;
+            // Skip leading space after a wrap break
+            if c == ' ' {
+                continue;
+            }
+        }
+        cur.push(c);
+        cur_w += cw;
+    }
+
+    if !cur.is_empty() || lines.is_empty() {
+        if !active_sgr.is_empty() && !cur.ends_with("\x1b[0m") {
+            cur.push_str("\x1b[0m");
+        }
+        lines.push(cur);
+    }
+    lines
+}
+
+fn shrink_col_widths(col_widths: &mut [usize], max_width: usize) {
+    let ncols = col_widths.len();
+    if ncols == 0 {
+        return;
+    }
+    // Overhead: `│` + ncols * (` ` + cell + ` ` + `│`) = 3 * ncols + 1
+    let overhead = 3 * ncols + 1;
+    let avail = max_width.saturating_sub(overhead).max(ncols * 4);
+    let min_col = 6usize.min(avail / ncols).max(2);
+
+    while col_widths.iter().sum::<usize>() > avail {
+        // Find the widest column that can still shrink
+        let Some((idx, &max_val)) = col_widths
+            .iter()
+            .enumerate()
+            .filter(|&(_, &w)| w > min_col)
+            .max_by_key(|&(_, &w)| w)
+        else {
+            break;
+        };
+        if max_val <= min_col {
+            break;
+        }
+        col_widths[idx] -= 1;
+    }
+}
+
+fn render_table(
+    header: &[String],
+    aligns: &[Align],
+    rows: &[Vec<String>],
+    max_width: usize,
+) -> Vec<String> {
     let ncols = header
         .len()
         .max(aligns.len())
@@ -159,29 +250,41 @@ fn render_table(header: &[String], aligns: &[Align], rows: &[Vec<String>]) -> Ve
         rendered_rows.push(rrow);
     }
 
+    shrink_col_widths(&mut col_widths, max_width);
+
     let border = |l: char, m: char, r: char| -> String {
         let segs: Vec<String> = col_widths.iter().map(|&w| "─".repeat(w + 2)).collect();
         format!("\x1b[2m{l}{}{r}\x1b[0m", segs.join(&m.to_string()))
     };
 
-    let format_row = |cells: &[String]| -> String {
-        let mut s = String::from("\x1b[2m│\x1b[0m");
-        for c in 0..ncols {
-            let align = aligns.get(c).copied().unwrap_or(Align::Left);
-            let padded = pad_cell(&cells[c], col_widths[c], align);
-            s.push(' ');
-            s.push_str(&padded);
-            s.push_str(" \x1b[2m│\x1b[0m");
+    let format_wrapped_row = |cells: &[String], out: &mut Vec<String>| {
+        let wrapped: Vec<Vec<String>> = (0..ncols)
+            .map(|c| wrap_styled(&cells[c], col_widths[c]))
+            .collect();
+        let max_lines = wrapped.iter().map(|v| v.len()).max().unwrap_or(1);
+        for line_idx in 0..max_lines {
+            let mut s = String::from("\x1b[2m│\x1b[0m");
+            for c in 0..ncols {
+                let align = aligns.get(c).copied().unwrap_or(Align::Left);
+                let cell_line = wrapped[c]
+                    .get(line_idx)
+                    .map(String::as_str)
+                    .unwrap_or("");
+                let padded = pad_cell(cell_line, col_widths[c], align);
+                s.push(' ');
+                s.push_str(&padded);
+                s.push_str(" \x1b[2m│\x1b[0m");
+            }
+            out.push(s);
         }
-        s
     };
 
     let mut out = Vec::new();
     out.push(border('┌', '┬', '┐'));
-    out.push(format_row(&rendered_header));
+    format_wrapped_row(&rendered_header, &mut out);
     out.push(border('├', '┼', '┤'));
     for rrow in &rendered_rows {
-        out.push(format_row(rrow));
+        format_wrapped_row(rrow, &mut out);
     }
     out.push(border('└', '┴', '┘'));
     out
@@ -344,7 +447,7 @@ pub fn render_markdown(src: &str, width: usize) -> Vec<String> {
                         break;
                     }
                 }
-                out.extend(render_table(&hdr, &aligns, &rows));
+                out.extend(render_table(&hdr, &aligns, &rows, width.max(24)));
                 continue;
             }
         }
@@ -460,5 +563,19 @@ mod tests {
     fn strip_ansi_works() {
         let styled = render_inline("**hello** `world`");
         assert_eq!(strip_ansi(&styled), "hello world");
+    }
+
+    #[test]
+    fn table_fits_terminal_width() {
+        let md = "| Key | Description |\n| :--- | :--- |\n| Ctrl-R | Very long description that should wrap cleanly inside an 80-column terminal pane without overflowing |\n";
+        let lines = render_markdown(md, 60);
+        for l in &lines {
+            assert!(
+                visible_width(l) <= 60,
+                "line exceeded 60 cols ({}): {}",
+                visible_width(l),
+                strip_ansi(l)
+            );
+        }
     }
 }
