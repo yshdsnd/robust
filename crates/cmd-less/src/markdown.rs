@@ -26,14 +26,33 @@ pub fn strip_ansi(s: &str) -> String {
     out
 }
 
-/// Approximate terminal display width of a single Unicode scalar value (East Asian Width = 2).
+/// Terminal display width of a single Unicode scalar value (East Asian Width = W/F -> 2).
 fn char_width(c: char) -> usize {
     let u = c as u32;
-    if c.is_control() {
+    if c.is_control()
+        || (0x0300..=0x036F).contains(&u) // Combining Diacritical Marks
+        || (0xFE00..=0xFE0F).contains(&u) // Variation Selectors
+        || u == 0x200D // Zero Width Joiner
+    {
         return 0;
     }
     if (0x1100..=0x115F).contains(&u)
+        || (0x231A..=0x231B).contains(&u) // ⌚⌛
         || (0x2329..=0x232A).contains(&u)
+        || (0x23E9..=0x23EC).contains(&u) // ⏩-⏬
+        || u == 0x23F0
+        || u == 0x23F3
+        || (0x25FD..=0x25FE).contains(&u) // ◽◾
+        || (0x2614..=0x2615).contains(&u) // ☔☕
+        || (0x2648..=0x2653).contains(&u) // ♈-♓
+        || matches!(
+            u,
+            0x267F | 0x2693 | 0x26A1 | 0x26AA | 0x26AB | 0x26BD | 0x26BE | 0x26C4 | 0x26C5
+                | 0x26CE | 0x26D4 | 0x26EA | 0x26F2 | 0x26F3 | 0x26F5 | 0x26FA | 0x26FD
+                | 0x2705 | 0x270A | 0x270B | 0x2728 | 0x274C | 0x274E | 0x2753 | 0x2754
+                | 0x2755 | 0x2757 | 0x2795 | 0x2796 | 0x2797 | 0x27B0 | 0x27BF
+                | 0x2B1B | 0x2B1C | 0x2B50 | 0x2B55
+        )
         || (0x2E80..=0x303E).contains(&u)
         || (0x3040..=0xA4CF).contains(&u)
         || (0xAC00..=0xD7A3).contains(&u)
@@ -447,7 +466,7 @@ pub fn render_markdown(src: &str, width: usize) -> Vec<String> {
                         break;
                     }
                 }
-                out.extend(render_table(&hdr, &aligns, &rows, width.max(24)));
+                out.extend(render_table(&hdr, &aligns, &rows, width.saturating_sub(1).max(24)));
                 continue;
             }
         }
@@ -563,6 +582,9 @@ mod tests {
     fn strip_ansi_works() {
         let styled = render_inline("**hello** `world`");
         assert_eq!(strip_ansi(&styled), "hello world");
+        assert_eq!(visible_width("✅"), 2);
+        assert_eq!(visible_width("⬜"), 2);
+        assert_eq!(visible_width("🚧"), 2);
     }
 
     #[test]
