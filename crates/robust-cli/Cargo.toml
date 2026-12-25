@@ -54,6 +54,7 @@ default = [
     "logger",
     "logname",
     "look",
+    "ls",
     "md5",
     "mkdir",
     "mkfifo",
@@ -69,6 +70,7 @@ default = [
     "pkill",
     "printenv",
     "printf",
+    "ps",
     "pwd",
     "pwait",
     "realpath",
@@ -148,6 +150,7 @@ lockf = ["dep:cmd-lockf"]
 logger = ["dep:cmd-logger"]
 logname = ["dep:cmd-logname"]
 look = ["dep:cmd-look"]
+ls = ["dep:cmd-ls"]
 md5 = ["dep:cmd-md5"]
 mkdir = ["dep:cmd-mkdir"]
 mkfifo = ["dep:cmd-mkfifo"]
@@ -163,6 +166,7 @@ pathchk = ["dep:cmd-pathchk"]
 pkill = ["dep:cmd-pkill"]
 printenv = ["dep:cmd-printenv"]
 printf = ["dep:cmd-printf"]
+ps = ["dep:cmd-ps"]
 pwd = ["dep:cmd-pwd"]
 pwait = ["dep:cmd-pwait"]
 realpath = ["dep:cmd-realpath"]
@@ -244,6 +248,7 @@ cmd-lockf = { path = "../cmd-lockf", optional = true }
 cmd-logger = { path = "../cmd-logger", optional = true }
 cmd-logname = { path = "../cmd-logname", optional = true }
 cmd-look = { path = "../cmd-look", optional = true }
+cmd-ls = { path = "../cmd-ls", optional = true }
 cmd-md5 = { path = "../cmd-md5", optional = true }
 cmd-mkdir = { path = "../cmd-mkdir", optional = true }
 cmd-mkfifo = { path = "../cmd-mkfifo", optional = true }
@@ -259,6 +264,7 @@ cmd-pathchk = { path = "../cmd-pathchk", optional = true }
 cmd-pkill = { path = "../cmd-pkill", optional = true }
 cmd-printenv = { path = "../cmd-printenv", optional = true }
 cmd-printf = { path = "../cmd-printf", optional = true }
+cmd-ps = { path = "../cmd-ps", optional = true }
 cmd-pwd = { path = "../cmd-pwd", optional = true }
 cmd-pwait = { path = "../cmd-pwait", optional = true }
 cmd-realpath = { path = "../cmd-realpath", optional = true }

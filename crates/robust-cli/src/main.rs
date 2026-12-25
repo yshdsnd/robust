@@ -142,6 +142,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("logname", "system", true, &[]),
     #[cfg(feature = "look")]
     applet("look", "text", false, &[]),
+    #[cfg(feature = "ls")]
+    applet("ls", "file", false, &["--json", "--color", "--help"]),
     #[cfg(feature = "md5")]
     applet("md5", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
@@ -176,6 +178,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("printenv", "process", true, &["--json", "--sort", "--help"]),
     #[cfg(feature = "printf")]
     applet("printf", "misc", false, &[]),
+    #[cfg(feature = "ps")]
+    applet("ps", "process", false, &["--json", "--tree", "--help"]),
     #[cfg(feature = "pwait")]
     applet("pwait", "process", false, &[]),
     #[cfg(feature = "pwd")]
@@ -387,6 +391,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "logname" => Some(cmd_logname::run(args)),
         #[cfg(feature = "look")]
         "look" => Some(cmd_look::run(args)),
+        #[cfg(feature = "ls")]
+        "ls" => Some(cmd_ls::run(args)),
         #[cfg(feature = "md5")]
         "md5" => Some(cmd_md5::run(args)),
         #[cfg(feature = "md5")]
@@ -421,6 +427,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "printenv" => Some(cmd_printenv::run(args)),
         #[cfg(feature = "printf")]
         "printf" => Some(cmd_printf::run(args)),
+        #[cfg(feature = "ps")]
+        "ps" => Some(cmd_ps::run(args)),
         #[cfg(feature = "pwait")]
         "pwait" => Some(cmd_pwait::run(args)),
         #[cfg(feature = "pwd")]
