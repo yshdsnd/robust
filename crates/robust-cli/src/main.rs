@@ -246,6 +246,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("rm", "file", false, &[]),
     #[cfg(feature = "rmdir")]
     applet("rmdir", "file", false, &[]),
+    #[cfg(feature = "rosh")]
+    applet("rosh", "misc", false, &["--help", "--version"]),
     #[cfg(feature = "rs")]
     applet("rs", "text", true, &[]),
     #[cfg(feature = "script")]
@@ -579,6 +581,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "rm" => Some(cmd_rm::run(args)),
         #[cfg(feature = "rmdir")]
         "rmdir" => Some(cmd_rmdir::run(args)),
+        #[cfg(feature = "rosh")]
+        "rosh" => Some(cmd_rosh::run_with_runner(args, Some(dispatch))),
         #[cfg(feature = "rs")]
         "rs" => Some(cmd_rs::run(args)),
         #[cfg(feature = "script")]

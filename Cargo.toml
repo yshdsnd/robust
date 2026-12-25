@@ -86,6 +86,7 @@ members = [
     "crates/cmd-rev",
     "crates/cmd-rm",
     "crates/cmd-rmdir",
+    "crates/cmd-rosh",
     "crates/cmd-rs",
     "crates/cmd-script",
     "crates/cmd-sed",

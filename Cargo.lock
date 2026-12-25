@@ -673,6 +673,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-rosh"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "cmd-rs"
 version = "0.1.0"
 dependencies = [
@@ -1168,6 +1175,7 @@ dependencies = [
  "cmd-rev",
  "cmd-rm",
  "cmd-rmdir",
+ "cmd-rosh",
  "cmd-rs",
  "cmd-script",
  "cmd-sed",

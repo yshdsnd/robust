@@ -118,4 +118,4 @@ FreeBSD `ee` と `nano` / 一般的なエディタの直感的なショートカ
 | フェーズ | 内容 | 主な成果物 |
 | :--- | :--- | :--- |
 | **Phase 1** | **コア編集・描画・ファイル I/O** | `termios` 制御・代替画面・UTF-8 全角カーソル描画・基本編集（挿入/削除/改行）・`Ctrl-S` 保存・`Ctrl-X` 終了確認・`Ctrl-K`/`Ctrl-U` 行カット＆ペースト・`Ctrl-F`/`Ctrl-N` 検索・`Ctrl-G` 行ジャンプ・`SIGWINCH` |
-| **Phase 2** | **実用仕上げ** | 多段 `Ctrl-Z` Undo・`Ctrl-R` 対話置換・行番号表示 (`-n`/`Alt-N`)・タブ幅 (`-t`)・`+line`・読み取り専用 (`-r`)・`robust-cli` 統合（Cargo Feature `rustee`） |
+| **Phase 2** | **実用仕上げ** | 多段 `Ctrl-Z` Undo・`Ctrl-R` 対話置換・行番号表示 (`-n`/`Alt-N`)・タブ幅 (`-t`)・`+line`・読み取り専用 (`-r`)・Markdown プレビュー (`Ctrl-P`、`cmd-less` のレンダラ共有)・`robust-cli` 統合（Cargo Feature `rustee`） |

@@ -94,6 +94,7 @@ default = [
     "rev",
     "rm",
     "rmdir",
+    "rosh",
     "rs",
     "script",
     "sed",
@@ -216,6 +217,7 @@ renice = ["dep:cmd-renice"]
 rev = ["dep:cmd-rev"]
 rm = ["dep:cmd-rm"]
 rmdir = ["dep:cmd-rmdir"]
+rosh = ["dep:cmd-rosh"]
 rs = ["dep:cmd-rs"]
 script = ["dep:cmd-script"]
 sed = ["dep:cmd-sed"]
@@ -340,6 +342,7 @@ cmd-renice = { path = "../cmd-renice", optional = true }
 cmd-rev = { path = "../cmd-rev", optional = true }
 cmd-rm = { path = "../cmd-rm", optional = true }
 cmd-rmdir = { path = "../cmd-rmdir", optional = true }
+cmd-rosh = { path = "../cmd-rosh", optional = true }
 cmd-rs = { path = "../cmd-rs", optional = true }
 cmd-script = { path = "../cmd-script", optional = true }
 cmd-sed = { path = "../cmd-sed", optional = true }
