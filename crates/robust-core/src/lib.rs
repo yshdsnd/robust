@@ -243,3 +243,27 @@ pub fn char_display_width(c: char) -> usize {
     }
     1
 }
+
+/// 環境変数（`LC_ALL` / `LC_TIME` / `LANG`）に従って `LC_TIME` ロケールを初期化する。
+/// OS のロケールデータのみを参照するため、外部依存なしで日本語等の日時表記に対応する。
+#[cfg(unix)]
+pub fn init_locale_time() {
+    unsafe {
+        libc::setlocale(libc::LC_TIME, c"".as_ptr());
+    }
+}
+
+#[cfg(not(unix))]
+pub fn init_locale_time() {}
+
+/// `LC_TIME` ロケールを `"C"`（POSIX/英語固定）に切り替える。
+/// RFC 2822 (`date -R`) など英語表記が仕様上必須な出力で使用する。
+#[cfg(unix)]
+pub fn set_locale_time_c() {
+    unsafe {
+        libc::setlocale(libc::LC_TIME, c"C".as_ptr());
+    }
+}
+
+#[cfg(not(unix))]
+pub fn set_locale_time_c() {}

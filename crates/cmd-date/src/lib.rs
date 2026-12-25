@@ -5,8 +5,11 @@ use std::os::unix::fs::MetadataExt;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use robust_core::json_quote;
+use robust_core::{init_locale_time, json_quote, set_locale_time_c};
 
+#[cfg(target_os = "freebsd")]
+const DEFAULT_FMT: &str = "%+";
+#[cfg(not(target_os = "freebsd"))]
 const DEFAULT_FMT: &str = "%a %b %e %T %Z %Y";
 const RFC2822_FMT: &str = "%a, %d %b %Y %T %z";
 
@@ -251,6 +254,8 @@ fn parse_iso_prec(s: &str) -> Option<IsoPrec> {
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
+    init_locale_time();
+
     let mut utc = false;
     let mut rfc2822 = false;
     let mut iso: Option<IsoPrec> = None;
@@ -438,7 +443,9 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
     if json {
         let iso_s = format_iso8601(&tm, nsec, IsoPrec::Seconds, utc);
+        set_locale_time_c();
         let rfc_s = strftime_fmt(&tm, RFC2822_FMT, nsec);
+        init_locale_time();
         let tz_s = if utc {
             "UTC".to_string()
         } else if !tm.tm_zone.is_null() {
@@ -463,7 +470,9 @@ pub fn run(args: &[OsString]) -> ExitCode {
     if let Some(prec) = iso {
         println!("{}", format_iso8601(&tm, nsec, prec, utc));
     } else if rfc2822 {
+        set_locale_time_c();
         println!("{}", strftime_fmt(&tm, RFC2822_FMT, nsec));
+        init_locale_time();
     } else if let Some(ref fmt) = out_fmt {
         println!("{}", strftime_fmt(&tm, fmt, nsec));
     } else {
