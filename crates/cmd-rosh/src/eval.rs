@@ -1,0 +1,1556 @@
+//! POSIX shell execution engine and built-in commands for `rosh`.
+
+use std::collections::{HashMap, HashSet};
+use std::env;
+use std::ffi::{CString, OsString};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, Read, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::io::{AsRawFd, IntoRawFd, RawFd};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use crate::ast::*;
+use crate::expand::{expand_heredoc, expand_word_nosplit, expand_words, glob_match};
+use crate::parser::{Parser, is_valid_name, split_assignment};
+
+/// Optional callback injected by `robust-cli` (Phase B) to dispatch built-in ROBUST applets.
+pub type AppletRunner = fn(&str, &[OsString]) -> Option<ExitCode>;
+
+#[derive(Debug, Default, Clone)]
+pub struct ShellOpts {
+    pub errexit: bool,   // -e
+    pub nounset: bool,   // -u
+    pub xtrace: bool,    // -x
+    pub noglob: bool,    // -f
+    pub noexec: bool,    // -n
+    pub verbose: bool,   // -v
+    pub allexport: bool, // -a
+    pub noclobber: bool, // -C
+}
+
+impl ShellOpts {
+    pub fn flag_string(&self) -> String {
+        let mut s = String::new();
+        if self.allexport {
+            s.push('a');
+        }
+        if self.noclobber {
+            s.push('C');
+        }
+        if self.errexit {
+            s.push('e');
+        }
+        if self.noglob {
+            s.push('f');
+        }
+        if self.noexec {
+            s.push('n');
+        }
+        if self.nounset {
+            s.push('u');
+        }
+        if self.verbose {
+            s.push('v');
+        }
+        if self.xtrace {
+            s.push('x');
+        }
+        s
+    }
+}
+
+pub enum Flow {
+    None,
+    Break(usize),
+    Continue(usize),
+    Return(i32),
+    Exit(i32),
+}
+
+pub struct Shell {
+    pub vars: HashMap<String, String>,
+    pub exported: HashSet<String>,
+    pub readonly: HashSet<String>,
+    pub local_scopes: Vec<HashMap<String, Option<String>>>,
+    pub positional: Vec<String>,
+    pub arg0: String,
+    pub funcs: HashMap<String, Command>,
+    pub aliases: HashMap<String, String>,
+    pub traps: HashMap<String, String>,
+    pub opts: ShellOpts,
+    pub last_status: i32,
+    pub last_bg_pid: Option<i32>,
+    pub bg_pids: Vec<i32>,
+    pub loop_depth: usize,
+    pub func_depth: usize,
+    pub applet_runner: Option<AppletRunner>,
+    pub prefer_builtin: bool,
+}
+
+impl Shell {
+    pub fn new(arg0: String, positional: Vec<String>) -> Self {
+        let mut vars = HashMap::new();
+        let mut exported = HashSet::new();
+        for (k, v) in env::vars() {
+            vars.insert(k.clone(), v);
+            exported.insert(k);
+        }
+        if !vars.contains_key("IFS") {
+            vars.insert("IFS".to_string(), " \t\n".to_string());
+        }
+        if !vars.contains_key("PS1") {
+            vars.insert("PS1".to_string(), "rosh$ ".to_string());
+        }
+        if !vars.contains_key("PS2") {
+            vars.insert("PS2".to_string(), "> ".to_string());
+        }
+        let prefer_builtin = vars
+            .get("ROSH_PREFER_BUILTIN")
+            .map(|v| v != "0")
+            .unwrap_or(true);
+
+        Self {
+            vars,
+            exported,
+            readonly: HashSet::new(),
+            local_scopes: Vec::new(),
+            positional,
+            arg0,
+            funcs: HashMap::new(),
+            aliases: HashMap::new(),
+            traps: HashMap::new(),
+            opts: ShellOpts::default(),
+            last_status: 0,
+            last_bg_pid: None,
+            bg_pids: Vec::new(),
+            loop_depth: 0,
+            func_depth: 0,
+            applet_runner: None,
+            prefer_builtin,
+        }
+    }
+
+    pub fn get_var(&self, name: &str) -> Option<String> {
+        self.vars.get(name).cloned()
+    }
+
+    pub fn get_positional(&self, idx: usize) -> Option<String> {
+        if idx == 0 {
+            Some(self.arg0.clone())
+        } else {
+            self.positional.get(idx - 1).cloned()
+        }
+    }
+
+    pub fn set_var(&mut self, name: &str, val: &str) -> Result<(), String> {
+        if self.readonly.contains(name) {
+            return Err(format!("{name}: is read only"));
+        }
+        self.vars.insert(name.to_string(), val.to_string());
+        if self.opts.allexport || self.exported.contains(name) {
+            self.exported.insert(name.to_string());
+            unsafe { env::set_var(name, val) };
+        }
+        if name == "ROSH_PREFER_BUILTIN" {
+            self.prefer_builtin = val != "0";
+        }
+        Ok(())
+    }
+
+    pub fn unset_var(&mut self, name: &str) -> Result<(), String> {
+        if self.readonly.contains(name) {
+            return Err(format!("{name}: is read only"));
+        }
+        self.vars.remove(name);
+        self.exported.remove(name);
+        unsafe { env::remove_var(name) };
+        Ok(())
+    }
+
+    pub fn eval_str(&mut self, src: &str) -> Result<Flow, String> {
+        let toks = lex(src)?;
+        let mut parser = Parser::new(toks);
+        let list = parser.parse_program()?;
+        if self.opts.noexec {
+            return Ok(Flow::None);
+        }
+        self.exec_list(&list, false)
+    }
+
+    /// Capture stdout of a command string for `$(...)` and `` `...` ``.
+    pub fn capture_command(&mut self, cmd_src: &str) -> Result<String, String> {
+        let mut fds = [0i32; 2];
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return Err(format!("pipe failed: {}", io::Error::last_os_error()));
+        }
+        let pid = unsafe { libc::fork() };
+        if pid < 0 {
+            unsafe {
+                libc::close(fds[0]);
+                libc::close(fds[1]);
+            }
+            return Err(format!("fork failed: {}", io::Error::last_os_error()));
+        }
+        if pid == 0 {
+            unsafe {
+                libc::close(fds[0]);
+                libc::dup2(fds[1], libc::STDOUT_FILENO);
+                libc::close(fds[1]);
+            }
+            let code = match self.eval_str(cmd_src) {
+                Ok(Flow::Exit(c)) | Ok(Flow::Return(c)) => c,
+                Ok(_) => self.last_status,
+                Err(e) => {
+                    eprintln!("rosh: {e}");
+                    1
+                }
+            };
+            let _ = io::stdout().flush();
+            let _ = io::stderr().flush();
+            unsafe { libc::_exit(code & 0xff) };
+        }
+
+        unsafe { libc::close(fds[1]) };
+        let mut reader = unsafe {
+            use std::os::unix::io::FromRawFd;
+            File::from_raw_fd(fds[0])
+        };
+        let mut buf = Vec::new();
+        let _ = reader.read_to_end(&mut buf);
+        drop(reader);
+
+        let mut status: libc::c_int = 0;
+        unsafe { libc::waitpid(pid, &mut status, 0) };
+        self.last_status = wait_status_to_code(status);
+
+        let mut s = String::from_utf8_lossy(&buf).into_owned();
+        while s.ends_with('\n') {
+            s.pop();
+        }
+        Ok(s)
+    }
+
+    pub fn exec_list(&mut self, list: &List, in_cond: bool) -> Result<Flow, String> {
+        for item in &list.items {
+            if item.background {
+                let pid = unsafe { libc::fork() };
+                if pid < 0 {
+                    return Err(format!("fork: {}", io::Error::last_os_error()));
+                }
+                if pid == 0 {
+                    let code = match self.exec_and_or(&item.and_or, false) {
+                        Ok(Flow::Exit(c)) => c,
+                        Ok(_) => self.last_status,
+                        Err(e) => {
+                            eprintln!("rosh: {e}");
+                            1
+                        }
+                    };
+                    let _ = io::stdout().flush();
+                    let _ = io::stderr().flush();
+                    unsafe { libc::_exit(code & 0xff) };
+                }
+                self.last_bg_pid = Some(pid);
+                self.bg_pids.push(pid);
+                self.last_status = 0;
+            } else {
+                let flow = self.exec_and_or(&item.and_or, in_cond)?;
+                if !matches!(flow, Flow::None) {
+                    return Ok(flow);
+                }
+                if self.opts.errexit && !in_cond && self.last_status != 0 {
+                    return Ok(Flow::Exit(self.last_status));
+                }
+            }
+        }
+        Ok(Flow::None)
+    }
+
+    fn exec_and_or(&mut self, ao: &AndOr, in_cond: bool) -> Result<Flow, String> {
+        let has_rest = !ao.rest.is_empty();
+        let flow = self.exec_pipeline(&ao.first, in_cond || has_rest)?;
+        if !matches!(flow, Flow::None) {
+            return Ok(flow);
+        }
+        for (idx, (is_and, pipe)) in ao.rest.iter().enumerate() {
+            let run = if *is_and {
+                self.last_status == 0
+            } else {
+                self.last_status != 0
+            };
+            if run {
+                let is_last = idx + 1 == ao.rest.len();
+                let f = self.exec_pipeline(pipe, in_cond || !is_last)?;
+                if !matches!(f, Flow::None) {
+                    return Ok(f);
+                }
+            }
+        }
+        Ok(Flow::None)
+    }
+
+    fn exec_pipeline(&mut self, pipe: &Pipeline, in_cond: bool) -> Result<Flow, String> {
+        if pipe.commands.len() == 1 {
+            let flow = self.exec_command(&pipe.commands[0], in_cond || pipe.negated)?;
+            if pipe.negated {
+                self.last_status = if self.last_status == 0 { 1 } else { 0 };
+            }
+            return Ok(flow);
+        }
+
+        let n = pipe.commands.len();
+        let mut prev_read: Option<RawFd> = None;
+        let mut pids = Vec::with_capacity(n);
+
+        for (i, cmd) in pipe.commands.iter().enumerate() {
+            let is_last = i + 1 == n;
+            let mut fds = [0i32; 2];
+            if !is_last && unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+                return Err(format!("pipe: {}", io::Error::last_os_error()));
+            }
+            let pid = unsafe { libc::fork() };
+            if pid < 0 {
+                return Err(format!("fork: {}", io::Error::last_os_error()));
+            }
+            if pid == 0 {
+                if let Some(rfd) = prev_read {
+                    unsafe {
+                        libc::dup2(rfd, libc::STDIN_FILENO);
+                        libc::close(rfd);
+                    }
+                }
+                if !is_last {
+                    unsafe {
+                        libc::close(fds[0]);
+                        libc::dup2(fds[1], libc::STDOUT_FILENO);
+                        libc::close(fds[1]);
+                    }
+                }
+                let code = match self.exec_command(cmd, false) {
+                    Ok(Flow::Exit(c)) | Ok(Flow::Return(c)) => c,
+                    Ok(_) => self.last_status,
+                    Err(e) => {
+                        eprintln!("rosh: {e}");
+                        1
+                    }
+                };
+                let _ = io::stdout().flush();
+                let _ = io::stderr().flush();
+                unsafe { libc::_exit(code & 0xff) };
+            }
+
+            if let Some(rfd) = prev_read {
+                unsafe { libc::close(rfd) };
+            }
+            if !is_last {
+                unsafe { libc::close(fds[1]) };
+                prev_read = Some(fds[0]);
+            }
+            pids.push(pid);
+        }
+
+        let mut last_code = 0;
+        for pid in pids {
+            let mut status: libc::c_int = 0;
+            unsafe { libc::waitpid(pid, &mut status, 0) };
+            last_code = wait_status_to_code(status);
+        }
+        self.last_status = if pipe.negated {
+            if last_code == 0 { 1 } else { 0 }
+        } else {
+            last_code
+        };
+        Ok(Flow::None)
+    }
+
+    fn exec_command(&mut self, cmd: &Command, in_cond: bool) -> Result<Flow, String> {
+        match cmd {
+            Command::Simple {
+                assigns,
+                words,
+                redirs,
+            } => self.exec_simple(assigns, words, redirs),
+            Command::Subshell(list, redirs) => {
+                let pid = unsafe { libc::fork() };
+                if pid < 0 {
+                    return Err(format!("fork: {}", io::Error::last_os_error()));
+                }
+                if pid == 0 {
+                    if let Err(e) = self.apply_redirs(redirs) {
+                        eprintln!("rosh: {e}");
+                        unsafe { libc::_exit(1) };
+                    }
+                    let code = match self.exec_list(list, false) {
+                        Ok(Flow::Exit(c)) | Ok(Flow::Return(c)) => c,
+                        Ok(_) => self.last_status,
+                        Err(e) => {
+                            eprintln!("rosh: {e}");
+                            1
+                        }
+                    };
+                    let _ = io::stdout().flush();
+                    let _ = io::stderr().flush();
+                    unsafe { libc::_exit(code & 0xff) };
+                }
+                let mut status: libc::c_int = 0;
+                unsafe { libc::waitpid(pid, &mut status, 0) };
+                self.last_status = wait_status_to_code(status);
+                Ok(Flow::None)
+            }
+            Command::BraceGroup(list, redirs) => {
+                let _guard = self.apply_redirs_guarded(redirs)?;
+                self.exec_list(list, in_cond)
+            }
+            Command::If {
+                branches,
+                else_body,
+                redirs,
+            } => {
+                let _guard = self.apply_redirs_guarded(redirs)?;
+                for (cond, body) in branches {
+                    let f = self.exec_list(cond, true)?;
+                    if !matches!(f, Flow::None) {
+                        return Ok(f);
+                    }
+                    if self.last_status == 0 {
+                        return self.exec_list(body, in_cond);
+                    }
+                }
+                if let Some(eb) = else_body {
+                    self.exec_list(eb, in_cond)
+                } else {
+                    self.last_status = 0;
+                    Ok(Flow::None)
+                }
+            }
+            Command::For {
+                var,
+                words,
+                body,
+                redirs,
+            } => {
+                let _guard = self.apply_redirs_guarded(redirs)?;
+                let items = match words {
+                    Some(ws) => expand_words(ws, self)?,
+                    None => self.positional.clone(),
+                };
+                self.loop_depth += 1;
+                let mut res = Flow::None;
+                for item in items {
+                    self.set_var(var, &item)?;
+                    match self.exec_list(body, in_cond)? {
+                        Flow::None => {}
+                        Flow::Break(n) => {
+                            if n > 1 {
+                                res = Flow::Break(n - 1);
+                            }
+                            break;
+                        }
+                        Flow::Continue(n) => {
+                            if n > 1 {
+                                res = Flow::Continue(n - 1);
+                                break;
+                            }
+                        }
+                        f @ (Flow::Return(_) | Flow::Exit(_)) => {
+                            res = f;
+                            break;
+                        }
+                    }
+                }
+                self.loop_depth -= 1;
+                Ok(res)
+            }
+            Command::While {
+                cond,
+                body,
+                until,
+                redirs,
+            } => {
+                let _guard = self.apply_redirs_guarded(redirs)?;
+                self.loop_depth += 1;
+                let mut res = Flow::None;
+                loop {
+                    let cf = self.exec_list(cond, true)?;
+                    if !matches!(cf, Flow::None) {
+                        res = cf;
+                        break;
+                    }
+                    let keep = if *until {
+                        self.last_status != 0
+                    } else {
+                        self.last_status == 0
+                    };
+                    if !keep {
+                        break;
+                    }
+                    match self.exec_list(body, in_cond)? {
+                        Flow::None => {}
+                        Flow::Break(n) => {
+                            if n > 1 {
+                                res = Flow::Break(n - 1);
+                            }
+                            break;
+                        }
+                        Flow::Continue(n) => {
+                            if n > 1 {
+                                res = Flow::Continue(n - 1);
+                                break;
+                            }
+                        }
+                        f @ (Flow::Return(_) | Flow::Exit(_)) => {
+                            res = f;
+                            break;
+                        }
+                    }
+                }
+                self.loop_depth -= 1;
+                Ok(res)
+            }
+            Command::Case { word, arms, redirs } => {
+                let _guard = self.apply_redirs_guarded(redirs)?;
+                let target = expand_word_nosplit(word, self)?;
+                for (pats, body) in arms {
+                    let mut matched = false;
+                    for p in pats {
+                        let pat = expand_word_nosplit(p, self)?;
+                        if glob_match(&pat, &target) {
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if matched {
+                        return self.exec_list(body, in_cond);
+                    }
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            Command::FuncDef { name, body } => {
+                self.funcs.insert(name.clone(), (**body).clone());
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+        }
+    }
+
+    fn exec_simple(
+        &mut self,
+        assigns: &[(String, String)],
+        words: &[String],
+        redirs: &[Redir],
+    ) -> Result<Flow, String> {
+        let expanded = expand_words(words, self)?;
+        if self.opts.xtrace && (!expanded.is_empty() || !assigns.is_empty()) {
+            let mut trace = Vec::new();
+            for (k, v) in assigns {
+                trace.push(format!("{k}={v}"));
+            }
+            trace.extend(expanded.iter().cloned());
+            eprintln!("+ {}", trace.join(" "));
+        }
+
+        // Assignment-only statement
+        if expanded.is_empty() {
+            let _guard = self.apply_redirs_guarded(redirs)?;
+            for (k, v_raw) in assigns {
+                let v = expand_word_nosplit(v_raw, self)?;
+                self.set_var(k, &v)?;
+            }
+            return Ok(Flow::None);
+        }
+
+        let cmd_name = &expanded[0];
+        let cmd_args = &expanded[1..];
+
+        // Special case: `exec` applies redirs permanently if no command
+        if cmd_name == "exec" && cmd_args.is_empty() {
+            self.apply_redirs(redirs)?;
+            self.last_status = 0;
+            return Ok(Flow::None);
+        }
+
+        // Builtin check
+        if is_builtin(cmd_name) {
+            let _guard = self.apply_redirs_guarded(redirs)?;
+            let mut saved_env = Vec::new();
+            for (k, v_raw) in assigns {
+                let v = expand_word_nosplit(v_raw, self)?;
+                saved_env.push((k.clone(), self.get_var(k)));
+                self.set_var(k, &v)?;
+            }
+            let flow = self.exec_builtin(cmd_name, cmd_args)?;
+            let _ = io::stdout().flush();
+            let _ = io::stderr().flush();
+            // Restore temporary env assignments unless special builtin (`export`, `readonly`, etc.)
+            if !matches!(
+                cmd_name.as_str(),
+                "export" | "readonly" | "set" | "shift" | "unset" | "." | "eval"
+            ) {
+                for (k, prev) in saved_env.into_iter().rev() {
+                    if let Some(v) = prev {
+                        let _ = self.set_var(&k, &v);
+                    } else {
+                        let _ = self.unset_var(&k);
+                    }
+                }
+            }
+            return Ok(flow);
+        }
+
+        // User-defined shell function
+        if let Some(fbody) = self.funcs.get(cmd_name).cloned() {
+            let _guard = self.apply_redirs_guarded(redirs)?;
+            let saved_pos = std::mem::replace(&mut self.positional, cmd_args.to_vec());
+            self.local_scopes.push(HashMap::new());
+            self.func_depth += 1;
+
+            let flow = match self.exec_command(&fbody, false)? {
+                Flow::Return(code) => {
+                    self.last_status = code;
+                    Flow::None
+                }
+                other => other,
+            };
+
+            self.func_depth -= 1;
+            if let Some(locals) = self.local_scopes.pop() {
+                for (k, prev) in locals {
+                    if let Some(v) = prev {
+                        let _ = self.set_var(&k, &v);
+                    } else {
+                        let _ = self.unset_var(&k);
+                    }
+                }
+            }
+            self.positional = saved_pos;
+            return Ok(flow);
+        }
+
+        // External command or ROBUST built-in applet (Phase B hook)
+        self.exec_external_or_applet(cmd_name, cmd_args, assigns, redirs, false)
+    }
+
+    fn exec_external_or_applet(
+        &mut self,
+        cmd_name: &str,
+        cmd_args: &[String],
+        assigns: &[(String, String)],
+        redirs: &[Redir],
+        force_path: bool,
+    ) -> Result<Flow, String> {
+        let mut temp_assigns = Vec::with_capacity(assigns.len());
+        for (k, v_raw) in assigns {
+            temp_assigns.push((k.clone(), expand_word_nosplit(v_raw, self)?));
+        }
+
+        let use_applet_first =
+            !force_path && !cmd_name.contains('/') && self.prefer_builtin && self.applet_runner.is_some();
+
+        let pid = unsafe { libc::fork() };
+        if pid < 0 {
+            return Err(format!("fork: {}", io::Error::last_os_error()));
+        }
+        if pid == 0 {
+            if let Err(e) = self.apply_redirs(redirs) {
+                eprintln!("rosh: {e}");
+                unsafe { libc::_exit(1) };
+            }
+            for (k, v) in &temp_assigns {
+                unsafe { env::set_var(k, v) };
+            }
+
+            // Try ROBUST applet first if preferred
+            if use_applet_first {
+                if let Some(runner) = self.applet_runner {
+                    let os_args: Vec<OsString> = cmd_args.iter().map(OsString::from).collect();
+                    if let Some(code) = runner(cmd_name, &os_args) {
+                        let _ = io::stdout().flush();
+                        let _ = io::stderr().flush();
+                        let exit_i32 = if code == ExitCode::SUCCESS { 0 } else { 1 };
+                        unsafe { libc::_exit(exit_i32) };
+                    }
+                }
+            }
+
+            // Resolve external binary via PATH
+            if let Some(path) = self.find_in_path(cmd_name) {
+                let c_prog = CString::new(path.as_os_str().as_bytes()).unwrap();
+                let mut c_args = Vec::with_capacity(cmd_args.len() + 1);
+                c_args.push(CString::new(cmd_name).unwrap());
+                for a in cmd_args {
+                    c_args.push(CString::new(a.as_str()).unwrap_or_else(|_| CString::new("").unwrap()));
+                }
+                let mut ptrs: Vec<*const libc::c_char> = c_args.iter().map(|s| s.as_ptr()).collect();
+                ptrs.push(std::ptr::null());
+                unsafe {
+                    libc::execv(c_prog.as_ptr(), ptrs.as_ptr());
+                }
+                eprintln!("rosh: {cmd_name}: {}", io::Error::last_os_error());
+                unsafe { libc::_exit(126) };
+            }
+
+            // Fallback to ROBUST applet if not found in PATH
+            if !force_path && !cmd_name.contains('/') {
+                if let Some(runner) = self.applet_runner {
+                    let os_args: Vec<OsString> = cmd_args.iter().map(OsString::from).collect();
+                    if let Some(code) = runner(cmd_name, &os_args) {
+                        let _ = io::stdout().flush();
+                        let _ = io::stderr().flush();
+                        let exit_i32 = if code == ExitCode::SUCCESS { 0 } else { 1 };
+                        unsafe { libc::_exit(exit_i32) };
+                    }
+                }
+            }
+
+            eprintln!("rosh: {cmd_name}: not found");
+            unsafe { libc::_exit(127) };
+        }
+
+        let mut status: libc::c_int = 0;
+        unsafe { libc::waitpid(pid, &mut status, 0) };
+        self.last_status = wait_status_to_code(status);
+        Ok(Flow::None)
+    }
+
+    pub fn find_in_path(&self, name: &str) -> Option<PathBuf> {
+        if name.contains('/') {
+            let p = PathBuf::from(name);
+            return if is_executable(&p) { Some(p) } else { None };
+        }
+        let path_var = self
+            .get_var("PATH")
+            .unwrap_or_else(|| "/bin:/usr/bin:/usr/local/bin".to_string());
+        for dir in path_var.split(':') {
+            let candidate = if dir.is_empty() {
+                PathBuf::from(name)
+            } else {
+                Path::new(dir).join(name)
+            };
+            if is_executable(&candidate) {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    fn apply_redirs_guarded(&mut self, redirs: &[Redir]) -> Result<RedirGuard, String> {
+        let mut saved: Vec<(RawFd, Option<RawFd>)> = Vec::new();
+        for r in redirs {
+            let target_fd = r.fd.unwrap_or(match r.kind {
+                RedirKind::In(_)
+                | RedirKind::InOut(_)
+                | RedirKind::DupIn(_)
+                | RedirKind::Heredoc(_, _)
+                | RedirKind::HereString(_) => libc::STDIN_FILENO,
+                _ => libc::STDOUT_FILENO,
+            });
+            if !saved.iter().any(|&(fd, _)| fd == target_fd) {
+                let dup = unsafe { libc::dup(target_fd) };
+                if dup >= 0 {
+                    unsafe { libc::fcntl(dup, libc::F_SETFD, libc::FD_CLOEXEC) };
+                    saved.push((target_fd, Some(dup)));
+                } else {
+                    saved.push((target_fd, None));
+                }
+            }
+        }
+        if let Err(e) = self.apply_redirs(redirs) {
+            drop(RedirGuard { saved });
+            return Err(e);
+        }
+        Ok(RedirGuard { saved })
+    }
+
+    fn apply_redirs(&mut self, redirs: &[Redir]) -> Result<(), String> {
+        for r in redirs {
+            let target_fd = r.fd.unwrap_or(match r.kind {
+                RedirKind::In(_)
+                | RedirKind::InOut(_)
+                | RedirKind::DupIn(_)
+                | RedirKind::Heredoc(_, _)
+                | RedirKind::HereString(_) => libc::STDIN_FILENO,
+                _ => libc::STDOUT_FILENO,
+            });
+
+            match &r.kind {
+                RedirKind::In(w) => {
+                    let path = expand_word_nosplit(w, self)?;
+                    let f = File::open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
+                    dup_and_close(f.into_raw_fd(), target_fd)?;
+                }
+                RedirKind::Out(w) => {
+                    let path = expand_word_nosplit(w, self)?;
+                    if self.opts.noclobber && Path::new(&path).exists() {
+                        return Err(format!("cannot create {path}: File exists (noclobber)"));
+                    }
+                    let f =
+                        File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
+                    dup_and_close(f.into_raw_fd(), target_fd)?;
+                }
+                RedirKind::Clobber(w) => {
+                    let path = expand_word_nosplit(w, self)?;
+                    let f =
+                        File::create(&path).map_err(|e| format!("cannot create {path}: {e}"))?;
+                    dup_and_close(f.into_raw_fd(), target_fd)?;
+                }
+                RedirKind::Append(w) => {
+                    let path = expand_word_nosplit(w, self)?;
+                    let f = OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&path)
+                        .map_err(|e| format!("cannot open {path}: {e}"))?;
+                    dup_and_close(f.into_raw_fd(), target_fd)?;
+                }
+                RedirKind::InOut(w) => {
+                    let path = expand_word_nosplit(w, self)?;
+                    let f = OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .create(true)
+                        .truncate(false)
+                        .open(&path)
+                        .map_err(|e| format!("cannot open {path}: {e}"))?;
+                    dup_and_close(f.into_raw_fd(), target_fd)?;
+                }
+                RedirKind::DupIn(w) | RedirKind::DupOut(w) => {
+                    let dest = expand_word_nosplit(w, self)?;
+                    if dest == "-" {
+                        unsafe { libc::close(target_fd) };
+                    } else if let Ok(src_fd) = dest.parse::<i32>() {
+                        if unsafe { libc::dup2(src_fd, target_fd) } < 0 {
+                            return Err(format!("bad file descriptor: {src_fd}"));
+                        }
+                    } else {
+                        return Err(format!("illegal fd number: {dest}"));
+                    }
+                }
+                RedirKind::Heredoc(body, expand) => {
+                    let text = if *expand {
+                        expand_heredoc(body, self)?
+                    } else {
+                        body.clone()
+                    };
+                    feed_string_to_fd(&text, target_fd)?;
+                }
+                RedirKind::HereString(w) => {
+                    let mut text = expand_word_nosplit(w, self)?;
+                    text.push('\n');
+                    feed_string_to_fd(&text, target_fd)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn exec_builtin(&mut self, name: &str, args: &[String]) -> Result<Flow, String> {
+        match name {
+            ":" | "true" => {
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "false" => {
+                self.last_status = 1;
+                Ok(Flow::None)
+            }
+            "echo" => {
+                let mut no_nl = false;
+                let mut start = 0;
+                if args.first().map(String::as_str) == Some("-n") {
+                    no_nl = true;
+                    start = 1;
+                }
+                let joined = args[start..].join(" ");
+                let mut out = io::stdout();
+                if no_nl {
+                    let _ = write!(out, "{joined}");
+                } else {
+                    let _ = writeln!(out, "{joined}");
+                }
+                let _ = out.flush();
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "pwd" => {
+                let physical = args.first().map(String::as_str) == Some("-P");
+                if !physical {
+                    if let Some(pwd) = self.get_var("PWD") {
+                        let _ = writeln!(io::stdout(), "{pwd}");
+                        self.last_status = 0;
+                        return Ok(Flow::None);
+                    }
+                }
+                match env::current_dir() {
+                    Ok(p) => {
+                        let _ = writeln!(io::stdout(), "{}", p.display());
+                        self.last_status = 0;
+                    }
+                    Err(e) => {
+                        eprintln!("pwd: {e}");
+                        self.last_status = 1;
+                    }
+                }
+                Ok(Flow::None)
+            }
+            "cd" => {
+                let mut i = 0;
+                while i < args.len() && matches!(args[i].as_str(), "-L" | "-P" | "--") {
+                    let is_end = args[i] == "--";
+                    i += 1;
+                    if is_end {
+                        break;
+                    }
+                }
+                let target = if i >= args.len() {
+                    match self.get_var("HOME") {
+                        Some(h) => h,
+                        None => {
+                            eprintln!("cd: HOME not set");
+                            self.last_status = 1;
+                            return Ok(Flow::None);
+                        }
+                    }
+                } else if args[i] == "-" {
+                    match self.get_var("OLDPWD") {
+                        Some(old) => {
+                            let _ = writeln!(io::stdout(), "{old}");
+                            old
+                        }
+                        None => {
+                            eprintln!("cd: OLDPWD not set");
+                            self.last_status = 1;
+                            return Ok(Flow::None);
+                        }
+                    }
+                } else {
+                    args[i].clone()
+                };
+
+                let old_pwd = env::current_dir()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                match env::set_current_dir(&target) {
+                    Ok(()) => {
+                        let _ = self.set_var("OLDPWD", &old_pwd);
+                        if let Ok(new_pwd) = env::current_dir() {
+                            let _ = self.set_var("PWD", &new_pwd.to_string_lossy());
+                        }
+                        self.last_status = 0;
+                    }
+                    Err(e) => {
+                        eprintln!("cd: {target}: {e}");
+                        self.last_status = 1;
+                    }
+                }
+                Ok(Flow::None)
+            }
+            "export" => {
+                if args.is_empty() || args == ["-p"] {
+                    let mut keys: Vec<&String> = self.exported.iter().collect();
+                    keys.sort();
+                    for k in keys {
+                        if let Some(v) = self.vars.get(k) {
+                            let _ = writeln!(io::stdout(), "export {k}='{v}'");
+                        }
+                    }
+                    self.last_status = 0;
+                    return Ok(Flow::None);
+                }
+                for a in args {
+                    if let Some((k, v)) = split_assignment(a) {
+                        self.exported.insert(k.clone());
+                        self.set_var(&k, &v)?;
+                    } else if is_valid_name(a) {
+                        self.exported.insert(a.clone());
+                        if let Some(v) = self.vars.get(a).cloned() {
+                            unsafe { env::set_var(a, &v) };
+                        }
+                    }
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "readonly" => {
+                for a in args {
+                    if let Some((k, v)) = split_assignment(a) {
+                        self.set_var(&k, &v)?;
+                        self.readonly.insert(k);
+                    } else if is_valid_name(a) {
+                        self.readonly.insert(a.clone());
+                    }
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "local" => {
+                for a in args {
+                    let (k, opt_v) = match split_assignment(a) {
+                        Some((k, v)) => (k, Some(v)),
+                        None => (a.clone(), None),
+                    };
+                    if let Some(scope) = self.local_scopes.last_mut() {
+                        if !scope.contains_key(&k) {
+                            scope.insert(k.clone(), self.vars.get(&k).cloned());
+                        }
+                    }
+                    if let Some(v) = opt_v {
+                        self.set_var(&k, &v)?;
+                    }
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "unset" => {
+                let mut unset_func = false;
+                let mut start = 0;
+                if args.first().map(String::as_str) == Some("-f") {
+                    unset_func = true;
+                    start = 1;
+                } else if args.first().map(String::as_str) == Some("-v") {
+                    start = 1;
+                }
+                for a in &args[start..] {
+                    if unset_func {
+                        self.funcs.remove(a);
+                    } else {
+                        self.unset_var(a)?;
+                    }
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "shift" => {
+                let n = args
+                    .first()
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(1);
+                if n > self.positional.len() {
+                    eprintln!("shift: can't shift that many");
+                    self.last_status = 1;
+                } else {
+                    self.positional.drain(..n);
+                    self.last_status = 0;
+                }
+                Ok(Flow::None)
+            }
+            "set" => {
+                if args.is_empty() {
+                    let mut keys: Vec<&String> = self.vars.keys().collect();
+                    keys.sort();
+                    for k in keys {
+                        let _ = writeln!(io::stdout(), "{k}='{}'", self.vars[k]);
+                    }
+                    self.last_status = 0;
+                    return Ok(Flow::None);
+                }
+                let mut i = 0;
+                while i < args.len() {
+                    let a = &args[i];
+                    if a == "--" {
+                        self.positional = args[i + 1..].to_vec();
+                        break;
+                    }
+                    if (a.starts_with('-') || a.starts_with('+')) && a.len() > 1 {
+                        let enable = a.starts_with('-');
+                        for ch in a[1..].chars() {
+                            match ch {
+                                'e' => self.opts.errexit = enable,
+                                'u' => self.opts.nounset = enable,
+                                'x' => self.opts.xtrace = enable,
+                                'f' => self.opts.noglob = enable,
+                                'n' => self.opts.noexec = enable,
+                                'v' => self.opts.verbose = enable,
+                                'a' => self.opts.allexport = enable,
+                                'C' => self.opts.noclobber = enable,
+                                _ => {
+                                    eprintln!("set: illegal option -- {ch}");
+                                    self.last_status = 2;
+                                    return Ok(Flow::None);
+                                }
+                            }
+                        }
+                        i += 1;
+                        continue;
+                    }
+                    self.positional = args[i..].to_vec();
+                    break;
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "exit" => {
+                let code = args
+                    .first()
+                    .and_then(|s| s.parse::<i32>().ok())
+                    .unwrap_or(self.last_status);
+                Ok(Flow::Exit(code))
+            }
+            "return" => {
+                let code = args
+                    .first()
+                    .and_then(|s| s.parse::<i32>().ok())
+                    .unwrap_or(self.last_status);
+                Ok(Flow::Return(code))
+            }
+            "break" => {
+                let n = args
+                    .first()
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(1)
+                    .max(1);
+                Ok(Flow::Break(n))
+            }
+            "continue" => {
+                let n = args
+                    .first()
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(1)
+                    .max(1);
+                Ok(Flow::Continue(n))
+            }
+            "eval" => {
+                let src = args.join(" ");
+                if src.trim().is_empty() {
+                    self.last_status = 0;
+                    return Ok(Flow::None);
+                }
+                self.eval_str(&src)
+            }
+            "." => {
+                let Some(file) = args.first() else {
+                    eprintln!(".: filename argument required");
+                    self.last_status = 2;
+                    return Ok(Flow::None);
+                };
+                let path = if file.contains('/') {
+                    PathBuf::from(file)
+                } else {
+                    self.find_in_path(file).unwrap_or_else(|| PathBuf::from(file))
+                };
+                let src = fs::read_to_string(&path)
+                    .map_err(|e| format!(".: {}: {e}", path.display()))?;
+                let flow = self.eval_str(&src)?;
+                match flow {
+                    Flow::Return(c) => {
+                        self.last_status = c;
+                        Ok(Flow::None)
+                    }
+                    other => Ok(other),
+                }
+            }
+            "read" => {
+                let mut raw_mode = false;
+                let mut i = 0;
+                while i < args.len() {
+                    match args[i].as_str() {
+                        "-r" => {
+                            raw_mode = true;
+                            i += 1;
+                        }
+                        "-p" => {
+                            if i + 1 < args.len() {
+                                eprint!("{}", args[i + 1]);
+                                let _ = io::stderr().flush();
+                                i += 2;
+                            } else {
+                                i += 1;
+                            }
+                        }
+                        _ => break,
+                    }
+                }
+                let var_names: Vec<&str> = if i < args.len() {
+                    args[i..].iter().map(String::as_str).collect()
+                } else {
+                    vec!["REPLY"]
+                };
+                let mut line = String::new();
+                let n = io::stdin()
+                    .lock()
+                    .read_line(&mut line)
+                    .unwrap_or(0);
+                if n == 0 {
+                    self.last_status = 1;
+                    return Ok(Flow::None);
+                }
+                if line.ends_with('\n') {
+                    line.pop();
+                    if line.ends_with('\r') {
+                        line.pop();
+                    }
+                }
+                let processed = if raw_mode {
+                    line
+                } else {
+                    line.replace("\\", "")
+                };
+                let ifs = self.get_var("IFS").unwrap_or_else(|| " \t\n".to_string());
+                if var_names.len() == 1 {
+                    let trimmed = processed.trim_matches(|c| ifs.contains(c));
+                    self.set_var(var_names[0], trimmed)?;
+                } else {
+                    let mut rest = processed.trim_start_matches(|c| ifs.contains(c));
+                    for (idx, &vn) in var_names.iter().enumerate() {
+                        if idx + 1 == var_names.len() {
+                            self.set_var(vn, rest.trim_end_matches(|c| ifs.contains(c)))?;
+                        } else if let Some(pos) = rest.find(|c| ifs.contains(c)) {
+                            self.set_var(vn, &rest[..pos])?;
+                            rest = rest[pos..].trim_start_matches(|c| ifs.contains(c));
+                        } else {
+                            self.set_var(vn, rest)?;
+                            rest = "";
+                        }
+                    }
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "wait" => {
+                if args.is_empty() {
+                    let pids = std::mem::take(&mut self.bg_pids);
+                    for pid in pids {
+                        let mut status: libc::c_int = 0;
+                        unsafe { libc::waitpid(pid, &mut status, 0) };
+                    }
+                    self.last_status = 0;
+                } else {
+                    let mut code = 0;
+                    for a in args {
+                        if let Ok(pid) = a.parse::<i32>() {
+                            let mut status: libc::c_int = 0;
+                            let r = unsafe { libc::waitpid(pid, &mut status, 0) };
+                            code = if r > 0 { wait_status_to_code(status) } else { 127 };
+                            self.bg_pids.retain(|&p| p != pid);
+                        }
+                    }
+                    self.last_status = code;
+                }
+                Ok(Flow::None)
+            }
+            "test" | "[" => {
+                let mut slice = args;
+                if name == "[" {
+                    if slice.last().map(String::as_str) != Some("]") {
+                        eprintln!("[: missing ]");
+                        self.last_status = 2;
+                        return Ok(Flow::None);
+                    }
+                    slice = &slice[..slice.len() - 1];
+                }
+                self.last_status = eval_test_builtin(slice);
+                Ok(Flow::None)
+            }
+            "umask" => {
+                if args.is_empty() {
+                    let cur = unsafe {
+                        let m = libc::umask(0);
+                        libc::umask(m);
+                        m
+                    };
+                    let _ = writeln!(io::stdout(), "{:04o}", cur);
+                    self.last_status = 0;
+                } else if let Ok(v) = u32::from_str_radix(&args[0], 8) {
+                    unsafe { libc::umask(v as libc::mode_t) };
+                    self.last_status = 0;
+                } else {
+                    eprintln!("umask: illegal mode: {}", args[0]);
+                    self.last_status = 1;
+                }
+                Ok(Flow::None)
+            }
+            "alias" => {
+                if args.is_empty() {
+                    let mut keys: Vec<&String> = self.aliases.keys().collect();
+                    keys.sort();
+                    for k in keys {
+                        let _ = writeln!(io::stdout(), "{k}='{}'", self.aliases[k]);
+                    }
+                } else {
+                    for a in args {
+                        if let Some((k, v)) = split_assignment(a) {
+                            self.aliases.insert(k, v);
+                        } else if let Some(v) = self.aliases.get(a) {
+                            let _ = writeln!(io::stdout(), "{a}='{v}'");
+                        } else {
+                            eprintln!("alias: {a}: not found");
+                            self.last_status = 1;
+                            return Ok(Flow::None);
+                        }
+                    }
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "unalias" => {
+                if args.first().map(String::as_str) == Some("-a") {
+                    self.aliases.clear();
+                } else {
+                    for a in args {
+                        self.aliases.remove(a);
+                    }
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "trap" => {
+                if args.is_empty() {
+                    for (sig, act) in &self.traps {
+                        let _ = writeln!(io::stdout(), "trap -- '{act}' {sig}");
+                    }
+                } else if args.len() >= 2 {
+                    let act = &args[0];
+                    for sig in &args[1..] {
+                        if act == "-" {
+                            self.traps.remove(sig);
+                        } else {
+                            self.traps.insert(sig.clone(), act.clone());
+                        }
+                    }
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "type" => {
+                let mut rc = 0;
+                for a in args {
+                    if is_builtin(a) {
+                        let _ = writeln!(io::stdout(), "{a} is a shell builtin");
+                    } else if self.funcs.contains_key(a) {
+                        let _ = writeln!(io::stdout(), "{a} is a shell function");
+                    } else if let Some(p) = self.find_in_path(a) {
+                        let _ = writeln!(io::stdout(), "{a} is {}", p.display());
+                    } else {
+                        eprintln!("{a}: not found");
+                        rc = 1;
+                    }
+                }
+                self.last_status = rc;
+                Ok(Flow::None)
+            }
+            "command" => {
+                let mut i = 0;
+                let mut force_path = false;
+                let mut describe = false;
+                while i < args.len() {
+                    match args[i].as_str() {
+                        "-p" => force_path = true,
+                        "-v" | "-V" => describe = true,
+                        "--" => {
+                            i += 1;
+                            break;
+                        }
+                        _ => break,
+                    }
+                    i += 1;
+                }
+                if i >= args.len() {
+                    self.last_status = 0;
+                    return Ok(Flow::None);
+                }
+                let target = &args[i];
+                if describe {
+                    if is_builtin(target) {
+                        let _ = writeln!(io::stdout(), "{target}");
+                        self.last_status = 0;
+                    } else if let Some(p) = self.find_in_path(target) {
+                        let _ = writeln!(io::stdout(), "{}", p.display());
+                        self.last_status = 0;
+                    } else {
+                        self.last_status = 127;
+                    }
+                    return Ok(Flow::None);
+                }
+                if !force_path && is_builtin(target) {
+                    return self.exec_builtin(target, &args[i + 1..]);
+                }
+                self.exec_external_or_applet(target, &args[i + 1..], &[], &[], force_path)
+            }
+            "exec" => {
+                let target = &args[0];
+                if let Some(p) = self.find_in_path(target) {
+                    let c_prog = CString::new(p.as_os_str().as_bytes()).unwrap();
+                    let mut c_args: Vec<CString> = args
+                        .iter()
+                        .map(|a| CString::new(a.as_str()).unwrap_or_else(|_| CString::new("").unwrap()))
+                        .collect();
+                    let mut ptrs: Vec<*const libc::c_char> =
+                        c_args.iter_mut().map(|s| s.as_ptr()).collect();
+                    ptrs.push(std::ptr::null());
+                    unsafe { libc::execv(c_prog.as_ptr(), ptrs.as_ptr()) };
+                    eprintln!("exec: {target}: {}", io::Error::last_os_error());
+                    return Ok(Flow::Exit(126));
+                }
+                eprintln!("exec: {target}: not found");
+                Ok(Flow::Exit(127))
+            }
+            _ => Ok(Flow::None),
+        }
+    }
+}
+
+pub fn is_builtin(name: &str) -> bool {
+    matches!(
+        name,
+        ":" | "."
+            | "["
+            | "alias"
+            | "break"
+            | "cd"
+            | "command"
+            | "continue"
+            | "echo"
+            | "eval"
+            | "exec"
+            | "exit"
+            | "export"
+            | "false"
+            | "local"
+            | "pwd"
+            | "read"
+            | "readonly"
+            | "return"
+            | "set"
+            | "shift"
+            | "test"
+            | "trap"
+            | "true"
+            | "type"
+            | "umask"
+            | "unalias"
+            | "unset"
+            | "wait"
+    )
+}
+
+struct RedirGuard {
+    saved: Vec<(RawFd, Option<RawFd>)>,
+}
+
+impl Drop for RedirGuard {
+    fn drop(&mut self) {
+        let _ = io::stdout().flush();
+        let _ = io::stderr().flush();
+        for &(orig, backup) in self.saved.iter().rev() {
+            if let Some(b) = backup {
+                unsafe {
+                    libc::dup2(b, orig);
+                    libc::close(b);
+                }
+            } else {
+                unsafe { libc::close(orig) };
+            }
+        }
+    }
+}
+
+fn dup_and_close(src: RawFd, dst: RawFd) -> Result<(), String> {
+    if src != dst {
+        if unsafe { libc::dup2(src, dst) } < 0 {
+            unsafe { libc::close(src) };
+            return Err(format!("dup2: {}", io::Error::last_os_error()));
+        }
+        unsafe { libc::close(src) };
+    }
+    Ok(())
+}
+
+fn feed_string_to_fd(text: &str, target_fd: RawFd) -> Result<(), String> {
+    let mut fds = [0i32; 2];
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+        return Err(format!("pipe: {}", io::Error::last_os_error()));
+    }
+    let bytes = text.as_bytes();
+    unsafe {
+        libc::write(fds[1], bytes.as_ptr() as *const libc::c_void, bytes.len());
+        libc::close(fds[1]);
+    }
+    dup_and_close(fds[0], target_fd)
+}
+
+fn wait_status_to_code(status: libc::c_int) -> i32 {
+    if libc::WIFEXITED(status) {
+        libc::WEXITSTATUS(status)
+    } else if libc::WIFSIGNALED(status) {
+        128 + libc::WTERMSIG(status)
+    } else {
+        1
+    }
+}
+
+fn is_executable(p: &Path) -> bool {
+    fs::metadata(p)
+        .map(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
+        .unwrap_or(false)
+}
+
+/// Lightweight POSIX `test` / `[` evaluator built directly into `rosh`.
+fn eval_test_builtin(args: &[String]) -> i32 {
+    let res = match args {
+        [] => false,
+        [s] => !s.is_empty(),
+        [op, a] if op == "!" => return if eval_test_builtin(&args[1..]) == 0 { 1 } else { 0 },
+        [op, a] => match op.as_str() {
+            "-z" => a.is_empty(),
+            "-n" => !a.is_empty(),
+            "-e" => Path::new(a).exists(),
+            "-f" => fs::metadata(a).map(|m| m.is_file()).unwrap_or(false),
+            "-d" => fs::metadata(a).map(|m| m.is_dir()).unwrap_or(false),
+            "-L" | "-h" => fs::symlink_metadata(a)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false),
+            "-s" => fs::metadata(a).map(|m| m.len() > 0).unwrap_or(false),
+            "-r" => unsafe {
+                CString::new(a.as_str())
+                    .map(|c| libc::access(c.as_ptr(), libc::R_OK) == 0)
+                    .unwrap_or(false)
+            },
+            "-w" => unsafe {
+                CString::new(a.as_str())
+                    .map(|c| libc::access(c.as_ptr(), libc::W_OK) == 0)
+                    .unwrap_or(false)
+            },
+            "-x" => unsafe {
+                CString::new(a.as_str())
+                    .map(|c| libc::access(c.as_ptr(), libc::X_OK) == 0)
+                    .unwrap_or(false)
+            },
+            _ => return 2,
+        },
+        [a, op, b] => match op.as_str() {
+            "=" | "==" => a == b,
+            "!=" => a != b,
+            "-eq" => a.parse::<i64>().ok() == b.parse::<i64>().ok() && a.parse::<i64>().is_ok(),
+            "-ne" => a.parse::<i64>().ok() != b.parse::<i64>().ok(),
+            "-lt" => a.parse::<i64>().ok().zip(b.parse::<i64>().ok()).map(|(x, y)| x < y).unwrap_or(false),
+            "-le" => a.parse::<i64>().ok().zip(b.parse::<i64>().ok()).map(|(x, y)| x <= y).unwrap_or(false),
+            "-gt" => a.parse::<i64>().ok().zip(b.parse::<i64>().ok()).map(|(x, y)| x > y).unwrap_or(false),
+            "-ge" => a.parse::<i64>().ok().zip(b.parse::<i64>().ok()).map(|(x, y)| x >= y).unwrap_or(false),
+            _ => return 2,
+        },
+        _ => {
+            if args[0] == "!" {
+                return if eval_test_builtin(&args[1..]) == 0 { 1 } else { 0 };
+            }
+            if let Some(pos) = args.iter().position(|s| s == "-o") {
+                return if eval_test_builtin(&args[..pos]) == 0 || eval_test_builtin(&args[pos + 1..]) == 0 {
+                    0
+                } else {
+                    1
+                };
+            }
+            if let Some(pos) = args.iter().position(|s| s == "-a") {
+                return if eval_test_builtin(&args[..pos]) == 0 && eval_test_builtin(&args[pos + 1..]) == 0 {
+                    0
+                } else {
+                    1
+                };
+            }
+            return 2;
+        }
+    };
+    let _ = io::stdout().as_raw_fd();
+    if res { 0 } else { 1 }
+}
