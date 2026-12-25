@@ -866,6 +866,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     i += 1;
                     continue;
                 }
+                if s.starts_with("--") {
+                    eprintln!("ls: unrecognized option `{s}'");
+                    return usage();
+                }
             }
             if b.len() > 1 && b[0] == b'-' {
                 let mut j = 1;
@@ -936,7 +940,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                         b'w' | b'v' => opts.name_escape = NameEscape::Raw,
                         b'B' => opts.name_escape = NameEscape::Octal,
                         b'b' => opts.name_escape = NameEscape::CEscape,
-                        _ => return usage(),
+                        other => {
+                            eprintln!("ls: illegal option -- {}", other as char);
+                            return usage();
+                        }
                     }
                     j += 1;
                 }
