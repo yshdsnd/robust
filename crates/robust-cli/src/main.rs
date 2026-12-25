@@ -82,6 +82,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("date", "system", false, EXT_JSON_HELP),
     #[cfg(feature = "df")]
     applet("df", "file", false, EXT_JSON_HELP),
+    #[cfg(feature = "diff")]
+    applet("diff", "text", false, &["--color", "--json", "--help"]),
     #[cfg(feature = "dirname")]
     applet("dirname", "path", true, &[]),
     #[cfg(feature = "domainname")]
@@ -174,6 +176,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("nproc", "system", false, EXT_JSON_HELP),
     #[cfg(feature = "paste")]
     applet("paste", "text", false, &[]),
+    #[cfg(feature = "patch")]
+    applet("patch", "text", false, &[]),
     #[cfg(feature = "pathchk")]
     applet("pathchk", "path", false, &[]),
     #[cfg(feature = "pkill")]
@@ -339,6 +343,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "date" => Some(cmd_date::run(args)),
         #[cfg(feature = "df")]
         "df" => Some(cmd_df::run(args)),
+        #[cfg(feature = "diff")]
+        "diff" => Some(cmd_diff::run(args)),
         #[cfg(feature = "dirname")]
         "dirname" => Some(cmd_dirname::run(args)),
         #[cfg(feature = "domainname")]
@@ -431,6 +437,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "nproc" => Some(cmd_nproc::run(args)),
         #[cfg(feature = "paste")]
         "paste" => Some(cmd_paste::run(args)),
+        #[cfg(feature = "patch")]
+        "patch" => Some(cmd_patch::run(args)),
         #[cfg(feature = "pathchk")]
         "pathchk" => Some(cmd_pathchk::run(args)),
         #[cfg(feature = "pkill")]

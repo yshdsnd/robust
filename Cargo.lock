@@ -139,6 +139,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-diff"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-dirname"
 version = "0.1.0"
 dependencies = [
@@ -440,6 +447,10 @@ version = "0.1.0"
 dependencies = [
  "robust-core",
 ]
+
+[[package]]
+name = "cmd-patch"
+version = "0.1.0"
 
 [[package]]
 name = "cmd-pathchk"
@@ -805,6 +816,7 @@ dependencies = [
  "cmd-cut",
  "cmd-date",
  "cmd-df",
+ "cmd-diff",
  "cmd-dirname",
  "cmd-domainname",
  "cmd-du",
@@ -845,6 +857,7 @@ dependencies = [
  "cmd-nologin",
  "cmd-nproc",
  "cmd-paste",
+ "cmd-patch",
  "cmd-pathchk",
  "cmd-pkill",
  "cmd-printenv",
