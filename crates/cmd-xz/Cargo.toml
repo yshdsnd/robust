@@ -1,0 +1,13 @@
+[package]
+name = "cmd-xz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "xz"
+path = "src/main.rs"
+
+[dependencies]
+lzma-rs = "0.3"
+robust-core = { path = "../robust-core" }

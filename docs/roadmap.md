@@ -15,9 +15,9 @@
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 31 | 0 | 31 |
-| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 14 | 0 | 20 |
+| **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 20 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **107** | **0** | **121** |
+| **合計** | | **113** | **0** | **121** |
 
 ---
 
@@ -168,12 +168,12 @@
 | ✅ | `sed` | G1 | `/usr/src/usr.bin/sed` | ○ | FreeBSD `-i ""` / `-i .bak` 方言・BRE/ERE・後方参照 `\1`〜`\9`/`&`・アドレス範囲・`s`/`d`/`D`/`p`/`P`/`q`/`Q`/`a`/`i`/`c`/`y`/`=`/`n`/`N`/`h`/`H`/`g`/`G`/`x`/`{}`/`:`/`b`/`t`/`T`/`r`/`w`・Capsicum |
 | ✅ | `diff` | G1 | `/usr/src/usr.bin/diff` | ○ | Myers O(ND)・unified(`-u`/`-U`)/context(`-c`/`-C`)/normal/brief(`-q`)/`-s`/`-i`/`-b`/`-w`/`-B`/`-r`/`-N`/`-a`/`-L`・`--color`/`--json` |
 | ✅ | `patch` | G2 | `/usr/src/usr.bin/patch` | ○ | unified/normal パッチ適用・オフセット探索＆ファジーマッチ(`-F`)・`-p`/`-i`/`-o`/`-d`/`-R`/`-N`/`-C`/`-b`/`-z`/`-E`/`-s` |
-| ⬜ | `compress` (`uncompress`) | G2 | `/usr/src/usr.bin/compress` | ○ | LZW 圧縮 |
-| ⬜ | `gzip` (`gunzip`, `zcat`) | G2 | `/usr/src/usr.bin/gzip` | ○ | Rust クレート活用で完全静的化 |
-| ⬜ | `bzip2` (`bunzip2`) | G2 | `/usr/src/usr.bin/bzip2` | - | Rust クレート活用 |
-| ⬜ | `xz` (`unxz`) | G2 | `/usr/src/usr.bin/xz` | - | Rust クレート活用 |
-| ⬜ | `zstd` (`unzstd`) | G2 | `/usr/src/usr.bin/zstd` | - | Rust クレート活用 |
-| ⬜ | `tar` | G2 | `/usr/src/usr.bin/tar` | ○ | アーカイブ作成・展開 |
+| ✅ | `compress` (`uncompress`) | G2 | `/usr/src/usr.bin/compress` | ○ | 自前 Pure Rust UNIX LZW (`.Z`)・`-b`/`-c`/`-d`/`-f`/`-v`・Capsicum |
+| ✅ | `gzip` (`gunzip`, `zcat`) | G2 | `/usr/src/usr.bin/gzip` | ○ | Pure Rust `flate2` (`miniz_oxide`)・`-1`〜`-9`/`-c`/`-d`/`-f`/`-k`/`-t`/`-v`・Capsicum |
+| ✅ | `bzip2` (`bunzip2`, `bzcat`) | G2 | `/usr/src/usr.bin/bzip2` | - | Pure Rust `bzip2` (`libbz2-rs-sys`)・`-1`〜`-9`/`-c`/`-d`/`-f`/`-k`/`-t`/`-v`・Capsicum |
+| ✅ | `xz` (`unxz`, `xzcat`) | G2 | `/usr/src/usr.bin/xz` | - | Pure Rust `lzma-rs`・`-c`/`-d`/`-f`/`-k`/`-t`/`-v`・Capsicum |
+| ✅ | `zstd` (`unzstd`, `zstdcat`) | G2 | `/usr/src/usr.bin/zstd` | - | Pure Rust `ruzstd`・`-c`/`-d`/`-f`/`-k`/`-o`/`-t`/`-v`/`--rm`・Capsicum |
+| ✅ | `tar` | G2 | `/usr/src/usr.bin/tar` | ○ | Pure Rust `tar`・BSD/POSIX 引数・`-c`/`-x`/`-t`/`-f`/`-C`/`-v`/`-z`/`-j`/`-J`/`--zstd`/`-a`/`--strip-components`・展開時マジック自動判別 |
 | ✅ | `ncal` (`cal`) | G1 | `/usr/src/usr.bin/ncal` | ○ | `-3`/`-C`/`-j`/`-M`/`-S`/`-y`・`cal` 横並び/`ncal` 縦並び・`LC_TIME` ロケール対応 |
 | ✅ | `ts` | G1 | `/usr/src/usr.bin/ts` | - | `[format]`・`-i`/`-s`/`-m`・`%.S` マイクロ秒展開・`LC_TIME`・Capsicum |
 | ✅ | `vis` / `unvis` | G1 | `/usr/src/usr.bin/vis` | - | `-c`/`-h`（HTTP URL）/`-l`/`-n`/`-o`/`-t`/`-w`・`unvis` 統合・Capsicum |

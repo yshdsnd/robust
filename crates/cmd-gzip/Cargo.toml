@@ -1,0 +1,13 @@
+[package]
+name = "cmd-gzip"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "gzip"
+path = "src/main.rs"
+
+[dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+robust-core = { path = "../robust-core" }

@@ -12,6 +12,7 @@ path = "src/main.rs"
 default = [
     "basename",
     "bintrans",
+    "bzip2",
     "cat",
     "chflags",
     "chmod",
@@ -22,6 +23,7 @@ default = [
     "colrm",
     "column",
     "comm",
+    "compress",
     "cp",
     "csplit",
     "cut",
@@ -45,6 +47,7 @@ default = [
     "getent",
     "getopt",
     "grep",
+    "gzip",
     "head",
     "hexdump",
     "hostname",
@@ -96,6 +99,7 @@ default = [
     "sync",
     "tabs",
     "tail",
+    "tar",
     "tee",
     "test",
     "time",
@@ -116,10 +120,13 @@ default = [
     "which",
     "xargs",
     "xinstall",
+    "xz",
     "yes",
+    "zstd",
 ]
 basename = ["dep:cmd-basename"]
 bintrans = ["dep:cmd-bintrans"]
+bzip2 = ["dep:cmd-bzip2"]
 cat = ["dep:cmd-cat"]
 chflags = ["dep:cmd-chflags"]
 chmod = ["dep:cmd-chmod"]
@@ -130,6 +137,7 @@ col = ["dep:cmd-col"]
 colrm = ["dep:cmd-colrm"]
 column = ["dep:cmd-column"]
 comm = ["dep:cmd-comm"]
+compress = ["dep:cmd-compress"]
 cp = ["dep:cmd-cp"]
 csplit = ["dep:cmd-csplit"]
 cut = ["dep:cmd-cut"]
@@ -153,6 +161,7 @@ getconf = ["dep:cmd-getconf"]
 getent = ["dep:cmd-getent"]
 getopt = ["dep:cmd-getopt"]
 grep = ["dep:cmd-grep"]
+gzip = ["dep:cmd-gzip"]
 head = ["dep:cmd-head"]
 hexdump = ["dep:cmd-hexdump"]
 hostname = ["dep:cmd-hostname"]
@@ -204,6 +213,7 @@ stty = ["dep:cmd-stty"]
 sync = ["dep:cmd-sync"]
 tabs = ["dep:cmd-tabs"]
 tail = ["dep:cmd-tail"]
+tar = ["dep:cmd-tar"]
 tee = ["dep:cmd-tee"]
 test = ["dep:cmd-test"]
 time = ["dep:cmd-time"]
@@ -224,12 +234,15 @@ wc = ["dep:cmd-wc"]
 which = ["dep:cmd-which"]
 xargs = ["dep:cmd-xargs"]
 xinstall = ["dep:cmd-xinstall"]
+xz = ["dep:cmd-xz"]
 yes = ["dep:cmd-yes"]
+zstd = ["dep:cmd-zstd"]
 
 [dependencies]
 robust-core = { path = "../robust-core" }
 cmd-basename = { path = "../cmd-basename", optional = true }
 cmd-bintrans = { path = "../cmd-bintrans", optional = true }
+cmd-bzip2 = { path = "../cmd-bzip2", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
 cmd-chflags = { path = "../cmd-chflags", optional = true }
 cmd-chmod = { path = "../cmd-chmod", optional = true }
@@ -240,6 +253,7 @@ cmd-col = { path = "../cmd-col", optional = true }
 cmd-colrm = { path = "../cmd-colrm", optional = true }
 cmd-column = { path = "../cmd-column", optional = true }
 cmd-comm = { path = "../cmd-comm", optional = true }
+cmd-compress = { path = "../cmd-compress", optional = true }
 cmd-cp = { path = "../cmd-cp", optional = true }
 cmd-csplit = { path = "../cmd-csplit", optional = true }
 cmd-cut = { path = "../cmd-cut", optional = true }
@@ -263,6 +277,7 @@ cmd-getconf = { path = "../cmd-getconf", optional = true }
 cmd-getent = { path = "../cmd-getent", optional = true }
 cmd-getopt = { path = "../cmd-getopt", optional = true }
 cmd-grep = { path = "../cmd-grep", optional = true }
+cmd-gzip = { path = "../cmd-gzip", optional = true }
 cmd-head = { path = "../cmd-head", optional = true }
 cmd-hexdump = { path = "../cmd-hexdump", optional = true }
 cmd-hostname = { path = "../cmd-hostname", optional = true }
@@ -314,6 +329,7 @@ cmd-stty = { path = "../cmd-stty", optional = true }
 cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-tabs = { path = "../cmd-tabs", optional = true }
 cmd-tail = { path = "../cmd-tail", optional = true }
+cmd-tar = { path = "../cmd-tar", optional = true }
 cmd-tee = { path = "../cmd-tee", optional = true }
 cmd-test = { path = "../cmd-test", optional = true }
 cmd-time = { path = "../cmd-time", optional = true }
@@ -334,4 +350,6 @@ cmd-wc = { path = "../cmd-wc", optional = true }
 cmd-which = { path = "../cmd-which", optional = true }
 cmd-xargs = { path = "../cmd-xargs", optional = true }
 cmd-xinstall = { path = "../cmd-xinstall", optional = true }
+cmd-xz = { path = "../cmd-xz", optional = true }
 cmd-yes = { path = "../cmd-yes", optional = true }
+cmd-zstd = { path = "../cmd-zstd", optional = true }

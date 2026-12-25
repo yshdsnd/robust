@@ -45,6 +45,12 @@ const APPLETS: &[AppletInfo] = &[
     applet("basename", "path", true, &[]),
     #[cfg(feature = "bintrans")]
     applet("bintrans", "encode", true, &[]),
+    #[cfg(feature = "bzip2")]
+    applet("bunzip2", "archive", true, &[]),
+    #[cfg(feature = "bzip2")]
+    applet("bzcat", "archive", true, &[]),
+    #[cfg(feature = "bzip2")]
+    applet("bzip2", "archive", true, &[]),
     #[cfg(feature = "ncal")]
     applet("cal", "misc", false, &[]),
     #[cfg(feature = "cat")]
@@ -69,6 +75,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("column", "text", false, &[]),
     #[cfg(feature = "comm")]
     applet("comm", "text", false, &[]),
+    #[cfg(feature = "compress")]
+    applet("compress", "archive", true, &[]),
     #[cfg(feature = "cp")]
     applet("cp", "file", false, &[]),
     #[cfg(feature = "csplit")]
@@ -126,6 +134,10 @@ const APPLETS: &[AppletInfo] = &[
     applet("grep", "text", true, &["--json", "--color", "--help"]),
     #[cfg(feature = "id")]
     applet("groups", "system", false, &[]),
+    #[cfg(feature = "gzip")]
+    applet("gunzip", "archive", true, &[]),
+    #[cfg(feature = "gzip")]
+    applet("gzip", "archive", true, &[]),
     #[cfg(feature = "hexdump")]
     applet("hd", "misc", true, &[]),
     #[cfg(feature = "head")]
@@ -264,6 +276,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("tabs", "system", false, &[]),
     #[cfg(feature = "tail")]
     applet("tail", "text", true, EXT_COLOR_HELP),
+    #[cfg(feature = "tar")]
+    applet("tar", "archive", false, &[]),
     #[cfg(feature = "tee")]
     applet("tee", "text", true, &[]),
     #[cfg(feature = "test")]
@@ -293,6 +307,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("tty", "system", false, &[]),
     #[cfg(feature = "uname")]
     applet("uname", "system", false, EXT_JSON_HELP),
+    #[cfg(feature = "compress")]
+    applet("uncompress", "archive", true, &[]),
     #[cfg(feature = "unexpand")]
     applet("unexpand", "text", true, EXT_UNICODE_HELP),
     #[cfg(feature = "uniq")]
@@ -301,6 +317,10 @@ const APPLETS: &[AppletInfo] = &[
     applet("unlink", "file", false, &[]),
     #[cfg(feature = "vis")]
     applet("unvis", "encode", true, &[]),
+    #[cfg(feature = "xz")]
+    applet("unxz", "archive", true, &[]),
+    #[cfg(feature = "zstd")]
+    applet("unzstd", "archive", true, &[]),
     #[cfg(feature = "bintrans")]
     applet("uudecode", "encode", true, &[]),
     #[cfg(feature = "bintrans")]
@@ -317,8 +337,18 @@ const APPLETS: &[AppletInfo] = &[
     applet("whoami", "system", false, &[]),
     #[cfg(feature = "xargs")]
     applet("xargs", "process", false, &[]),
+    #[cfg(feature = "xz")]
+    applet("xz", "archive", true, &[]),
+    #[cfg(feature = "xz")]
+    applet("xzcat", "archive", true, &[]),
     #[cfg(feature = "yes")]
     applet("yes", "misc", true, &[]),
+    #[cfg(feature = "gzip")]
+    applet("zcat", "archive", true, &[]),
+    #[cfg(feature = "zstd")]
+    applet("zstd", "archive", true, &[]),
+    #[cfg(feature = "zstd")]
+    applet("zstdcat", "archive", true, &[]),
 ];
 
 fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
@@ -335,6 +365,12 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "basename" => Some(cmd_basename::run(args)),
         #[cfg(feature = "bintrans")]
         "bintrans" => Some(cmd_bintrans::run(args)),
+        #[cfg(feature = "bzip2")]
+        "bunzip2" => Some(cmd_bzip2::run_bunzip2(args)),
+        #[cfg(feature = "bzip2")]
+        "bzcat" => Some(cmd_bzip2::run_bzcat(args)),
+        #[cfg(feature = "bzip2")]
+        "bzip2" => Some(cmd_bzip2::run(args)),
         #[cfg(feature = "ncal")]
         "cal" => Some(cmd_ncal::run_cal(args)),
         #[cfg(feature = "cat")]
@@ -359,6 +395,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "column" => Some(cmd_column::run(args)),
         #[cfg(feature = "comm")]
         "comm" => Some(cmd_comm::run(args)),
+        #[cfg(feature = "compress")]
+        "compress" => Some(cmd_compress::run(args)),
         #[cfg(feature = "cp")]
         "cp" => Some(cmd_cp::run(args)),
         #[cfg(feature = "csplit")]
@@ -411,6 +449,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "grep" => Some(cmd_grep::run(args)),
         #[cfg(feature = "id")]
         "groups" => Some(cmd_id::run_groups(args)),
+        #[cfg(feature = "gzip")]
+        "gunzip" => Some(cmd_gzip::run_gunzip(args)),
+        #[cfg(feature = "gzip")]
+        "gzip" => Some(cmd_gzip::run(args)),
         #[cfg(feature = "hexdump")]
         "hd" => Some(cmd_hexdump::run_hd(args)),
         #[cfg(feature = "head")]
@@ -549,6 +591,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "tabs" => Some(cmd_tabs::run(args)),
         #[cfg(feature = "tail")]
         "tail" => Some(cmd_tail::run(args)),
+        #[cfg(feature = "tar")]
+        "tar" => Some(cmd_tar::run(args)),
         #[cfg(feature = "tee")]
         "tee" => Some(cmd_tee::run(args)),
         #[cfg(feature = "test")]
@@ -573,6 +617,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "tty" => Some(cmd_tty::run(args)),
         #[cfg(feature = "uname")]
         "uname" => Some(cmd_uname::run(args)),
+        #[cfg(feature = "compress")]
+        "uncompress" => Some(cmd_compress::run_uncompress(args)),
         #[cfg(feature = "unexpand")]
         "unexpand" => Some(cmd_unexpand::run(args)),
         #[cfg(feature = "uniq")]
@@ -581,6 +627,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "unlink" => Some(cmd_rm::run_unlink(args)),
         #[cfg(feature = "vis")]
         "unvis" => Some(cmd_vis::run_unvis(args)),
+        #[cfg(feature = "xz")]
+        "unxz" => Some(cmd_xz::run_unxz(args)),
+        #[cfg(feature = "zstd")]
+        "unzstd" => Some(cmd_zstd::run_unzstd(args)),
         #[cfg(feature = "bintrans")]
         "uudecode" => Some(cmd_bintrans::run_uudecode(args, false)),
         #[cfg(feature = "bintrans")]
@@ -597,8 +647,18 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "whoami" => Some(cmd_id::run_whoami(args)),
         #[cfg(feature = "xargs")]
         "xargs" => Some(cmd_xargs::run(args)),
+        #[cfg(feature = "xz")]
+        "xz" => Some(cmd_xz::run(args)),
+        #[cfg(feature = "xz")]
+        "xzcat" => Some(cmd_xz::run_xzcat(args)),
         #[cfg(feature = "yes")]
         "yes" => Some(cmd_yes::run(args)),
+        #[cfg(feature = "gzip")]
+        "zcat" => Some(cmd_gzip::run_zcat(args)),
+        #[cfg(feature = "zstd")]
+        "zstd" => Some(cmd_zstd::run(args)),
+        #[cfg(feature = "zstd")]
+        "zstdcat" => Some(cmd_zstd::run_zstdcat(args)),
         _ => None,
     }
 }
