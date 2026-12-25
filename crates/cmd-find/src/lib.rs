@@ -79,6 +79,7 @@ struct GlobalOpts {
     depth_first: bool,
     xdev: bool,
     sorted: bool,
+    xargs_safe: bool,
     max_depth: Option<usize>,
     min_depth: usize,
     json: bool,
@@ -94,12 +95,14 @@ struct EvalCtx {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: find [-H | -L | -P] [-Edhsx] path ... [expression]");
+    eprintln!("usage: find [-H | -L | -P] [-EXdsx] [-f path] path ... [expression]");
+    eprintln!("       find [-H | -L | -P] [-EXdsx] -f path [path ...] [expression]");
     ExitCode::FAILURE
 }
 
 fn print_help() {
-    println!("usage: find [-H | -L | -P] [-Edhsx] path ... [expression]");
+    println!("usage: find [-H | -L | -P] [-EXdsx] [-f path] path ... [expression]");
+    println!("       find [-H | -L | -P] [-EXdsx] -f path [path ...] [expression]");
     println!();
     println!("ROBUST extensions:");
     println!("  --json    Output matching entries as JSON");
@@ -559,6 +562,14 @@ fn walk(
     }
 
     let visit = |ctx: &mut EvalCtx| {
+        if opts.xargs_safe {
+            let ps = path.to_string_lossy();
+            if ps.chars().any(|c| matches!(c, ' ' | '\t' | '\n' | '\'' | '"' | '\\')) {
+                eprintln!("find: {ps}: illegal path");
+                ctx.had_err = true;
+                return;
+            }
+        }
         if depth >= opts.min_depth {
             ctx.pruned = false;
             let matched = eval_expr(expr, path, &meta, ctx);
@@ -608,15 +619,21 @@ pub fn run(args: &[OsString]) -> ExitCode {
         depth_first: false,
         xdev: false,
         sorted: false,
+        xargs_safe: false,
         max_depth: None,
         min_depth: 0,
         json: false,
         has_action: false,
     };
 
+    let mut paths: Vec<PathBuf> = Vec::new();
     let mut i = 0;
     while i < args.len() {
         let s = args[i].to_string_lossy();
+        if s == "--" {
+            i += 1;
+            break;
+        }
         if s == "--help" {
             print_help();
             return ExitCode::SUCCESS;
@@ -626,29 +643,50 @@ pub fn run(args: &[OsString]) -> ExitCode {
             i += 1;
             continue;
         }
-        if s.starts_with('-') && s.len() > 1 && !s.starts_with("--") {
-            let valid_pre = s[1..].bytes().all(|b| matches!(b, b'H' | b'L' | b'P' | b'E' | b'd' | b's' | b'x'));
-            if valid_pre {
-                for b in s[1..].bytes() {
-                    match b {
-                        b'H' => opts.symlink_mode = SymlinkMode::CommandLine,
-                        b'L' => opts.symlink_mode = SymlinkMode::Logical,
-                        b'P' => opts.symlink_mode = SymlinkMode::Physical,
-                        b'd' => opts.depth_first = true,
-                        b's' => opts.sorted = true,
-                        b'x' => opts.xdev = true,
-                        b'E' => {}
-                        _ => unreachable!(),
+        if s.starts_with("--") {
+            eprintln!("find: unrecognized option `{s}'");
+            return usage();
+        }
+        if s.starts_with('-') && s.len() > 1 {
+            let bytes = s.as_bytes();
+            let mut j = 1;
+            while j < bytes.len() {
+                match bytes[j] {
+                    b'H' => opts.symlink_mode = SymlinkMode::CommandLine,
+                    b'L' => opts.symlink_mode = SymlinkMode::Logical,
+                    b'P' => opts.symlink_mode = SymlinkMode::Physical,
+                    b'X' => opts.xargs_safe = true,
+                    b'd' => opts.depth_first = true,
+                    b's' => opts.sorted = true,
+                    b'x' => opts.xdev = true,
+                    b'E' => {}
+                    b'f' => {
+                        let p = if j + 1 < bytes.len() {
+                            PathBuf::from(&s[j + 1..])
+                        } else {
+                            i += 1;
+                            if i >= args.len() {
+                                eprintln!("find: option requires an argument -- f");
+                                return usage();
+                            }
+                            PathBuf::from(&args[i])
+                        };
+                        paths.push(p);
+                        break;
+                    }
+                    other => {
+                        eprintln!("find: illegal option -- {}", other as char);
+                        return usage();
                     }
                 }
-                i += 1;
-                continue;
+                j += 1;
             }
+            i += 1;
+            continue;
         }
         break;
     }
 
-    let mut paths: Vec<PathBuf> = Vec::new();
     while i < args.len() {
         let s = args[i].to_string_lossy();
         if s == "--json" {
@@ -664,7 +702,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     }
 
     if paths.is_empty() {
-        paths.push(PathBuf::from("."));
+        return usage();
     }
 
     let mut expr_tokens: Vec<String> = Vec::new();
@@ -747,7 +785,6 @@ pub fn run(args: &[OsString]) -> ExitCode {
         }
     }
 
-    let _ = usage;
     if ctx.had_err {
         ExitCode::FAILURE
     } else {

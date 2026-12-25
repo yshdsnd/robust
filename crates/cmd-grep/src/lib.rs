@@ -581,7 +581,10 @@ fn run_with_mode(args: &[OsString], default_mode: MatchMode) -> ExitCode {
                             }
                             break;
                         }
-                        _ => return usage(),
+                        other => {
+                            eprintln!("grep: illegal option -- {}", other as char);
+                            return usage();
+                        }
                     }
                     j += 1;
                 }
