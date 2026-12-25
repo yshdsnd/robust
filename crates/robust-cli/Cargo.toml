@@ -22,6 +22,7 @@ default = [
     "colrm",
     "column",
     "comm",
+    "cp",
     "csplit",
     "cut",
     "dirname",
@@ -51,6 +52,7 @@ default = [
     "mkdir",
     "mkfifo",
     "mktemp",
+    "mv",
     "nice",
     "nl",
     "nohup",
@@ -103,6 +105,7 @@ col = ["dep:cmd-col"]
 colrm = ["dep:cmd-colrm"]
 column = ["dep:cmd-column"]
 comm = ["dep:cmd-comm"]
+cp = ["dep:cmd-cp"]
 csplit = ["dep:cmd-csplit"]
 cut = ["dep:cmd-cut"]
 dirname = ["dep:cmd-dirname"]
@@ -132,6 +135,7 @@ md5 = ["dep:cmd-md5"]
 mkdir = ["dep:cmd-mkdir"]
 mkfifo = ["dep:cmd-mkfifo"]
 mktemp = ["dep:cmd-mktemp"]
+mv = ["dep:cmd-mv"]
 nice = ["dep:cmd-nice"]
 nl = ["dep:cmd-nl"]
 nohup = ["dep:cmd-nohup"]
@@ -186,6 +190,7 @@ cmd-col = { path = "../cmd-col", optional = true }
 cmd-colrm = { path = "../cmd-colrm", optional = true }
 cmd-column = { path = "../cmd-column", optional = true }
 cmd-comm = { path = "../cmd-comm", optional = true }
+cmd-cp = { path = "../cmd-cp", optional = true }
 cmd-csplit = { path = "../cmd-csplit", optional = true }
 cmd-cut = { path = "../cmd-cut", optional = true }
 cmd-dirname = { path = "../cmd-dirname", optional = true }
@@ -215,6 +220,7 @@ cmd-md5 = { path = "../cmd-md5", optional = true }
 cmd-mkdir = { path = "../cmd-mkdir", optional = true }
 cmd-mkfifo = { path = "../cmd-mkfifo", optional = true }
 cmd-mktemp = { path = "../cmd-mktemp", optional = true }
+cmd-mv = { path = "../cmd-mv", optional = true }
 cmd-nice = { path = "../cmd-nice", optional = true }
 cmd-nl = { path = "../cmd-nl", optional = true }
 cmd-nohup = { path = "../cmd-nohup", optional = true }

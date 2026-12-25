@@ -67,6 +67,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("column", "text", false, &[]),
     #[cfg(feature = "comm")]
     applet("comm", "text", false, &[]),
+    #[cfg(feature = "cp")]
+    applet("cp", "file", false, &[]),
     #[cfg(feature = "csplit")]
     applet("csplit", "text", false, &[]),
     #[cfg(feature = "cut")]
@@ -136,6 +138,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("mkfifo", "file", false, &[]),
     #[cfg(feature = "mktemp")]
     applet("mktemp", "file", false, &[]),
+    #[cfg(feature = "mv")]
+    applet("mv", "file", false, &[]),
     #[cfg(feature = "nice")]
     applet("nice", "process", false, &[]),
     #[cfg(feature = "nl")]
@@ -287,6 +291,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "column" => Some(cmd_column::run(args)),
         #[cfg(feature = "comm")]
         "comm" => Some(cmd_comm::run(args)),
+        #[cfg(feature = "cp")]
+        "cp" => Some(cmd_cp::run(args)),
         #[cfg(feature = "csplit")]
         "csplit" => Some(cmd_csplit::run(args)),
         #[cfg(feature = "cut")]
@@ -351,6 +357,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "mkfifo" => Some(cmd_mkfifo::run(args)),
         #[cfg(feature = "mktemp")]
         "mktemp" => Some(cmd_mktemp::run(args)),
+        #[cfg(feature = "mv")]
+        "mv" => Some(cmd_mv::run(args)),
         #[cfg(feature = "nice")]
         "nice" => Some(cmd_nice::run(args)),
         #[cfg(feature = "nl")]
