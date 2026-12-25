@@ -78,10 +78,16 @@ const APPLETS: &[AppletInfo] = &[
         true,
         &["--complement", "--output-delimiter", "--help"],
     ),
+    #[cfg(feature = "date")]
+    applet("date", "system", false, EXT_JSON_HELP),
+    #[cfg(feature = "df")]
+    applet("df", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "dirname")]
     applet("dirname", "path", true, &[]),
     #[cfg(feature = "domainname")]
     applet("domainname", "system", false, &[]),
+    #[cfg(feature = "du")]
+    applet("du", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "echo")]
     applet("echo", "misc", true, &[]),
     #[cfg(feature = "env")]
@@ -162,6 +168,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("pwait", "process", false, &[]),
     #[cfg(feature = "pwd")]
     applet("pwd", "path", false, &[]),
+    #[cfg(feature = "stat")]
+    applet("readlink", "path", false, &[]),
     #[cfg(feature = "realpath")]
     applet("realpath", "path", false, &["--relative-to", "--help"]),
     #[cfg(feature = "renice")]
@@ -198,6 +206,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("sleep", "process", true, &["--until", "--help"]),
     #[cfg(feature = "split")]
     applet("split", "text", false, &[]),
+    #[cfg(feature = "stat")]
+    applet("stat", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "cksum")]
     applet("sum", "hash", true, &[]),
     #[cfg(feature = "sync")]
@@ -297,10 +307,16 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "csplit" => Some(cmd_csplit::run(args)),
         #[cfg(feature = "cut")]
         "cut" => Some(cmd_cut::run(args)),
+        #[cfg(feature = "date")]
+        "date" => Some(cmd_date::run(args)),
+        #[cfg(feature = "df")]
+        "df" => Some(cmd_df::run(args)),
         #[cfg(feature = "dirname")]
         "dirname" => Some(cmd_dirname::run(args)),
         #[cfg(feature = "domainname")]
         "domainname" => Some(cmd_domainname::run(args)),
+        #[cfg(feature = "du")]
+        "du" => Some(cmd_du::run(args)),
         #[cfg(feature = "echo")]
         "echo" => Some(cmd_echo::run(args)),
         #[cfg(feature = "env")]
@@ -381,6 +397,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "pwait" => Some(cmd_pwait::run(args)),
         #[cfg(feature = "pwd")]
         "pwd" => Some(cmd_pwd::run(args)),
+        #[cfg(feature = "stat")]
+        "readlink" => Some(cmd_stat::run_readlink(args)),
         #[cfg(feature = "realpath")]
         "realpath" => Some(cmd_realpath::run(args)),
         #[cfg(feature = "renice")]
@@ -417,6 +435,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "sleep" => Some(cmd_sleep::run(args)),
         #[cfg(feature = "split")]
         "split" => Some(cmd_split::run(args)),
+        #[cfg(feature = "stat")]
+        "stat" => Some(cmd_stat::run(args)),
         #[cfg(feature = "cksum")]
         "sum" => Some(cmd_cksum::run_sum(args)),
         #[cfg(feature = "sync")]
