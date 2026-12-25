@@ -48,7 +48,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | ✅ | `head` / `tail` | `--color[=auto\|always\|never]`, `--help` | 複数ファイル時の `==> filename <==` ヘッダ色付け |
 | 🚧 | `grep` | `--json` (✅), `--color` (✅), `--help` (✅), `--parallel` (⬜) | マルチスレッド並列検索・マッチ行/位置の JSON 出力・カラー強調 |
 | ⬜ | `sort` | `--parallel` | 並列マージソート |
-| ⬜ | `diff` | `--color`, `--json` | カラー unified diff・差分ハンクの JSON 出力 |
+| ✅ | `diff` | `--color[=auto\|always\|never]`, `--json`, `--help` | カラー unified/normal diff・差分ハンクの JSON 出力 |
 
 ### パス・環境・ユーティリティ
 

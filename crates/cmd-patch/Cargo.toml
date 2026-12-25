@@ -1,0 +1,11 @@
+[package]
+name = "cmd-patch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "patch"
+path = "src/main.rs"
+
+[dependencies]

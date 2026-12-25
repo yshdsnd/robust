@@ -27,6 +27,7 @@ default = [
     "cut",
     "date",
     "df",
+    "diff",
     "dirname",
     "domainname",
     "du",
@@ -67,6 +68,7 @@ default = [
     "nologin",
     "nproc",
     "paste",
+    "patch",
     "pathchk",
     "pkill",
     "printenv",
@@ -125,6 +127,7 @@ csplit = ["dep:cmd-csplit"]
 cut = ["dep:cmd-cut"]
 date = ["dep:cmd-date"]
 df = ["dep:cmd-df"]
+diff = ["dep:cmd-diff"]
 dirname = ["dep:cmd-dirname"]
 domainname = ["dep:cmd-domainname"]
 du = ["dep:cmd-du"]
@@ -165,6 +168,7 @@ nohup = ["dep:cmd-nohup"]
 nologin = ["dep:cmd-nologin"]
 nproc = ["dep:cmd-nproc"]
 paste = ["dep:cmd-paste"]
+patch = ["dep:cmd-patch"]
 pathchk = ["dep:cmd-pathchk"]
 pkill = ["dep:cmd-pkill"]
 printenv = ["dep:cmd-printenv"]
@@ -225,6 +229,7 @@ cmd-csplit = { path = "../cmd-csplit", optional = true }
 cmd-cut = { path = "../cmd-cut", optional = true }
 cmd-date = { path = "../cmd-date", optional = true }
 cmd-df = { path = "../cmd-df", optional = true }
+cmd-diff = { path = "../cmd-diff", optional = true }
 cmd-dirname = { path = "../cmd-dirname", optional = true }
 cmd-domainname = { path = "../cmd-domainname", optional = true }
 cmd-du = { path = "../cmd-du", optional = true }
@@ -265,6 +270,7 @@ cmd-nohup = { path = "../cmd-nohup", optional = true }
 cmd-nologin = { path = "../cmd-nologin", optional = true }
 cmd-nproc = { path = "../cmd-nproc", optional = true }
 cmd-paste = { path = "../cmd-paste", optional = true }
+cmd-patch = { path = "../cmd-patch", optional = true }
 cmd-pathchk = { path = "../cmd-pathchk", optional = true }
 cmd-pkill = { path = "../cmd-pkill", optional = true }
 cmd-printenv = { path = "../cmd-printenv", optional = true }
