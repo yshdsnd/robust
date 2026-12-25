@@ -70,6 +70,14 @@ pub enum Flow {
     Exit(i32),
 }
 
+#[derive(Debug, Clone)]
+pub struct Job {
+    pub id: usize,
+    pub pid: i32,
+    pub cmd: String,
+    pub stopped: bool,
+}
+
 pub struct Shell {
     pub vars: HashMap<String, String>,
     pub exported: HashSet<String>,
@@ -84,6 +92,9 @@ pub struct Shell {
     pub last_status: i32,
     pub last_bg_pid: Option<i32>,
     pub bg_pids: Vec<i32>,
+    pub jobs: Vec<Job>,
+    pub next_job_id: usize,
+    pub interactive: bool,
     pub loop_depth: usize,
     pub func_depth: usize,
     pub applet_runner: Option<AppletRunner>,
@@ -129,6 +140,9 @@ impl Shell {
             last_status: 0,
             last_bg_pid: None,
             bg_pids: Vec::new(),
+            jobs: Vec::new(),
+            next_job_id: 1,
+            interactive: false,
             loop_depth: 0,
             func_depth: 0,
             applet_runner: None,
@@ -137,6 +151,38 @@ impl Shell {
             posix_sh_mode: false,
             history: Vec::new(),
         }
+    }
+
+    pub fn reap_jobs(&mut self) {
+        let mut i = 0;
+        while i < self.jobs.len() {
+            let pid = self.jobs[i].pid;
+            let mut status: libc::c_int = 0;
+            let r = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+            if r > 0 {
+                let job = self.jobs.remove(i);
+                self.bg_pids.retain(|&p| p != pid);
+                if self.interactive {
+                    eprintln!("[{}] Done    {}", job.id, job.cmd);
+                }
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn resolve_job_arg(&self, spec: Option<&str>) -> Option<usize> {
+        if self.jobs.is_empty() {
+            return None;
+        }
+        let Some(s) = spec else {
+            return Some(self.jobs.len() - 1);
+        };
+        let num_str = s.strip_prefix('%').unwrap_or(s);
+        if let Ok(jid) = num_str.parse::<usize>() {
+            return self.jobs.iter().position(|j| j.id == jid);
+        }
+        Some(self.jobs.len() - 1)
     }
 
     pub fn has_applet(&self, name: &str) -> bool {
@@ -386,6 +432,17 @@ impl Shell {
                 }
                 self.last_bg_pid = Some(pid);
                 self.bg_pids.push(pid);
+                let jid = self.next_job_id;
+                self.next_job_id += 1;
+                self.jobs.push(Job {
+                    id: jid,
+                    pid,
+                    cmd: "background job".to_string(),
+                    stopped: false,
+                });
+                if self.interactive {
+                    eprintln!("[{jid}] {pid}");
+                }
                 self.last_status = 0;
             } else {
                 let flow = self.exec_and_or(&item.and_or, in_cond)?;
@@ -1340,6 +1397,44 @@ impl Shell {
                 self.last_status = 0;
                 Ok(Flow::None)
             }
+            "jobs" => {
+                self.reap_jobs();
+                let mut out = io::stdout();
+                for j in &self.jobs {
+                    let st = if j.stopped { "Stopped" } else { "Running" };
+                    let _ = writeln!(out, "[{}] {:<8} {} ({})", j.id, st, j.cmd, j.pid);
+                }
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "fg" => {
+                let target_idx = self.resolve_job_arg(args.first().map(String::as_str));
+                let Some(idx) = target_idx else {
+                    eprintln!("fg: no current job");
+                    self.last_status = 1;
+                    return Ok(Flow::None);
+                };
+                let job = self.jobs.remove(idx);
+                unsafe { libc::kill(job.pid, libc::SIGCONT) };
+                let mut status: libc::c_int = 0;
+                unsafe { libc::waitpid(job.pid, &mut status, 0) };
+                self.bg_pids.retain(|&p| p != job.pid);
+                self.last_status = wait_status_to_code(status);
+                Ok(Flow::None)
+            }
+            "bg" => {
+                let target_idx = self.resolve_job_arg(args.first().map(String::as_str));
+                let Some(idx) = target_idx else {
+                    eprintln!("bg: no current job");
+                    self.last_status = 1;
+                    return Ok(Flow::None);
+                };
+                let pid = self.jobs[idx].pid;
+                self.jobs[idx].stopped = false;
+                unsafe { libc::kill(pid, libc::SIGCONT) };
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
             "wait" => {
                 if args.is_empty() {
                     let pids = std::mem::take(&mut self.bg_pids);
@@ -1567,9 +1662,9 @@ impl Shell {
 }
 
 pub const BUILTIN_NAMES: &[&str] = &[
-    ":", ".", "[", "alias", "break", "builtin", "cd", "command", "continue", "echo", "eval",
-    "exec", "exit", "export", "false", "history", "local", "pwd", "read", "readonly", "return",
-    "set", "shift", "test", "trap", "true", "type", "umask", "unalias", "unset", "wait",
+    ":", ".", "[", "alias", "bg", "break", "builtin", "cd", "command", "continue", "echo", "eval",
+    "exec", "exit", "export", "false", "fg", "history", "jobs", "local", "pwd", "read", "readonly",
+    "return", "set", "shift", "test", "trap", "true", "type", "umask", "unalias", "unset", "wait",
 ];
 
 pub fn is_builtin(name: &str) -> bool {
