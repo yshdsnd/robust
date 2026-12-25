@@ -46,15 +46,14 @@ enum Edit {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: diff [-abBiNqrsUw] [-c | -u | -C num | -U num] [-L label] file1 file2");
+    eprintln!("usage: diff [-abBiNqrsUw] [-c | -u | -C num | -U num] [-L label] [--color[=when]] file1 file2");
     ExitCode::from(2)
 }
 
 fn print_help() {
-    println!("usage: diff [-abBiNqrsUw] [-c | -u | -C num | -U num] [-L label] file1 file2");
+    println!("usage: diff [-abBiNqrsUw] [-c | -u | -C num | -U num] [-L label] [--color[=when]] file1 file2");
     println!();
     println!("ROBUST extensions:");
-    println!("  --color[=auto|always|never]  Colorize diff output");
     println!("  --json                       Output diff hunks as JSON");
     println!("  --help                       Display this help message");
 }

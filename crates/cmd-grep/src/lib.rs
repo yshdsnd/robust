@@ -57,12 +57,11 @@ fn usage() -> ExitCode {
 }
 
 fn print_help() {
-    println!("usage: grep [-EFGHhIiLlnopqRsvwx] [-A num] [-B num] [-C num]");
+    println!("usage: grep [-abcDEFGHhIiLlmnOopqRsUVvwxz] [-A num] [-B num] [-C num]");
     println!("       [-e pattern] [-f file] [-m num] [--color[=when]] [pattern] [file ...]");
     println!();
     println!("ROBUST extensions:");
     println!("  --json                       Output match records as JSON");
-    println!("  --color[=auto|always|never]  Highlight matching text");
     println!("  --help                       Display this help message");
 }
 

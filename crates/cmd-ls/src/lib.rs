@@ -41,25 +41,47 @@ enum ColorMode {
     Always,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NameEscape {
+    Raw,      // -w / -v
+    Question, // -q
+    Octal,    // -B
+    CEscape,  // -b
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GroupDirs {
+    None,
+    First,
+    Last,
+}
+
 struct Options {
     all: bool,             // -a
     almost_all: bool,      // -A
+    no_implicit_a: bool,   // -I
     dir_itself: bool,      // -d
     recursive: bool,       // -R
     follow_links: bool,    // -L
     follow_cmdline: bool,  // -H
+    no_follow: bool,       // -P
     layout: Layout,
     show_inode: bool,      // -i
     show_blocks: bool,     // -s
+    kilo_blocks: bool,     // -k
     numeric_ids: bool,     // -n
     human: bool,           // -h
+    thousands: bool,       // -,
     classify: bool,        // -F
     slash_dirs: bool,      // -p
     full_time: bool,       // -T
+    time_fmt: Option<String>, // -D format
     show_flags: bool,      // -o
     time_field: TimeField,
     sort_by: SortBy,
+    group_dirs: GroupDirs, // --group-directories=
     reverse: bool,         // -r
+    name_escape: NameEscape, // -q / -w / -B / -b / -v
     color: bool,
     json: bool,
 }
@@ -72,17 +94,16 @@ struct LsEntry {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: ls [-ACDFGHHLRSUWabcdfghilmnopqrstux1] [file ...]");
+    eprintln!("usage: ls [-ABCFGHILPRSTUWabcdfghiklmnopqrstuvwxy1,] [--color=when] [-D format] [--group-directories=] [file ...]");
     ExitCode::FAILURE
 }
 
 fn print_help() {
-    println!("usage: ls [-ACDFGHHLRSUWabcdfghilmnopqrstux1] [file ...]");
+    println!("usage: ls [-ABCFGHILPRSTUWabcdfghiklmnopqrstuvwxy1,] [--color=when] [-D format] [--group-directories=] [file ...]");
     println!();
     println!("ROBUST extensions:");
-    println!("  --json                       Output directory listing as JSON");
-    println!("  --color[=auto|always|never]  Colorize output by file type");
-    println!("  --help                       Display this help message");
+    println!("  --json    Output directory listing as JSON");
+    println!("  --help    Display this help message");
 }
 
 #[cfg(target_os = "freebsd")]
@@ -220,14 +241,75 @@ fn format_human(bytes: u64) -> String {
     }
 }
 
-fn format_time(sec: i64, now_sec: i64, full_time: bool) -> String {
+fn format_thousands(n: u64) -> String {
+    let s = n.to_string();
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (i, &b) in bytes.iter().enumerate() {
+        if i > 0 && (bytes.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(b as char);
+    }
+    out
+}
+
+fn format_name(name: &str, mode: NameEscape) -> String {
+    match mode {
+        NameEscape::Raw => name.to_string(),
+        NameEscape::Question => name
+            .chars()
+            .map(|c| if c.is_control() { '?' } else { c })
+            .collect(),
+        NameEscape::Octal => {
+            let mut out = String::with_capacity(name.len());
+            for c in name.chars() {
+                if c.is_control() {
+                    let mut buf = [0u8; 4];
+                    for &b in c.encode_utf8(&mut buf).as_bytes() {
+                        out.push_str(&format!("\\{:03o}", b));
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            out
+        }
+        NameEscape::CEscape => {
+            let mut out = String::with_capacity(name.len());
+            for c in name.chars() {
+                match c {
+                    '\x07' => out.push_str("\\a"),
+                    '\x08' => out.push_str("\\b"),
+                    '\x0c' => out.push_str("\\f"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    '\x0b' => out.push_str("\\v"),
+                    c if c.is_control() => {
+                        let mut buf = [0u8; 4];
+                        for &b in c.encode_utf8(&mut buf).as_bytes() {
+                            out.push_str(&format!("\\{:03o}", b));
+                        }
+                    }
+                    _ => out.push(c),
+                }
+            }
+            out
+        }
+    }
+}
+
+fn format_time(sec: i64, now_sec: i64, full_time: bool, custom_fmt: Option<&str>) -> String {
     let t = sec as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
         return sec.to_string();
     }
     let six_months = 180 * 86400;
-    let fmt = if full_time {
+    let fmt = if let Some(cf) = custom_fmt {
+        cf
+    } else if full_time {
         "%b %e %T %Y"
     } else if (now_sec - sec).abs() > six_months {
         "%b %e  %Y"
@@ -353,24 +435,32 @@ fn filetype_label(meta: &Metadata) -> &'static str {
 }
 
 fn sort_entries(entries: &mut [LsEntry], opts: &Options) {
-    match opts.sort_by {
-        SortBy::None => return,
-        SortBy::Name => entries.sort_by(|a, b| a.name.cmp(&b.name)),
-        SortBy::Size => entries.sort_by(|a, b| {
-            b.meta
+    if opts.sort_by == SortBy::None {
+        return;
+    }
+    entries.sort_by(|a, b| {
+        let dir_ord = match opts.group_dirs {
+            GroupDirs::None => std::cmp::Ordering::Equal,
+            GroupDirs::First => b.meta.is_dir().cmp(&a.meta.is_dir()),
+            GroupDirs::Last => a.meta.is_dir().cmp(&b.meta.is_dir()),
+        };
+        if dir_ord != std::cmp::Ordering::Equal {
+            return dir_ord;
+        }
+        let ord = match opts.sort_by {
+            SortBy::None => std::cmp::Ordering::Equal,
+            SortBy::Name => a.name.cmp(&b.name),
+            SortBy::Size => b
+                .meta
                 .size()
                 .cmp(&a.meta.size())
-                .then_with(|| a.name.cmp(&b.name))
-        }),
-        SortBy::Time => entries.sort_by(|a, b| {
-            entry_time(&b.meta, opts.time_field)
+                .then_with(|| a.name.cmp(&b.name)),
+            SortBy::Time => entry_time(&b.meta, opts.time_field)
                 .cmp(&entry_time(&a.meta, opts.time_field))
-                .then_with(|| a.name.cmp(&b.name))
-        }),
-    }
-    if opts.reverse {
-        entries.reverse();
-    }
+                .then_with(|| a.name.cmp(&b.name)),
+        };
+        if opts.reverse { ord.reverse() } else { ord }
+    });
 }
 
 fn display_entries(
@@ -421,7 +511,12 @@ fn display_entries(
     if opts.layout == Layout::Long {
         if show_total {
             let total_blocks: u64 = entries.iter().map(|e| e.meta.blocks()).sum();
-            println!("total {}", total_blocks.div_ceil(2));
+            let disp = if opts.kilo_blocks {
+                total_blocks.div_ceil(2)
+            } else {
+                total_blocks
+            };
+            println!("total {disp}");
         }
         let mut rows = Vec::with_capacity(entries.len());
         let mut w_ino = 0;
@@ -434,7 +529,11 @@ fn display_entries(
 
         for e in entries {
             let ino_s = e.meta.ino().to_string();
-            let blk_s = e.meta.blocks().div_ceil(2).to_string();
+            let blk_s = if opts.kilo_blocks {
+                e.meta.blocks().div_ceil(2).to_string()
+            } else {
+                e.meta.blocks().to_string()
+            };
             let mode_s = format_mode_str(e.meta.mode());
             let nlink_s = e.meta.nlink().to_string();
             let user_s = uid_name(e.meta.uid(), opts.numeric_ids, uid_cache);
@@ -446,10 +545,17 @@ fn display_entries(
             };
             let size_s = if opts.human {
                 format_human(e.meta.size())
+            } else if opts.thousands {
+                format_thousands(e.meta.size())
             } else {
                 e.meta.size().to_string()
             };
-            let time_s = format_time(entry_time(&e.meta, opts.time_field), now_sec, opts.full_time);
+            let time_s = format_time(
+                entry_time(&e.meta, opts.time_field),
+                now_sec,
+                opts.full_time,
+                opts.time_fmt.as_deref(),
+            );
 
             w_ino = w_ino.max(ino_s.len());
             w_blk = w_blk.max(blk_s.len());
@@ -476,7 +582,8 @@ fn display_entries(
             if opts.show_flags {
                 line.push_str(&format!("{flags_s:<w_flags$} "));
             }
-            let colored = colorize(&e.name, &e.meta, opts.color);
+            let disp_name = format_name(&e.name, opts.name_escape);
+            let colored = colorize(&disp_name, &e.meta, opts.color);
             let ind = indicator(&e.meta, opts);
             line.push_str(&format!("{size_s:>w_size$} {time_s} {colored}{ind}"));
             if let Some(ref target) = e.symlink_target {
@@ -495,11 +602,17 @@ fn display_entries(
                 pre.push_str(&format!("{} ", e.meta.ino()));
             }
             if opts.show_blocks {
-                pre.push_str(&format!("{} ", e.meta.blocks().div_ceil(2)));
+                let blk = if opts.kilo_blocks {
+                    e.meta.blocks().div_ceil(2)
+                } else {
+                    e.meta.blocks()
+                };
+                pre.push_str(&format!("{blk} "));
             }
+            let disp_name = format_name(&e.name, opts.name_escape);
             let ind = indicator(&e.meta, opts);
-            let plain_len = pre.len() + e.name.chars().count() + ind.len();
-            let rendered = format!("{pre}{}{ind}", colorize(&e.name, &e.meta, opts.color));
+            let plain_len = pre.len() + disp_name.chars().count() + ind.len();
+            let rendered = format!("{pre}{}{ind}", colorize(&disp_name, &e.meta, opts.color));
             (rendered, plain_len)
         })
         .collect();
@@ -666,10 +779,12 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let mut opts = Options {
         all: false,
         almost_all: false,
+        no_implicit_a: false,
         dir_itself: false,
         recursive: false,
         follow_links: false,
         follow_cmdline: false,
+        no_follow: false,
         layout: if is_tty {
             Layout::MultiCol
         } else {
@@ -677,15 +792,24 @@ pub fn run(args: &[OsString]) -> ExitCode {
         },
         show_inode: false,
         show_blocks: false,
+        kilo_blocks: false,
         numeric_ids: false,
         human: false,
+        thousands: false,
         classify: false,
         slash_dirs: false,
         full_time: false,
+        time_fmt: None,
         show_flags: false,
         time_field: TimeField::Mtime,
         sort_by: SortBy::Name,
+        group_dirs: GroupDirs::None,
         reverse: false,
+        name_escape: if is_tty {
+            NameEscape::Question
+        } else {
+            NameEscape::Raw
+        },
         color: false,
         json: false,
     };
@@ -727,32 +851,75 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     i += 1;
                     continue;
                 }
+                if s == "--group-directories-first" || s == "--group-directories=first" {
+                    opts.group_dirs = GroupDirs::First;
+                    i += 1;
+                    continue;
+                }
+                if s == "--group-directories=last" {
+                    opts.group_dirs = GroupDirs::Last;
+                    i += 1;
+                    continue;
+                }
+                if s == "--group-directories=none" {
+                    opts.group_dirs = GroupDirs::None;
+                    i += 1;
+                    continue;
+                }
             }
             if b.len() > 1 && b[0] == b'-' {
-                for &ch in &b[1..] {
-                    match ch {
+                let mut j = 1;
+                while j < b.len() {
+                    match b[j] {
                         b'a' => opts.all = true,
                         b'A' => opts.almost_all = true,
+                        b'I' => opts.no_implicit_a = true,
                         b'd' => opts.dir_itself = true,
                         b'R' => opts.recursive = true,
-                        b'L' => opts.follow_links = true,
-                        b'H' => opts.follow_cmdline = true,
+                        b'L' => {
+                            opts.follow_links = true;
+                            opts.no_follow = false;
+                        }
+                        b'H' => {
+                            opts.follow_cmdline = true;
+                            opts.no_follow = false;
+                        }
+                        b'P' => {
+                            opts.follow_links = false;
+                            opts.follow_cmdline = false;
+                            opts.no_follow = true;
+                        }
                         b'l' => opts.layout = Layout::Long,
                         b'1' => opts.layout = Layout::SingleColumn,
                         b'C' => opts.layout = Layout::MultiCol,
-                        b'x' => opts.layout = Layout::Across,
+                        b'x' | b'y' => opts.layout = Layout::Across,
                         b'm' => opts.layout = Layout::Comma,
                         b'i' => opts.show_inode = true,
                         b's' => opts.show_blocks = true,
+                        b'k' => opts.kilo_blocks = true,
                         b'n' => {
                             opts.numeric_ids = true;
                             opts.layout = Layout::Long;
                         }
                         b'g' => {} // BSD compatibility no-op
                         b'h' => opts.human = true,
+                        b',' => opts.thousands = true,
                         b'F' => opts.classify = true,
                         b'p' => opts.slash_dirs = true,
                         b'T' => opts.full_time = true,
+                        b'D' => {
+                            let fmt = if j + 1 < b.len() {
+                                String::from_utf8_lossy(&b[j + 1..]).into_owned()
+                            } else {
+                                i += 1;
+                                if i >= args.len() {
+                                    return usage();
+                                }
+                                args[i].to_string_lossy().into_owned()
+                            };
+                            opts.time_fmt = Some(fmt);
+                            break;
+                        }
                         b'o' => opts.show_flags = true,
                         b'c' => opts.time_field = TimeField::Ctime,
                         b'u' => opts.time_field = TimeField::Atime,
@@ -765,9 +932,13 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             opts.all = true;
                         }
                         b'G' => color_mode = ColorMode::Auto,
-                        b'q' | b'w' | b'b' | b'k' => {}
+                        b'q' => opts.name_escape = NameEscape::Question,
+                        b'w' | b'v' => opts.name_escape = NameEscape::Raw,
+                        b'B' => opts.name_escape = NameEscape::Octal,
+                        b'b' => opts.name_escape = NameEscape::CEscape,
                         _ => return usage(),
                     }
+                    j += 1;
                 }
                 i += 1;
                 continue;
@@ -776,6 +947,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
         }
         targets.push(PathBuf::from(&args[i]));
         i += 1;
+    }
+
+    if !opts.no_implicit_a && unsafe { libc::geteuid() } == 0 {
+        opts.almost_all = true;
     }
 
     opts.color = match color_mode {
@@ -802,7 +977,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let mut dir_targets = Vec::new();
 
     for path in &targets {
-        let follow = opts.follow_links || opts.follow_cmdline || (!opts.dir_itself && opts.layout != Layout::Long);
+        let follow = !opts.no_follow
+            && (opts.follow_links
+                || opts.follow_cmdline
+                || (!opts.dir_itself && opts.layout != Layout::Long));
         let meta = if follow {
             fs::metadata(path).or_else(|_| fs::symlink_metadata(path))
         } else {

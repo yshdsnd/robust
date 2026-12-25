@@ -24,7 +24,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | ⬜ | `--json` | 従来のテキスト出力を壊さず構造化 JSON で出力（依存ゼロの軽量シリアライザで実現。FreeBSD `libxo` の思想をシンプルに展開） | `wc`, `stat`, `ls`, `du`, `df`, `id`, `uname`, `cksum`, `md5`/`sha256`, `which`, `printenv`, `hostname`, `nproc`, `realpath`, `uniq`, `tsort`, `grep`, `find` |
 | ⬜ | `--unicode` | Unicode 空白（全角スペース `U+3000` 等）・East Asian Width（全角幅 2）・書記素クラスタ（絵文字/結合文字）を厳密に扱う | `tsort`, `fold`, `colrm`, `expand`, `unexpand`, `rev`, `cut`, `wc`, `tr` |
 | ⬜ | `--parallel` / `--threads <N>` | `rayon` や SIMD を用いたマルチスレッド並列処理・高速化 | `wc`, `grep`, `sort`, `find`, `md5`/`sha256`, `cksum` |
-| ⬜ | `--color[=auto\|always\|never]` | 制御文字・差分・マッチ箇所・複数ファイルヘッダなどの視認性向上 | `cat` (`-v`/`-E`/`-T`), `head`, `tail`, `grep`, `diff`, `ls` |
+| ⬜ | `--color[=auto\|always\|never]` | 制御文字・複数ファイルヘッダなどの視認性向上（※`ls`/`grep`/`diff` の `--color` は FreeBSD 本家標準オプションとして実装） | `cat` (`-v`/`-E`/`-T`), `head`, `tail` |
 | ✅ | `robust --install` | 全アプレットのシンボリックリンク一括生成（`--copy`, `--force` 対応） | `robust-cli` |
 | ✅ | `robust --uninstall` / `--info` / `--list` | 配置したリンクの安全な一括削除、`--info [--json]` でのビルド/Capsicum/件数表示、`--list [-l\|--long] [--json] [--extensions]` でのカテゴリ・Capsicum・拡張一覧表示 | `robust-cli` |
 
@@ -46,9 +46,9 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | ✅ | `cut` | `--complement`, `--output-delimiter=<str>`, `--help` | 指定外フィールドの抽出・出力区切り文字列の任意指定 |
 | ✅ | `uniq` | `--json`, `--help` | 各行と出現回数の JSON 配列出力 |
 | ✅ | `head` / `tail` | `--color[=auto\|always\|never]`, `--help` | 複数ファイル時の `==> filename <==` ヘッダ色付け |
-| 🚧 | `grep` | `--json` (✅), `--color` (✅), `--help` (✅), `--parallel` (⬜) | マルチスレッド並列検索・マッチ行/位置の JSON 出力・カラー強調 |
+| 🚧 | `grep` | `--json` (✅), `--help` (✅), `--parallel` (⬜) | マルチスレッド並列検索・マッチ行/位置の JSON 出力（※`--color` は本家標準） |
 | ⬜ | `sort` | `--parallel` | 並列マージソート |
-| ✅ | `diff` | `--color[=auto\|always\|never]`, `--json`, `--help` | カラー unified/normal diff・差分ハンクの JSON 出力 |
+| ✅ | `diff` | `--json`, `--help` | 差分ハンクの JSON 出力（※`--color` は本家標準） |
 
 ### パス・環境・ユーティリティ
 
@@ -64,7 +64,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 
 | 状態 | コマンド | 拡張オプション | 内容 |
 | :---: | :--- | :--- | :--- |
-| ✅ | `stat` / `ls` / `du` / `df` | `--json`, `--help` (`ls` は `--color` も対応) | ファイルメタデータ・容量・マウント情報の構造化 JSON 出力 |
+| ✅ | `stat` / `ls` / `du` / `df` | `--json`, `--help` | ファイルメタデータ・容量・マウント情報の構造化 JSON 出力（※`ls --color` は本家標準） |
 | ✅ | `ps` / `pgrep` | `--json`, `--tree` (`ps`), `--help` | プロセス一覧・検索結果の構造化 JSON 出力 / 親子関係ツリー表示 |
 | 🚧 | `find` | `--json` (✅), `--help` (✅), `--parallel` (⬜) | 並列ディレクトリ走査・結果の JSON 出力 |
 | 🚧 | `md5` / `sha256` / `cksum` | `--json` (`md5`/`sha*` ✅), `--help` (`md5`/`sha*` ✅), `--parallel` (⬜) | 複数ファイルの並列ハッシュ計算・JSON 出力 |
