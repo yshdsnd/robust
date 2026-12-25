@@ -1,3 +1,5 @@
+pub mod markdown;
+
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -7,6 +9,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use regex::{Regex, RegexBuilder};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MdMode {
+    Never,
+    Auto,
+    Always,
+}
 
 struct Options {
     line_numbers: bool,  // -N
@@ -18,6 +27,17 @@ struct Options {
     quit_at_eof: bool,   // -E / more
     init_pattern: Option<String>, // -p
     start_line: usize,   // +num
+    md_mode: MdMode,     // --md / --markdown
+}
+
+fn print_help(is_more: bool) {
+    let prog = if is_more { "more" } else { "less" };
+    println!("usage: {prog} [-EFIMNQRXeiqrs] [-p pattern] [+line] [file ...]");
+    println!();
+    println!("ROBUST extensions:");
+    println!("  --md, --markdown[=always|auto|never]");
+    println!("                  Render Markdown with ANSI styling and Unicode tables");
+    println!("  --help          Display this help message");
 }
 
 struct TermGuard {
@@ -175,13 +195,13 @@ fn find_next(lines: &[String], re: &Regex, from: usize, forward: bool) -> Option
     }
     if forward {
         for idx in from..lines.len() {
-            if re.is_match(&lines[idx]) {
+            if re.is_match(&lines[idx]) || re.is_match(&markdown::strip_ansi(&lines[idx])) {
                 return Some(idx);
             }
         }
     } else {
         for idx in (0..=from.min(lines.len() - 1)).rev() {
-            if re.is_match(&lines[idx]) {
+            if re.is_match(&lines[idx]) || re.is_match(&markdown::strip_ansi(&lines[idx])) {
                 return Some(idx);
             }
         }
@@ -401,6 +421,7 @@ fn run_common(args: &[OsString], is_more: bool) -> ExitCode {
         quit_at_eof: is_more,
         init_pattern: None,
         start_line: 1,
+        md_mode: MdMode::Never,
     };
 
     let mut files: Vec<PathBuf> = Vec::new();
@@ -413,6 +434,27 @@ fn run_common(args: &[OsString], is_more: bool) -> ExitCode {
                 parsing = false;
                 i += 1;
                 continue;
+            }
+            if b == b"--help" {
+                print_help(is_more);
+                return ExitCode::SUCCESS;
+            }
+            if let Some(s) = args[i].to_str() {
+                if s == "--md" || s == "--markdown" || s == "--md=always" || s == "--markdown=always" {
+                    opts.md_mode = MdMode::Always;
+                    i += 1;
+                    continue;
+                }
+                if s == "--md=auto" || s == "--markdown=auto" {
+                    opts.md_mode = MdMode::Auto;
+                    i += 1;
+                    continue;
+                }
+                if s == "--md=never" || s == "--markdown=never" {
+                    opts.md_mode = MdMode::Never;
+                    i += 1;
+                    continue;
+                }
             }
             if b.len() > 1 && b[0] == b'+' && b[1..].iter().all(|c| c.is_ascii_digit()) {
                 opts.start_line = std::str::from_utf8(&b[1..]).unwrap().parse().unwrap_or(1).max(1);
@@ -477,7 +519,23 @@ fn run_common(args: &[OsString], is_more: bool) -> ExitCode {
         files[0].to_string_lossy().into_owned()
     };
 
-    let lines: Vec<String> = content.lines().map(String::from).collect();
+    let use_md = match opts.md_mode {
+        MdMode::Always => true,
+        MdMode::Never => false,
+        MdMode::Auto => files.iter().any(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
+                .unwrap_or(false)
+        }),
+    };
+
+    let lines: Vec<String> = if use_md {
+        let (_, cols) = term_size(io::stdout().as_raw_fd());
+        markdown::render_markdown(&content, cols)
+    } else {
+        content.lines().map(String::from).collect()
+    };
     run_pager(&lines, &label, &opts)
 }
 
