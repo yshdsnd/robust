@@ -1,4 +1,5 @@
 pub mod ast;
+pub mod complete;
 pub mod eval;
 pub mod expand;
 pub mod parser;
@@ -8,6 +9,7 @@ use std::fs;
 use std::io::{self, BufRead, Read, Write};
 use std::process::ExitCode;
 
+use complete::AppletMeta;
 use eval::{AppletRunner, Flow, Shell};
 
 fn print_help() {
@@ -23,10 +25,19 @@ fn print_help() {
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
-    run_with_runner(args, None)
+    run_with_integration(args, None, &[], false)
 }
 
 pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitCode {
+    run_with_integration(args, runner, &[], false)
+}
+
+pub fn run_with_integration(
+    args: &[OsString],
+    runner: Option<AppletRunner>,
+    meta: &'static [AppletMeta],
+    posix_sh_mode: bool,
+) -> ExitCode {
     let mut cmd_string: Option<String> = None;
     let mut read_stdin = false;
     let mut interactive = false;
@@ -103,7 +114,17 @@ pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitC
         break;
     }
 
-    let _ = (login, norc);
+    let init_shell = |arg0: String, positional: Vec<String>| -> Shell {
+        let mut sh = Shell::new(arg0, positional);
+        sh.opts = init_opts.clone();
+        sh.applet_runner = runner;
+        sh.applet_meta = meta;
+        sh.posix_sh_mode = posix_sh_mode;
+        if posix_sh_mode && sh.get_var("ROSH_PREFER_BUILTIN").is_none() {
+            sh.prefer_builtin = false;
+        }
+        sh
+    };
 
     // Execute `-c command_string [command_name [arg ...]]`
     if let Some(cmd) = cmd_string {
@@ -116,11 +137,15 @@ pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitC
                     .collect(),
             )
         } else {
-            ("rosh".to_string(), Vec::new())
+            (
+                if posix_sh_mode { "sh" } else { "rosh" }.to_string(),
+                Vec::new(),
+            )
         };
-        let mut sh = Shell::new(arg0, positional);
-        sh.opts = init_opts;
-        sh.applet_runner = runner;
+        let mut sh = init_shell(arg0, positional);
+        if login {
+            sh.load_startup_files(true, false, norc);
+        }
         let code = match sh.eval_str(&cmd) {
             Ok(Flow::Exit(c)) => c,
             Ok(_) => sh.last_status,
@@ -129,6 +154,7 @@ pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitC
                 2
             }
         };
+        sh.run_logout_files(login, norc);
         return ExitCode::from((code & 0xff) as u8);
     }
 
@@ -146,9 +172,10 @@ pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitC
                 return ExitCode::from(127);
             }
         };
-        let mut sh = Shell::new(script_path, positional);
-        sh.opts = init_opts;
-        sh.applet_runner = runner;
+        let mut sh = init_shell(script_path, positional);
+        if login {
+            sh.load_startup_files(true, false, norc);
+        }
         let code = match sh.eval_str(&src) {
             Ok(Flow::Exit(c)) => c,
             Ok(_) => sh.last_status,
@@ -157,6 +184,7 @@ pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitC
                 2
             }
         };
+        sh.run_logout_files(login, norc);
         return ExitCode::from((code & 0xff) as u8);
     }
 
@@ -165,12 +193,16 @@ pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitC
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    let mut sh = Shell::new("rosh".to_string(), positional);
-    sh.opts = init_opts;
-    sh.applet_runner = runner;
+    let mut sh = init_shell(
+        if posix_sh_mode { "sh" } else { "rosh" }.to_string(),
+        positional,
+    );
 
     let is_tty = interactive || unsafe { libc::isatty(libc::STDIN_FILENO) != 0 };
     if !is_tty {
+        if login {
+            sh.load_startup_files(true, false, norc);
+        }
         let mut src = String::new();
         if let Err(e) = io::stdin().read_to_string(&mut src) {
             eprintln!("rosh: stdin: {e}");
@@ -184,12 +216,17 @@ pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitC
                 2
             }
         };
+        sh.run_logout_files(login, norc);
         return ExitCode::from((code & 0xff) as u8);
     }
 
-    // Basic interactive loop (Phase C will upgrade this with the Pure-Rust line editor & completion)
+    sh.load_startup_files(login, true, norc);
+    sh.load_history();
+
+    // Basic interactive loop (Phase C upgrades this with the Pure-Rust line editor & Tab completion)
     let stdin = io::stdin();
     let mut line = String::new();
+    let mut exit_code: Option<i32> = None;
     loop {
         let ps1 = sh.get_var("PS1").unwrap_or_else(|| "rosh$ ".to_string());
         eprint!("{ps1}");
@@ -201,8 +238,12 @@ pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitC
                 if line.trim().is_empty() {
                     continue;
                 }
+                sh.push_history(&line);
                 match sh.eval_str(&line) {
-                    Ok(Flow::Exit(c)) => return ExitCode::from((c & 0xff) as u8),
+                    Ok(Flow::Exit(c)) => {
+                        exit_code = Some(c);
+                        break;
+                    }
                     Ok(_) => {}
                     Err(e) => {
                         eprintln!("rosh: {e}");
@@ -214,7 +255,9 @@ pub fn run_with_runner(args: &[OsString], runner: Option<AppletRunner>) -> ExitC
         }
     }
 
-    ExitCode::from((sh.last_status & 0xff) as u8)
+    sh.save_history();
+    sh.run_logout_files(login, norc);
+    ExitCode::from((exit_code.unwrap_or(sh.last_status) & 0xff) as u8)
 }
 
 #[cfg(test)]
@@ -278,5 +321,35 @@ mod tests {
         "#;
         let (out, rc) = eval_capture(prog);
         assert_eq!((out.as_str(), rc), ("RUST", 0));
+    }
+
+    #[test]
+    fn zero_config_completion() {
+        static META: &[AppletMeta] = &[
+            AppletMeta {
+                name: "less",
+                category: "text",
+                extensions: &["--md", "--markdown", "--help"],
+            },
+            AppletMeta {
+                name: "ls",
+                category: "file",
+                extensions: &["--json", "--help"],
+            },
+        ];
+        let mut sh = Shell::new("rosh".to_string(), vec![]);
+        sh.applet_meta = META;
+        sh.set_var("MY_ROSH_VAR", "123").unwrap();
+
+        // Option completion for `less --m`
+        let r = complete::complete_line("less --m", 8, &sh);
+        let texts: Vec<&str> = r.candidates.iter().map(|c| c.text.as_str()).collect();
+        assert!(texts.contains(&"--md"), "{texts:?}");
+        assert!(texts.contains(&"--markdown=auto"), "{texts:?}");
+
+        // Variable completion
+        let rv = complete::complete_line("echo $MY_ROSH", 13, &sh);
+        assert_eq!(rv.candidates.len(), 1);
+        assert_eq!(rv.candidates[0].text, "$MY_ROSH_VAR");
     }
 }
