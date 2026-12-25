@@ -45,6 +45,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("basename", "path", true, &[]),
     #[cfg(feature = "bintrans")]
     applet("bintrans", "encode", true, &[]),
+    #[cfg(feature = "ncal")]
+    applet("cal", "misc", false, &[]),
     #[cfg(feature = "cat")]
     applet("cat", "text", true, EXT_COLOR_HELP),
     #[cfg(feature = "chflags")]
@@ -170,6 +172,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("mktemp", "file", false, &[]),
     #[cfg(feature = "mv")]
     applet("mv", "file", false, &[]),
+    #[cfg(feature = "ncal")]
+    applet("ncal", "misc", false, &[]),
     #[cfg(feature = "nice")]
     applet("nice", "process", false, &[]),
     #[cfg(feature = "nl")]
@@ -192,6 +196,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("pgrep", "process", false, EXT_JSON_HELP),
     #[cfg(feature = "pkill")]
     applet("pkill", "process", false, &[]),
+    #[cfg(feature = "pr")]
+    applet("pr", "text", false, &[]),
     #[cfg(feature = "printenv")]
     applet("printenv", "process", true, &["--json", "--sort", "--help"]),
     #[cfg(feature = "printf")]
@@ -214,6 +220,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("rm", "file", false, &[]),
     #[cfg(feature = "rmdir")]
     applet("rmdir", "file", false, &[]),
+    #[cfg(feature = "rs")]
+    applet("rs", "text", true, &[]),
     #[cfg(feature = "sed")]
     applet("sed", "text", true, &[]),
     #[cfg(feature = "seq")]
@@ -244,6 +252,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("split", "text", false, &[]),
     #[cfg(feature = "stat")]
     applet("stat", "file", false, EXT_JSON_HELP),
+    #[cfg(feature = "strings")]
+    applet("strings", "text", true, &[]),
     #[cfg(feature = "stty")]
     applet("stty", "system", false, &[]),
     #[cfg(feature = "cksum")]
@@ -270,6 +280,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("true", "misc", false, &[]),
     #[cfg(feature = "truncate")]
     applet("truncate", "file", false, &[]),
+    #[cfg(feature = "ts")]
+    applet("ts", "text", true, &[]),
     #[cfg(feature = "tsort")]
     applet(
         "tsort",
@@ -287,12 +299,16 @@ const APPLETS: &[AppletInfo] = &[
     applet("uniq", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "rm")]
     applet("unlink", "file", false, &[]),
+    #[cfg(feature = "vis")]
+    applet("unvis", "encode", true, &[]),
     #[cfg(feature = "bintrans")]
     applet("uudecode", "encode", true, &[]),
     #[cfg(feature = "bintrans")]
     applet("uuencode", "encode", true, &[]),
     #[cfg(feature = "uuidgen")]
     applet("uuidgen", "misc", false, &[]),
+    #[cfg(feature = "vis")]
+    applet("vis", "encode", true, &[]),
     #[cfg(feature = "wc")]
     applet("wc", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "which")]
@@ -319,6 +335,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "basename" => Some(cmd_basename::run(args)),
         #[cfg(feature = "bintrans")]
         "bintrans" => Some(cmd_bintrans::run(args)),
+        #[cfg(feature = "ncal")]
+        "cal" => Some(cmd_ncal::run_cal(args)),
         #[cfg(feature = "cat")]
         "cat" => Some(cmd_cat::run(args)),
         #[cfg(feature = "chflags")]
@@ -439,6 +457,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "mktemp" => Some(cmd_mktemp::run(args)),
         #[cfg(feature = "mv")]
         "mv" => Some(cmd_mv::run(args)),
+        #[cfg(feature = "ncal")]
+        "ncal" => Some(cmd_ncal::run(args)),
         #[cfg(feature = "nice")]
         "nice" => Some(cmd_nice::run(args)),
         #[cfg(feature = "nl")]
@@ -461,6 +481,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "pgrep" => Some(cmd_pkill::run_pgrep(args)),
         #[cfg(feature = "pkill")]
         "pkill" => Some(cmd_pkill::run_pkill(args)),
+        #[cfg(feature = "pr")]
+        "pr" => Some(cmd_pr::run(args)),
         #[cfg(feature = "printenv")]
         "printenv" => Some(cmd_printenv::run(args)),
         #[cfg(feature = "printf")]
@@ -483,6 +505,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "rm" => Some(cmd_rm::run(args)),
         #[cfg(feature = "rmdir")]
         "rmdir" => Some(cmd_rmdir::run(args)),
+        #[cfg(feature = "rs")]
+        "rs" => Some(cmd_rs::run(args)),
         #[cfg(feature = "sed")]
         "sed" => Some(cmd_sed::run(args)),
         #[cfg(feature = "seq")]
@@ -513,6 +537,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "split" => Some(cmd_split::run(args)),
         #[cfg(feature = "stat")]
         "stat" => Some(cmd_stat::run(args)),
+        #[cfg(feature = "strings")]
+        "strings" => Some(cmd_strings::run(args)),
         #[cfg(feature = "stty")]
         "stty" => Some(cmd_stty::run(args)),
         #[cfg(feature = "cksum")]
@@ -539,6 +565,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "true" => Some(cmd_true::run(args)),
         #[cfg(feature = "truncate")]
         "truncate" => Some(cmd_truncate::run(args)),
+        #[cfg(feature = "ts")]
+        "ts" => Some(cmd_ts::run(args)),
         #[cfg(feature = "tsort")]
         "tsort" => Some(cmd_tsort::run(args)),
         #[cfg(feature = "tty")]
@@ -551,12 +579,16 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "uniq" => Some(cmd_uniq::run(args)),
         #[cfg(feature = "rm")]
         "unlink" => Some(cmd_rm::run_unlink(args)),
+        #[cfg(feature = "vis")]
+        "unvis" => Some(cmd_vis::run_unvis(args)),
         #[cfg(feature = "bintrans")]
         "uudecode" => Some(cmd_bintrans::run_uudecode(args, false)),
         #[cfg(feature = "bintrans")]
         "uuencode" => Some(cmd_bintrans::run_uuencode(args, false)),
         #[cfg(feature = "uuidgen")]
         "uuidgen" => Some(cmd_uuidgen::run(args)),
+        #[cfg(feature = "vis")]
+        "vis" => Some(cmd_vis::run_vis(args)),
         #[cfg(feature = "wc")]
         "wc" => Some(cmd_wc::run(args)),
         #[cfg(feature = "which")]
