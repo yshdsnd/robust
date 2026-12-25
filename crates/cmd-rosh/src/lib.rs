@@ -2,15 +2,17 @@ pub mod ast;
 pub mod complete;
 pub mod eval;
 pub mod expand;
+pub mod lineedit;
 pub mod parser;
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, BufRead, Read, Write};
+use std::io::{self, Read};
 use std::process::ExitCode;
 
 use complete::AppletMeta;
 use eval::{AppletRunner, Flow, Shell};
+use lineedit::{ReadOutcome, read_line_interactive};
 
 fn print_help() {
     println!("usage: rosh [-abCefhlnuvx] [--login] [--norc] [-c command [name [arg ...]]]");
@@ -220,21 +222,20 @@ pub fn run_with_integration(
         return ExitCode::from((code & 0xff) as u8);
     }
 
+    sh.interactive = true;
     sh.load_startup_files(login, true, norc);
     sh.load_history();
 
-    // Basic interactive loop (Phase C upgrades this with the Pure-Rust line editor & Tab completion)
-    let stdin = io::stdin();
-    let mut line = String::new();
     let mut exit_code: Option<i32> = None;
     loop {
-        let ps1 = sh.get_var("PS1").unwrap_or_else(|| "rosh$ ".to_string());
-        eprint!("{ps1}");
-        let _ = io::stderr().flush();
-        line.clear();
-        match stdin.lock().read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) => {
+        sh.reap_jobs();
+        match read_line_interactive(&sh) {
+            ReadOutcome::Eof => break,
+            ReadOutcome::Interrupted => {
+                sh.last_status = 130;
+                continue;
+            }
+            ReadOutcome::Line(line) => {
                 if line.trim().is_empty() {
                     continue;
                 }
@@ -251,7 +252,6 @@ pub fn run_with_integration(
                     }
                 }
             }
-            Err(_) => break,
         }
     }
 
