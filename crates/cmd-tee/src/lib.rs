@@ -28,7 +28,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ()> {
                 match ch {
                     b'a' => opts.append = true,
                     b'i' => opts.ignore_sigint = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("tee: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

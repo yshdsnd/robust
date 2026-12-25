@@ -229,7 +229,10 @@ fn run_common(args: &[OsString], is_pgrep: bool) -> ExitCode {
                             }
                             break;
                         }
-                        _ => return usage(is_pgrep),
+                        other => {
+                            eprintln!("pkill: illegal option -- {}", other as char);
+                            return usage(is_pgrep)
+                        }
                     }
                     j += 1;
                 }

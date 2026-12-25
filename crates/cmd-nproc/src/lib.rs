@@ -64,6 +64,11 @@ fn parse_args(args: &[OsString]) -> Result<Options, ParseError> {
             let val = args[i].to_str().ok_or(ParseError::Usage)?;
             opts.ignore = parse_ignore(val)?;
         } else {
+            if s.starts_with("--") {
+                eprintln!("nproc: unrecognized option `{s}'");
+            } else if s.starts_with('-') && s.len() > 1 {
+                eprintln!("nproc: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
+            }
             return Err(ParseError::Usage);
         }
         i += 1;

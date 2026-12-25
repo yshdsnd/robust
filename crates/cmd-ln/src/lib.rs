@@ -46,7 +46,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ()> {
                     b's' => opts.sflag = true,
                     b'v' => opts.vflag = true,
                     b'w' => opts.wflag = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("ln: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

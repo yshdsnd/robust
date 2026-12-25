@@ -15,6 +15,7 @@ fn parse_args(args: &[OsString]) -> Result<Vec<Vec<u8>>, ()> {
             break;
         }
         if bytes.len() > 1 && bytes[0] == b'-' {
+            eprintln!("dirname: illegal option -- {}", bytes[1] as char);
             return Err(());
         }
         break;

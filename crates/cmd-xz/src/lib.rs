@@ -52,7 +52,10 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                         }
                         b'v' => verbose = true,
                         b'q' | b'z' | b'e' | b'0'..=b'9' => {}
-                        _ => return usage(),
+                        other => {
+                            eprintln!("xz: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                 }
                 continue;

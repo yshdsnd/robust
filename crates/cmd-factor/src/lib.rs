@@ -18,7 +18,10 @@ fn parse_args(args: &[OsString]) -> Result<(bool, Vec<String>), ()> {
             for &ch in &bytes[1..] {
                 match ch {
                     b'h' => hflag = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("factor: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

@@ -214,7 +214,10 @@ fn apply_v_adjust(tm: &mut libc::tm, spec: &str, utc: bool) -> Result<(), String
                 tm.tm_sec += sign * val;
             }
         }
-        _ => return Err(format!("invalid unit in -v: {spec}")),
+        other => {
+            eprintln!("date: illegal option -- {other}");
+            return Err(format!("invalid unit in -v: {spec}"))
+        }
     }
 
     let normalized = from_tm(tm, utc);
@@ -352,7 +355,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             output_tz = Some(val);
                             break;
                         }
-                        _ => return usage(),
+                        other => {
+                            eprintln!("date: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                     j += 1;
                 }

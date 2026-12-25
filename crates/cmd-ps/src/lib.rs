@@ -365,7 +365,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                         }
                         break;
                     }
-                    _ => return usage(),
+                    other => {
+                        eprintln!("ps: illegal option -- {other}");
+                        return usage()
+                    }
                 }
                 j += 1;
             }

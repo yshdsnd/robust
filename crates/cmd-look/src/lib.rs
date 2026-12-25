@@ -97,7 +97,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<&'static str>> {
                         termchar = Some(ch);
                         break;
                     }
-                    _ => return Err(None),
+                    other => {
+                        eprintln!("look: illegal option -- {}", other as char);
+                        return Err(None)
+                    }
                 }
             }
             i += 1;

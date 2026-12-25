@@ -132,7 +132,8 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 'r' => opts.rflag = true,
                 'U' => opts.uflag = true,
                 'v' => opts.vflag = true,
-                _ => {
+                other => {
+                    eprintln!("uname: illegal option -- {other}");
                     eprintln!("usage: uname [-abiKmnoprsUv]");
                     return ExitCode::FAILURE;
                 }

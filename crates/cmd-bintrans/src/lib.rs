@@ -206,6 +206,7 @@ pub fn run_base64(args: &[OsString]) -> CmdResult {
                 }
             }
         } else {
+            eprintln!("base64: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
             eprintln!("usage: base64 [-w col | --wrap=col] [-d | --decode] [FILE]");
             return ExitCode::FAILURE;
         }
@@ -279,6 +280,7 @@ pub fn run_uuencode(args: &[OsString], default_b64: bool) -> CmdResult {
             }
             output_file = Some(args[i].clone());
         } else {
+            eprintln!("uuencode: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
             eprintln!("usage: uuencode [-m] [-o output_file] [file] name");
             return ExitCode::FAILURE;
         }
@@ -365,7 +367,8 @@ pub fn run_uudecode(args: &[OsString], _default_b64: bool) -> CmdResult {
                     output_file = Some(args[i].clone());
                     break;
                 }
-                _ => {
+                other => {
+                    eprintln!("bintrans: illegal option -- {other}");
                     eprintln!("usage: uudecode [-cimprs] [file ...]");
                     return ExitCode::FAILURE;
                 }

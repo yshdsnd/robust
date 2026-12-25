@@ -43,7 +43,10 @@ fn parse_args(args: &[OsString]) -> Result<(CommOptions, OsString, OsString), ()
                     b'2' => opts.col2 = false,
                     b'3' => opts.col3 = false,
                     b'i' => opts.ignore_case = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("comm: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

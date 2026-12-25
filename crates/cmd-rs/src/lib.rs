@@ -80,10 +80,16 @@ pub fn run(args: &[OsString]) -> ExitCode {
                                 'w' => width = n.max(1),
                                 'g' => gutter = n,
                                 'k' => skip_lines = n,
-                                _ => unreachable!(),
+                                other => {
+                                    eprintln!("rs: illegal option -- {other}");
+                                    unreachable!()
+                                }
                             }
                         }
-                        _ => return usage(),
+                        other => {
+                            eprintln!("rs: illegal option -- {other}");
+                            return usage()
+                        }
                     }
                     j += 1;
                 }

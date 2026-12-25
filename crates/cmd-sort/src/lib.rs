@@ -76,7 +76,10 @@ fn parse_key_pos(s: &str, flags: &mut SortFlags) -> Result<(usize, Option<usize>
             b'R' => flags.random = true,
             b'r' => flags.reverse = true,
             b'V' => flags.version = true,
-            _ => return Err(format!("invalid key modifier `{}` in `{s}'", ch as char)),
+            other => {
+                eprintln!("sort: illegal option -- {}", other as char);
+                return Err(format!("invalid key modifier `{}` in `{s}'", ch as char))
+            }
         }
     }
     let (f_str, c_opt) = match pos_str.split_once('.') {
@@ -479,7 +482,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             }
                             break;
                         }
-                        _ => return usage(),
+                        other => {
+                            eprintln!("sort: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                     j += 1;
                 }

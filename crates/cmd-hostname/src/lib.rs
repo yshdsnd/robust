@@ -49,7 +49,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ()> {
                     b'f' => {} // BSD always prints FQDN by default; accept & ignore -f
                     b's' => opts.sflag = true,
                     b'd' => opts.dflag = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("hostname: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

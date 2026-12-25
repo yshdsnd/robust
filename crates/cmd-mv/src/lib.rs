@@ -291,7 +291,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                         b'n' => overwrite = OverwriteMode::NoClobber,
                         b'h' => no_follow_target_symlink = true,
                         b'v' => verbose = true,
-                        _ => return usage(),
+                        other => {
+                            eprintln!("mv: illegal option -- {}", other as char);
+                            return usage()
+                        }
                     }
                 }
                 continue;

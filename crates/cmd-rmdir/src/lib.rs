@@ -21,7 +21,10 @@ fn parse_args(args: &[OsString]) -> Result<(bool, bool, Vec<OsString>), ()> {
                 match ch {
                     b'p' => pflag = true,
                     b'v' => vflag = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("rmdir: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

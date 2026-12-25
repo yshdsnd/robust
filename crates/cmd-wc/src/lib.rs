@@ -69,7 +69,10 @@ fn parse_args(args: &[OsString]) -> Result<(WcOptions, Vec<OsString>), ()> {
                         opts.bytes = false;
                     }
                     b'L' => opts.longest_line = true,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("wc: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

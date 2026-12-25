@@ -41,7 +41,10 @@ fn parse_args(args: &[OsString]) -> Result<(Options, Vec<Vec<u8>>), ()> {
                         }
                         break;
                     }
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("basename: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;

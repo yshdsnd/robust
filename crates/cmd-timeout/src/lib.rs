@@ -71,7 +71,10 @@ fn parse_duration(s: &str) -> Result<Duration, String> {
             b'm' => 60.0,
             b'h' => 3600.0,
             b'd' => 86400.0,
-            _ => return Err("duration unit suffix invalid".to_string()),
+            other => {
+                eprintln!("timeout: illegal option -- {}", other as char);
+                return Err("duration unit suffix invalid".to_string())
+            }
         };
         (&s[..s.len() - 1], m)
     } else {
@@ -225,7 +228,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
                     })?;
                     break;
                 }
-                _ => return Err(usage()),
+                other => {
+                    eprintln!("timeout: illegal option -- {other}");
+                    return Err(usage())
+                }
             }
             idx += 1;
         }

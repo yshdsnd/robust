@@ -510,7 +510,10 @@ pub fn run_readlink(args: &[OsString]) -> ExitCode {
                     match ch {
                         b'f' => canonical = true,
                         b'n' => no_newline = true,
-                        _ => return usage_readlink(),
+                        other => {
+                            eprintln!("readlink: illegal option -- {}", other as char);
+                            return usage_readlink();
+                        }
                     }
                 }
                 continue;
@@ -614,7 +617,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             timefmt = val;
                             break;
                         }
-                        _ => return usage_stat(),
+                        other => {
+                            eprintln!("stat: illegal option -- {}", other as char);
+                            return usage_stat();
+                        }
                     }
                     j += 1;
                 }

@@ -156,7 +156,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                         }
                         break;
                     }
-                    _ => return Err(None),
+                    other => {
+                        eprintln!("seq: illegal option -- {}", other as char);
+                        return Err(None)
+                    }
                 }
             }
             i += 1;
@@ -306,7 +309,10 @@ fn format_float_spec(spec: &str, val: f64) -> Result<String, String> {
                 let p = prec.unwrap_or(6);
                 format!("{val:.p$E}")
             }
-            _ => return Err(format!("invalid format string: `{spec}'")),
+            other => {
+                eprintln!("seq: illegal option -- {}", other as char);
+                return Err(format!("invalid format string: `{spec}'"))
+            }
         };
         let signed = if val >= 0.0 {
             if plus_sign {

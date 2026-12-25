@@ -230,7 +230,10 @@ pub fn run_vis(args: &[OsString]) -> ExitCode {
                         b't' => opts.tabs = true,
                         b'w' => opts.white = true,
                         b'f' | b's' => {}
-                        _ => return usage_vis(),
+                        other => {
+                            eprintln!("vis: illegal option -- {}", other as char);
+                            return usage_vis();
+                        }
                     }
                 }
                 continue;
@@ -267,7 +270,10 @@ pub fn run_unvis(args: &[OsString]) -> ExitCode {
                 for &ch in &b[1..] {
                     match ch {
                         b'h' => http = true,
-                        _ => return usage_unvis(),
+                        other => {
+                            eprintln!("unvis: illegal option -- {}", other as char);
+                            return usage_unvis();
+                        }
                     }
                 }
                 continue;

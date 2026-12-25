@@ -28,7 +28,10 @@ fn parse_args(args: &[OsString]) -> Result<Mode, ()> {
                 match ch {
                     b'L' => mode = Mode::Logical,
                     b'P' => mode = Mode::Physical,
-                    _ => return Err(()),
+                    other => {
+                        eprintln!("pwd: illegal option -- {}", other as char);
+                        return Err(())
+                    }
                 }
             }
             i += 1;
