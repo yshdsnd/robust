@@ -101,6 +101,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-cp"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "cmd-csplit"
 version = "0.1.0"
 dependencies = [
@@ -314,6 +321,13 @@ name = "cmd-mktemp"
 version = "0.1.0"
 dependencies = [
  "robust-core",
+]
+
+[[package]]
+name = "cmd-mv"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -667,6 +681,7 @@ dependencies = [
  "cmd-colrm",
  "cmd-column",
  "cmd-comm",
+ "cmd-cp",
  "cmd-csplit",
  "cmd-cut",
  "cmd-dirname",
@@ -696,6 +711,7 @@ dependencies = [
  "cmd-mkdir",
  "cmd-mkfifo",
  "cmd-mktemp",
+ "cmd-mv",
  "cmd-nice",
  "cmd-nl",
  "cmd-nohup",
