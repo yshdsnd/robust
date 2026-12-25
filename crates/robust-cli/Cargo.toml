@@ -26,6 +26,7 @@ default = [
     "csplit",
     "cut",
     "date",
+    "dd",
     "df",
     "diff",
     "dirname",
@@ -45,6 +46,7 @@ default = [
     "getopt",
     "grep",
     "head",
+    "hexdump",
     "hostname",
     "id",
     "join",
@@ -126,6 +128,7 @@ cp = ["dep:cmd-cp"]
 csplit = ["dep:cmd-csplit"]
 cut = ["dep:cmd-cut"]
 date = ["dep:cmd-date"]
+dd = ["dep:cmd-dd"]
 df = ["dep:cmd-df"]
 diff = ["dep:cmd-diff"]
 dirname = ["dep:cmd-dirname"]
@@ -145,6 +148,7 @@ getent = ["dep:cmd-getent"]
 getopt = ["dep:cmd-getopt"]
 grep = ["dep:cmd-grep"]
 head = ["dep:cmd-head"]
+hexdump = ["dep:cmd-hexdump"]
 hostname = ["dep:cmd-hostname"]
 id = ["dep:cmd-id"]
 join = ["dep:cmd-join"]
@@ -228,6 +232,7 @@ cmd-cp = { path = "../cmd-cp", optional = true }
 cmd-csplit = { path = "../cmd-csplit", optional = true }
 cmd-cut = { path = "../cmd-cut", optional = true }
 cmd-date = { path = "../cmd-date", optional = true }
+cmd-dd = { path = "../cmd-dd", optional = true }
 cmd-df = { path = "../cmd-df", optional = true }
 cmd-diff = { path = "../cmd-diff", optional = true }
 cmd-dirname = { path = "../cmd-dirname", optional = true }
@@ -247,6 +252,7 @@ cmd-getent = { path = "../cmd-getent", optional = true }
 cmd-getopt = { path = "../cmd-getopt", optional = true }
 cmd-grep = { path = "../cmd-grep", optional = true }
 cmd-head = { path = "../cmd-head", optional = true }
+cmd-hexdump = { path = "../cmd-hexdump", optional = true }
 cmd-hostname = { path = "../cmd-hostname", optional = true }
 cmd-id = { path = "../cmd-id", optional = true }
 cmd-join = { path = "../cmd-join", optional = true }

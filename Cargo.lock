@@ -131,6 +131,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-dd"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-df"
 version = "0.1.0"
 dependencies = [
@@ -265,6 +272,13 @@ dependencies = [
 
 [[package]]
 name = "cmd-head"
+version = "0.1.0"
+dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-hexdump"
 version = "0.1.0"
 dependencies = [
  "robust-core",
@@ -815,6 +829,7 @@ dependencies = [
  "cmd-csplit",
  "cmd-cut",
  "cmd-date",
+ "cmd-dd",
  "cmd-df",
  "cmd-diff",
  "cmd-dirname",
@@ -834,6 +849,7 @@ dependencies = [
  "cmd-getopt",
  "cmd-grep",
  "cmd-head",
+ "cmd-hexdump",
  "cmd-hostname",
  "cmd-id",
  "cmd-join",

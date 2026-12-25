@@ -80,6 +80,8 @@ const APPLETS: &[AppletInfo] = &[
     ),
     #[cfg(feature = "date")]
     applet("date", "system", false, EXT_JSON_HELP),
+    #[cfg(feature = "dd")]
+    applet("dd", "file", true, &[]),
     #[cfg(feature = "df")]
     applet("df", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "diff")]
@@ -122,8 +124,12 @@ const APPLETS: &[AppletInfo] = &[
     applet("grep", "text", true, &["--json", "--color", "--help"]),
     #[cfg(feature = "id")]
     applet("groups", "system", false, &[]),
+    #[cfg(feature = "hexdump")]
+    applet("hd", "misc", true, &[]),
     #[cfg(feature = "head")]
     applet("head", "text", true, EXT_COLOR_HELP),
+    #[cfg(feature = "hexdump")]
+    applet("hexdump", "misc", true, &[]),
     #[cfg(feature = "hostname")]
     applet("hostname", "system", false, EXT_JSON_HELP),
     #[cfg(feature = "id")]
@@ -174,6 +180,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("nologin", "system", false, &[]),
     #[cfg(feature = "nproc")]
     applet("nproc", "system", false, EXT_JSON_HELP),
+    #[cfg(feature = "hexdump")]
+    applet("od", "misc", true, &[]),
     #[cfg(feature = "paste")]
     applet("paste", "text", false, &[]),
     #[cfg(feature = "patch")]
@@ -341,6 +349,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "cut" => Some(cmd_cut::run(args)),
         #[cfg(feature = "date")]
         "date" => Some(cmd_date::run(args)),
+        #[cfg(feature = "dd")]
+        "dd" => Some(cmd_dd::run(args)),
         #[cfg(feature = "df")]
         "df" => Some(cmd_df::run(args)),
         #[cfg(feature = "diff")]
@@ -383,8 +393,12 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "grep" => Some(cmd_grep::run(args)),
         #[cfg(feature = "id")]
         "groups" => Some(cmd_id::run_groups(args)),
+        #[cfg(feature = "hexdump")]
+        "hd" => Some(cmd_hexdump::run_hd(args)),
         #[cfg(feature = "head")]
         "head" => Some(cmd_head::run(args)),
+        #[cfg(feature = "hexdump")]
+        "hexdump" => Some(cmd_hexdump::run(args)),
         #[cfg(feature = "hostname")]
         "hostname" => Some(cmd_hostname::run(args)),
         #[cfg(feature = "id")]
@@ -435,6 +449,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "nologin" => Some(cmd_nologin::run(args)),
         #[cfg(feature = "nproc")]
         "nproc" => Some(cmd_nproc::run(args)),
+        #[cfg(feature = "hexdump")]
+        "od" => Some(cmd_hexdump::run_od(args)),
         #[cfg(feature = "paste")]
         "paste" => Some(cmd_paste::run(args)),
         #[cfg(feature = "patch")]

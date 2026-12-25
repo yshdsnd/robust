@@ -1,0 +1,12 @@
+[package]
+name = "cmd-hexdump"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "hexdump"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }
