@@ -267,6 +267,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-find"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "regex",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-fmt"
 version = "0.1.0"
 dependencies = [
@@ -656,6 +665,13 @@ name = "cmd-sleep"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-sort"
+version = "0.1.0"
+dependencies = [
  "robust-core",
 ]
 
@@ -1057,6 +1073,7 @@ dependencies = [
  "cmd-expr",
  "cmd-factor",
  "cmd-false",
+ "cmd-find",
  "cmd-fmt",
  "cmd-fold",
  "cmd-fsync",
@@ -1109,6 +1126,7 @@ dependencies = [
  "cmd-sed",
  "cmd-seq",
  "cmd-sleep",
+ "cmd-sort",
  "cmd-split",
  "cmd-stat",
  "cmd-strings",
