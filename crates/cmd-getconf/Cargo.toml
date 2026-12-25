@@ -1,0 +1,12 @@
+[package]
+name = "cmd-getconf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "getconf"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"

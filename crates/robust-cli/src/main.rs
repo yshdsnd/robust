@@ -106,6 +106,10 @@ const APPLETS: &[AppletInfo] = &[
     applet("fold", "text", true, EXT_UNICODE_HELP),
     #[cfg(feature = "fsync")]
     applet("fsync", "file", false, &[]),
+    #[cfg(feature = "getconf")]
+    applet("getconf", "system", false, &[]),
+    #[cfg(feature = "getent")]
+    applet("getent", "system", false, &[]),
     #[cfg(feature = "getopt")]
     applet("getopt", "misc", true, &[]),
     #[cfg(feature = "id")]
@@ -124,6 +128,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("jot", "misc", true, &[]),
     #[cfg(feature = "kill")]
     applet("kill", "process", false, &[]),
+    #[cfg(feature = "killall")]
+    applet("killall", "process", false, &[]),
     #[cfg(feature = "ln")]
     applet("link", "file", false, &[]),
     #[cfg(feature = "ln")]
@@ -162,6 +168,10 @@ const APPLETS: &[AppletInfo] = &[
     applet("paste", "text", false, &[]),
     #[cfg(feature = "pathchk")]
     applet("pathchk", "path", false, &[]),
+    #[cfg(feature = "pkill")]
+    applet("pgrep", "process", false, EXT_JSON_HELP),
+    #[cfg(feature = "pkill")]
+    applet("pkill", "process", false, &[]),
     #[cfg(feature = "printenv")]
     applet("printenv", "process", true, &["--json", "--sort", "--help"]),
     #[cfg(feature = "printf")]
@@ -341,6 +351,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "fold" => Some(cmd_fold::run(args)),
         #[cfg(feature = "fsync")]
         "fsync" => Some(cmd_fsync::run(args)),
+        #[cfg(feature = "getconf")]
+        "getconf" => Some(cmd_getconf::run(args)),
+        #[cfg(feature = "getent")]
+        "getent" => Some(cmd_getent::run(args)),
         #[cfg(feature = "getopt")]
         "getopt" => Some(cmd_getopt::run(args)),
         #[cfg(feature = "id")]
@@ -359,6 +373,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "jot" => Some(cmd_jot::run(args)),
         #[cfg(feature = "kill")]
         "kill" => Some(cmd_kill::run(args)),
+        #[cfg(feature = "killall")]
+        "killall" => Some(cmd_killall::run(args)),
         #[cfg(feature = "ln")]
         "link" => Some(cmd_ln::run_link(args)),
         #[cfg(feature = "ln")]
@@ -397,6 +413,10 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "paste" => Some(cmd_paste::run(args)),
         #[cfg(feature = "pathchk")]
         "pathchk" => Some(cmd_pathchk::run(args)),
+        #[cfg(feature = "pkill")]
+        "pgrep" => Some(cmd_pkill::run_pgrep(args)),
+        #[cfg(feature = "pkill")]
+        "pkill" => Some(cmd_pkill::run_pkill(args)),
         #[cfg(feature = "printenv")]
         "printenv" => Some(cmd_printenv::run(args)),
         #[cfg(feature = "printf")]

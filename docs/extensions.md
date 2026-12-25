@@ -65,7 +65,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | 状態 | コマンド | 拡張オプション | 内容 |
 | :---: | :--- | :--- | :--- |
 | 🚧 | `stat` / `ls` / `du` / `df` | `--json`, `--help` (`stat`/`du`/`df` ✅, `ls` ⬜) | ファイルメタデータ・容量・マウント情報の構造化 JSON 出力 |
-| ⬜ | `ps` / `pgrep` | `--json`, `--tree` | プロセス一覧・検索結果の構造化 JSON 出力 / 親子関係ツリー表示 |
+| 🚧 | `ps` / `pgrep` | `--json` (`pgrep` ✅, `ps` ⬜), `--help` (`pgrep` ✅), `--tree` (`ps` ⬜) | プロセス一覧・検索結果の構造化 JSON 出力 / 親子関係ツリー表示 |
 | ⬜ | `find` | `--parallel`, `--json` | 並列ディレクトリ走査・結果の JSON 出力 |
 | 🚧 | `md5` / `sha256` / `cksum` | `--json` (`md5`/`sha*` ✅), `--help` (`md5`/`sha*` ✅), `--parallel` (⬜) | 複数ファイルの並列ハッシュ計算・JSON 出力 |
 
