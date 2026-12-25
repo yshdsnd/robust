@@ -248,6 +248,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-grep"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "regex",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-head"
 version = "0.1.0"
 dependencies = [
@@ -520,6 +529,14 @@ dependencies = [
 name = "cmd-rmdir"
 version = "0.1.0"
 dependencies = [
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-sed"
+version = "0.1.0"
+dependencies = [
+ "regex",
  "robust-core",
 ]
 
@@ -803,6 +820,7 @@ dependencies = [
  "cmd-getconf",
  "cmd-getent",
  "cmd-getopt",
+ "cmd-grep",
  "cmd-head",
  "cmd-hostname",
  "cmd-id",
@@ -839,6 +857,7 @@ dependencies = [
  "cmd-rev",
  "cmd-rm",
  "cmd-rmdir",
+ "cmd-sed",
  "cmd-seq",
  "cmd-sleep",
  "cmd-split",

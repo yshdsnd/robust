@@ -90,6 +90,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("du", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "echo")]
     applet("echo", "misc", true, &[]),
+    #[cfg(feature = "grep")]
+    applet("egrep", "text", true, &["--json", "--color", "--help"]),
     #[cfg(feature = "env")]
     applet("env", "process", false, &[]),
     #[cfg(feature = "expand")]
@@ -100,6 +102,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("factor", "misc", true, &[]),
     #[cfg(feature = "false")]
     applet("false", "misc", false, &[]),
+    #[cfg(feature = "grep")]
+    applet("fgrep", "text", true, &["--json", "--color", "--help"]),
     #[cfg(feature = "fmt")]
     applet("fmt", "text", false, &[]),
     #[cfg(feature = "fold")]
@@ -112,6 +116,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("getent", "system", false, &[]),
     #[cfg(feature = "getopt")]
     applet("getopt", "misc", true, &[]),
+    #[cfg(feature = "grep")]
+    applet("grep", "text", true, &["--json", "--color", "--help"]),
     #[cfg(feature = "id")]
     applet("groups", "system", false, &[]),
     #[cfg(feature = "head")]
@@ -196,6 +202,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("rm", "file", false, &[]),
     #[cfg(feature = "rmdir")]
     applet("rmdir", "file", false, &[]),
+    #[cfg(feature = "sed")]
+    applet("sed", "text", true, &[]),
     #[cfg(feature = "seq")]
     applet("seq", "misc", true, &[]),
     #[cfg(feature = "md5")]
@@ -339,6 +347,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "du" => Some(cmd_du::run(args)),
         #[cfg(feature = "echo")]
         "echo" => Some(cmd_echo::run(args)),
+        #[cfg(feature = "grep")]
+        "egrep" => Some(cmd_grep::run_egrep(args)),
         #[cfg(feature = "env")]
         "env" => Some(cmd_env::run(args)),
         #[cfg(feature = "expand")]
@@ -349,6 +359,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "factor" => Some(cmd_factor::run(args)),
         #[cfg(feature = "false")]
         "false" => Some(cmd_false::run(args)),
+        #[cfg(feature = "grep")]
+        "fgrep" => Some(cmd_grep::run_fgrep(args)),
         #[cfg(feature = "fmt")]
         "fmt" => Some(cmd_fmt::run(args)),
         #[cfg(feature = "fold")]
@@ -361,6 +373,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "getent" => Some(cmd_getent::run(args)),
         #[cfg(feature = "getopt")]
         "getopt" => Some(cmd_getopt::run(args)),
+        #[cfg(feature = "grep")]
+        "grep" => Some(cmd_grep::run(args)),
         #[cfg(feature = "id")]
         "groups" => Some(cmd_id::run_groups(args)),
         #[cfg(feature = "head")]
@@ -445,6 +459,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "rm" => Some(cmd_rm::run(args)),
         #[cfg(feature = "rmdir")]
         "rmdir" => Some(cmd_rmdir::run(args)),
+        #[cfg(feature = "sed")]
+        "sed" => Some(cmd_sed::run(args)),
         #[cfg(feature = "seq")]
         "seq" => Some(cmd_seq::run(args)),
         #[cfg(feature = "md5")]
