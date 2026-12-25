@@ -89,6 +89,7 @@ fn print_help() {
     println!();
     println!("ROBUST extensions:");
     println!("  --json    Output CPU count in structured JSON format");
+    println!("  --help    Display this help message");
 }
 
 fn get_cpu_count(all: bool) -> Result<usize, std::io::Error> {

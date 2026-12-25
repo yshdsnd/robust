@@ -101,7 +101,7 @@ const APPLETS: &[AppletInfo] = &[
     #[cfg(feature = "df")]
     applet("df", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "diff")]
-    applet("diff", "text", false, &["--color", "--json", "--help"]),
+    applet("diff", "text", false, EXT_JSON_HELP),
     #[cfg(feature = "dirname")]
     applet("dirname", "path", true, &[]),
     #[cfg(feature = "domainname")]
@@ -111,7 +111,7 @@ const APPLETS: &[AppletInfo] = &[
     #[cfg(feature = "echo")]
     applet("echo", "misc", true, &[]),
     #[cfg(feature = "grep")]
-    applet("egrep", "text", true, &["--json", "--color", "--help"]),
+    applet("egrep", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "env")]
     applet("env", "process", false, &[]),
     #[cfg(feature = "expand")]
@@ -123,7 +123,7 @@ const APPLETS: &[AppletInfo] = &[
     #[cfg(feature = "false")]
     applet("false", "misc", false, &[]),
     #[cfg(feature = "grep")]
-    applet("fgrep", "text", true, &["--json", "--color", "--help"]),
+    applet("fgrep", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "find")]
     applet("find", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "fmt")]
@@ -139,7 +139,7 @@ const APPLETS: &[AppletInfo] = &[
     #[cfg(feature = "getopt")]
     applet("getopt", "misc", true, &[]),
     #[cfg(feature = "grep")]
-    applet("grep", "text", true, &["--json", "--color", "--help"]),
+    applet("grep", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "id")]
     applet("groups", "system", false, &[]),
     #[cfg(feature = "gzip")]
@@ -181,7 +181,7 @@ const APPLETS: &[AppletInfo] = &[
     #[cfg(feature = "look")]
     applet("look", "text", false, &[]),
     #[cfg(feature = "ls")]
-    applet("ls", "file", false, &["--json", "--color", "--help"]),
+    applet("ls", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
     applet("md5", "hash", true, EXT_JSON_HELP),
     #[cfg(feature = "md5")]
