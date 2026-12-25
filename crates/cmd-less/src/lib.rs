@@ -148,30 +148,50 @@ fn draw_screen(
     opts: &Options,
 ) {
     let body_rows = rows.saturating_sub(1).max(1);
-    let _ = write!(out, "\x1b[H");
-    let end = (top + body_rows).min(lines.len());
-    for idx in 0..body_rows {
-        let _ = write!(out, "\x1b[2K");
-        if top + idx < end {
-            let raw = &lines[top + idx];
-            let mut text = if opts.line_numbers {
-                format!("{:>6} ", top + idx + 1)
-            } else {
-                String::new()
-            };
-            if opts.chop_long {
-                let avail = cols.saturating_sub(text.len());
-                let chopped: String = raw.chars().take(avail).collect();
-                text.push_str(&highlight_matches(&chopped, search));
-            } else {
-                text.push_str(&highlight_matches(raw, search));
-            }
-            let _ = write!(out, "{text}\r\n");
+    let gutter_w = if opts.line_numbers { 7 } else { 0 };
+    let avail = cols.saturating_sub(gutter_w).max(1);
+
+    let mut frame = String::with_capacity(body_rows * (cols + 16));
+    frame.push_str("\x1b[H\x1b[2J");
+
+    let mut screen_row = 0usize;
+    let mut line_idx = top;
+    while screen_row < body_rows && line_idx < lines.len() {
+        let raw = &lines[line_idx];
+        let styled = highlight_matches(raw, search);
+        let visual_rows: Vec<String> = if opts.chop_long {
+            vec![markdown::wrap_styled(&styled, avail)
+                .into_iter()
+                .next()
+                .unwrap_or_default()]
         } else {
-            let _ = write!(out, "~\r\n");
+            markdown::wrap_styled(&styled, avail)
+        };
+        for (sub_idx, vrow) in visual_rows.into_iter().enumerate() {
+            if screen_row >= body_rows {
+                break;
+            }
+            if opts.line_numbers {
+                if sub_idx == 0 {
+                    frame.push_str(&format!("{:>6} ", line_idx + 1));
+                } else {
+                    frame.push_str("       ");
+                }
+            }
+            frame.push_str(&vrow);
+            frame.push_str("\x1b[0m\r\n");
+            screen_row += 1;
         }
+        line_idx += 1;
     }
-    // Status bar
+
+    while screen_row < body_rows {
+        frame.push_str("~\r\n");
+        screen_row += 1;
+    }
+
+    let end = line_idx.min(lines.len());
+    // Status bar pinned at the bottom row
     let pct = if lines.is_empty() {
         100
     } else {
@@ -185,7 +205,9 @@ fn draw_screen(
         format!("{label} lines {}-{}/{} ({pct}%)", top + 1, end, lines.len())
     };
     let bar_trunc: String = bar.chars().take(cols).collect();
-    let _ = write!(out, "\x1b[2K\x1b[7m{bar_trunc}\x1b[0m");
+    frame.push_str(&format!("\x1b[{rows};1H\x1b[2K\x1b[7m{bar_trunc}\x1b[0m"));
+
+    let _ = out.write_all(frame.as_bytes());
     let _ = out.flush();
 }
 

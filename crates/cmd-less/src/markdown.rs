@@ -153,7 +153,7 @@ fn pad_cell(rendered: &str, col_w: usize, align: Align) -> String {
 
 /// Wrap an ANSI-styled string to fit within `max_w` visible terminal columns,
 /// preserving active ANSI SGR styles across wrapped lines and respecting fullwidth chars.
-fn wrap_styled(s: &str, max_w: usize) -> Vec<String> {
+pub fn wrap_styled(s: &str, max_w: usize) -> Vec<String> {
     let max_w = max_w.max(2);
     if visible_width(s) <= max_w {
         return vec![s.to_string()];
