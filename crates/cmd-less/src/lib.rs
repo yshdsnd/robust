@@ -152,7 +152,7 @@ fn draw_screen(
     let avail = cols.saturating_sub(gutter_w).max(1);
 
     let mut frame = String::with_capacity(body_rows * (cols + 16));
-    frame.push_str("\x1b[H\x1b[2J");
+    frame.push_str("\x1b[?2026h\x1b[H");
 
     let mut screen_row = 0usize;
     let mut line_idx = top;
@@ -179,14 +179,14 @@ fn draw_screen(
                 }
             }
             frame.push_str(&vrow);
-            frame.push_str("\x1b[0m\r\n");
+            frame.push_str("\x1b[0m\x1b[K\r\n");
             screen_row += 1;
         }
         line_idx += 1;
     }
 
     while screen_row < body_rows {
-        frame.push_str("~\r\n");
+        frame.push_str("~\x1b[K\r\n");
         screen_row += 1;
     }
 
@@ -205,7 +205,7 @@ fn draw_screen(
         format!("{label} lines {}-{}/{} ({pct}%)", top + 1, end, lines.len())
     };
     let bar_trunc: String = bar.chars().take(cols).collect();
-    frame.push_str(&format!("\x1b[{rows};1H\x1b[2K\x1b[7m{bar_trunc}\x1b[0m"));
+    frame.push_str(&format!("\x1b[{rows};1H\x1b[7m{bar_trunc}\x1b[0m\x1b[K\x1b[?2026l"));
 
     let _ = out.write_all(frame.as_bytes());
     let _ = out.flush();
