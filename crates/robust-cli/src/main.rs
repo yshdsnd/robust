@@ -35,6 +35,8 @@ const EXT_UNICODE_HELP: &[&str] = &["--unicode", "--help"];
 const APPLETS: &[AppletInfo] = &[
     #[cfg(feature = "test")]
     applet("[", "misc", false, &[]),
+    #[cfg(feature = "awk")]
+    applet("awk", "text", false, &[]),
     #[cfg(feature = "bintrans")]
     applet("b64decode", "encode", true, &[]),
     #[cfg(feature = "bintrans")]
@@ -371,6 +373,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
     match cmd {
         #[cfg(feature = "test")]
         "[" => Some(cmd_test::run_bracket(args)),
+        #[cfg(feature = "awk")]
+        "awk" => Some(cmd_awk::run(args)),
         #[cfg(feature = "bintrans")]
         "b64decode" => Some(cmd_bintrans::run_uudecode(args, true)),
         #[cfg(feature = "bintrans")]
