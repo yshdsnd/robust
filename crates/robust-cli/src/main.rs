@@ -371,6 +371,23 @@ const APPLETS: &[AppletInfo] = &[
     applet("zstdcat", "archive", true, &[]),
 ];
 
+#[cfg(feature = "rosh")]
+fn run_rosh(args: &[OsString], posix_sh_mode: bool) -> ExitCode {
+    static META: std::sync::OnceLock<Vec<cmd_rosh::complete::AppletMeta>> =
+        std::sync::OnceLock::new();
+    let meta = META.get_or_init(|| {
+        APPLETS
+            .iter()
+            .map(|a| cmd_rosh::complete::AppletMeta {
+                name: a.name,
+                category: a.category,
+                extensions: a.extensions,
+            })
+            .collect()
+    });
+    cmd_rosh::run_with_integration(args, Some(dispatch), meta.as_slice(), posix_sh_mode)
+}
+
 fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
     match cmd {
         #[cfg(feature = "test")]
@@ -582,7 +599,9 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         #[cfg(feature = "rmdir")]
         "rmdir" => Some(cmd_rmdir::run(args)),
         #[cfg(feature = "rosh")]
-        "rosh" => Some(cmd_rosh::run_with_runner(args, Some(dispatch))),
+        "rosh" => Some(run_rosh(args, false)),
+        #[cfg(feature = "rosh")]
+        "sh" => Some(run_rosh(args, true)),
         #[cfg(feature = "rs")]
         "rs" => Some(cmd_rs::run(args)),
         #[cfg(feature = "script")]

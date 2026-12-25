@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::ast::*;
+use crate::complete::AppletMeta;
 use crate::expand::{expand_heredoc, expand_word_nosplit, expand_words, glob_match};
 use crate::parser::{Parser, is_valid_name, split_assignment};
 
@@ -86,7 +87,10 @@ pub struct Shell {
     pub loop_depth: usize,
     pub func_depth: usize,
     pub applet_runner: Option<AppletRunner>,
+    pub applet_meta: &'static [AppletMeta],
     pub prefer_builtin: bool,
+    pub posix_sh_mode: bool,
+    pub history: Vec<String>,
 }
 
 impl Shell {
@@ -128,7 +132,135 @@ impl Shell {
             loop_depth: 0,
             func_depth: 0,
             applet_runner: None,
+            applet_meta: &[],
             prefer_builtin,
+            posix_sh_mode: false,
+            history: Vec::new(),
+        }
+    }
+
+    pub fn has_applet(&self, name: &str) -> bool {
+        self.applet_meta.iter().any(|m| m.name == name)
+    }
+
+    pub fn histfile_path(&self) -> Option<PathBuf> {
+        if let Some(p) = self.get_var("ROSH_HISTFILE") {
+            if !p.is_empty() {
+                return Some(PathBuf::from(p));
+            }
+        }
+        self.get_var("HOME")
+            .map(|h| Path::new(&h).join(".rosh_history"))
+    }
+
+    pub fn histsize(&self) -> usize {
+        self.get_var("ROSH_HISTSIZE")
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(2000)
+    }
+
+    pub fn load_history(&mut self) {
+        let Some(p) = self.histfile_path() else {
+            return;
+        };
+        if let Ok(content) = fs::read_to_string(p) {
+            let max = self.histsize();
+            let lines: Vec<String> = content
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(String::from)
+                .collect();
+            let start = lines.len().saturating_sub(max);
+            self.history = lines[start..].to_vec();
+        }
+    }
+
+    pub fn push_history(&mut self, line: &str) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        if self.history.last().map(String::as_str) == Some(trimmed) {
+            return;
+        }
+        self.history.push(trimmed.to_string());
+        let max = self.histsize();
+        if self.history.len() > max {
+            let drain = self.history.len() - max;
+            self.history.drain(..drain);
+        }
+    }
+
+    pub fn save_history(&self) {
+        let Some(p) = self.histfile_path() else {
+            return;
+        };
+        let mut out = String::new();
+        for h in &self.history {
+            out.push_str(h);
+            out.push('\n');
+        }
+        let _ = fs::write(p, out);
+    }
+
+    fn source_if_exists(&mut self, path: &Path) -> bool {
+        let Ok(src) = fs::read_to_string(path) else {
+            return false;
+        };
+        if let Err(e) = self.eval_str(&src) {
+            eprintln!("rosh: {}: {e}", path.display());
+        }
+        true
+    }
+
+    pub fn load_startup_files(&mut self, login: bool, interactive: bool, norc: bool) {
+        if norc {
+            return;
+        }
+        let home = self.get_var("HOME").map(PathBuf::from);
+        if login {
+            self.source_if_exists(Path::new("/etc/profile"));
+            if let Some(ref h) = home {
+                if self.posix_sh_mode {
+                    self.source_if_exists(&h.join(".profile"));
+                } else {
+                    // Priority: ~/.rosh_profile -> ~/.rologin -> ~/.profile
+                    let candidates = [
+                        h.join(".rosh_profile"),
+                        h.join(".rologin"),
+                        h.join(".profile"),
+                    ];
+                    for c in &candidates {
+                        if self.source_if_exists(c) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if interactive {
+            if self.posix_sh_mode {
+                if let Some(env_file) = self.get_var("ENV") {
+                    if !env_file.is_empty() {
+                        self.source_if_exists(Path::new(&env_file));
+                    }
+                }
+            } else if let Some(ref h) = home {
+                self.source_if_exists(&h.join(".roshrc"));
+            }
+        }
+    }
+
+    pub fn run_logout_files(&mut self, login: bool, norc: bool) {
+        if !login || norc || self.posix_sh_mode {
+            return;
+        }
+        if let Some(h) = self.get_var("HOME").map(PathBuf::from) {
+            for name in [".rosh_logout", ".rologout"] {
+                if self.source_if_exists(&h.join(name)) {
+                    break;
+                }
+            }
         }
     }
 
@@ -1320,14 +1452,51 @@ impl Shell {
                         let _ = writeln!(io::stdout(), "{a} is a shell builtin");
                     } else if self.funcs.contains_key(a) {
                         let _ = writeln!(io::stdout(), "{a} is a shell function");
+                    } else if self.prefer_builtin && self.has_applet(a) {
+                        let _ = writeln!(io::stdout(), "{a} is a ROBUST built-in applet");
                     } else if let Some(p) = self.find_in_path(a) {
                         let _ = writeln!(io::stdout(), "{a} is {}", p.display());
+                    } else if self.has_applet(a) {
+                        let _ = writeln!(io::stdout(), "{a} is a ROBUST built-in applet");
                     } else {
                         eprintln!("{a}: not found");
                         rc = 1;
                     }
                 }
                 self.last_status = rc;
+                Ok(Flow::None)
+            }
+            "builtin" => {
+                if args.is_empty() {
+                    self.last_status = 0;
+                    return Ok(Flow::None);
+                }
+                let target = &args[0];
+                if is_builtin(target) {
+                    return self.exec_builtin(target, &args[1..]);
+                }
+                if self.has_applet(target) {
+                    let prev_pref = self.prefer_builtin;
+                    self.prefer_builtin = true;
+                    let res = self.exec_external_or_applet(target, &args[1..], &[], &[], false);
+                    self.prefer_builtin = prev_pref;
+                    return res;
+                }
+                eprintln!("builtin: {target}: not a shell builtin or ROBUST applet");
+                self.last_status = 1;
+                Ok(Flow::None)
+            }
+            "history" => {
+                if args.first().map(String::as_str) == Some("-c") {
+                    self.history.clear();
+                    self.last_status = 0;
+                    return Ok(Flow::None);
+                }
+                let mut out = io::stdout();
+                for (idx, h) in self.history.iter().enumerate() {
+                    let _ = writeln!(out, "{:>5}  {h}", idx + 1);
+                }
+                self.last_status = 0;
                 Ok(Flow::None)
             }
             "command" => {
@@ -1355,8 +1524,14 @@ impl Shell {
                     if is_builtin(target) {
                         let _ = writeln!(io::stdout(), "{target}");
                         self.last_status = 0;
+                    } else if !force_path && self.prefer_builtin && self.has_applet(target) {
+                        let _ = writeln!(io::stdout(), "{target}");
+                        self.last_status = 0;
                     } else if let Some(p) = self.find_in_path(target) {
                         let _ = writeln!(io::stdout(), "{}", p.display());
+                        self.last_status = 0;
+                    } else if !force_path && self.has_applet(target) {
+                        let _ = writeln!(io::stdout(), "{target}");
                         self.last_status = 0;
                     } else {
                         self.last_status = 127;
@@ -1391,38 +1566,14 @@ impl Shell {
     }
 }
 
+pub const BUILTIN_NAMES: &[&str] = &[
+    ":", ".", "[", "alias", "break", "builtin", "cd", "command", "continue", "echo", "eval",
+    "exec", "exit", "export", "false", "history", "local", "pwd", "read", "readonly", "return",
+    "set", "shift", "test", "trap", "true", "type", "umask", "unalias", "unset", "wait",
+];
+
 pub fn is_builtin(name: &str) -> bool {
-    matches!(
-        name,
-        ":" | "."
-            | "["
-            | "alias"
-            | "break"
-            | "cd"
-            | "command"
-            | "continue"
-            | "echo"
-            | "eval"
-            | "exec"
-            | "exit"
-            | "export"
-            | "false"
-            | "local"
-            | "pwd"
-            | "read"
-            | "readonly"
-            | "return"
-            | "set"
-            | "shift"
-            | "test"
-            | "trap"
-            | "true"
-            | "type"
-            | "umask"
-            | "unalias"
-            | "unset"
-            | "wait"
-    )
+    BUILTIN_NAMES.contains(&name)
 }
 
 struct RedirGuard {
