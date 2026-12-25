@@ -14,10 +14,10 @@
 | :--- | :--- | ---: | ---: | ---: |
 | **Phase 1: 入門・超軽量** | ★☆☆☆☆（〜200 LOC・単機能） | 23 | 0 | 23 |
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
-| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 24 | 0 | 31 |
+| **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 27 | 0 | 31 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 0 | 0 | 20 |
 | **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 0 | 0 | 8 |
-| **合計** | | **86** | **0** | **121** |
+| **合計** | | **89** | **0** | **121** |
 
 ---
 
@@ -145,9 +145,9 @@
 | ✅ | `time` | G2 | `/usr/src/usr.bin/time` | - | `-a`/`-h`/`-l`/`-o`/`-p`・`wait4(2)` rusage 計測 |
 | ✅ | `logger` | G2 | `/usr/src/usr.bin/logger` | - | `-f`/`-i`/`-p`/`-s`/`-t`・`openlog`/`syslog`/`closelog` |
 | ✅ | `chflags` | G2 | `/usr/src/bin/chflags` | ○ | `-H`/`-L`/`-P`/`-R`/`-f`/`-h`/`-v`/`-vv`/`-x`・FreeBSD `chflags(2)`/`lchflags(2)` |
-| ⬜ | `tail` | G2 | `/usr/src/usr.bin/tail` | ○ | `-f`/`-F`（`kqueue`/`statfs` 分岐） |
-| ⬜ | `xinstall` (`install`) | G2 | `/usr/src/usr.bin/xinstall` | ○ | `-d`, `-m`, `-o`, `-g`, `-C`, `chflags` |
-| ⬜ | `stty` | G2 | `/usr/src/bin/stty` | - | `termios` 制御 |
+| ✅ | `tail` | G2 | `/usr/src/usr.bin/tail` | ○ | `-n`/`-c`/`-b`/`-f`/`-F`/`-r`/`-q`/`-v`・`+N`/`-N`・Capsicum・`--color` |
+| ✅ | `xinstall` (`install`) | G2 | `/usr/src/usr.bin/xinstall` | ○ | `-d`/`-m`/`-o`/`-g`/`-C`/`-p`/`-b`/`-B`/`-D`/`-S`/`-s`/`-l`/`-f`（`chflags`）/`-U`/`-v` |
+| ✅ | `stty` | G2 | `/usr/src/bin/stty` | - | `-a`/`-e`/`-g`（`gfmt1:` 保存・復元）/`-f`・`size`/`speed`/`raw`/`sane`/フラグ/制御文字 |
 | ⬜ | `pkill` (`pgrep`) | G2 | `/usr/src/bin/pkill` | ○ | パターンによるプロセス検索・シグナル送信（FreeBSD `sysctl`/Linux `/proc` 分岐） |
 | ⬜ | `killall` | G2 | `/usr/src/usr.bin/killall` | - | プロセス名指定での終了（`ps`/`pkill` とプロセス取得基盤共有） |
 | ⬜ | `getconf` | G2 | `/usr/src/usr.bin/getconf` | - | **POSIX** — `sysconf`/`pathconf`/`confstr` 定数取得 |

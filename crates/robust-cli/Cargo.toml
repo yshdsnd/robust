@@ -76,8 +76,10 @@ default = [
     "sleep",
     "split",
     "stat",
+    "stty",
     "sync",
     "tabs",
+    "tail",
     "tee",
     "test",
     "time",
@@ -95,6 +97,7 @@ default = [
     "wc",
     "which",
     "xargs",
+    "xinstall",
     "yes",
 ]
 basename = ["dep:cmd-basename"]
@@ -163,8 +166,10 @@ seq = ["dep:cmd-seq"]
 sleep = ["dep:cmd-sleep"]
 split = ["dep:cmd-split"]
 stat = ["dep:cmd-stat"]
+stty = ["dep:cmd-stty"]
 sync = ["dep:cmd-sync"]
 tabs = ["dep:cmd-tabs"]
+tail = ["dep:cmd-tail"]
 tee = ["dep:cmd-tee"]
 test = ["dep:cmd-test"]
 time = ["dep:cmd-time"]
@@ -182,6 +187,7 @@ uuidgen = ["dep:cmd-uuidgen"]
 wc = ["dep:cmd-wc"]
 which = ["dep:cmd-which"]
 xargs = ["dep:cmd-xargs"]
+xinstall = ["dep:cmd-xinstall"]
 yes = ["dep:cmd-yes"]
 
 [dependencies]
@@ -252,8 +258,10 @@ cmd-seq = { path = "../cmd-seq", optional = true }
 cmd-sleep = { path = "../cmd-sleep", optional = true }
 cmd-split = { path = "../cmd-split", optional = true }
 cmd-stat = { path = "../cmd-stat", optional = true }
+cmd-stty = { path = "../cmd-stty", optional = true }
 cmd-sync = { path = "../cmd-sync", optional = true }
 cmd-tabs = { path = "../cmd-tabs", optional = true }
+cmd-tail = { path = "../cmd-tail", optional = true }
 cmd-tee = { path = "../cmd-tee", optional = true }
 cmd-test = { path = "../cmd-test", optional = true }
 cmd-time = { path = "../cmd-time", optional = true }
@@ -271,4 +279,5 @@ cmd-uuidgen = { path = "../cmd-uuidgen", optional = true }
 cmd-wc = { path = "../cmd-wc", optional = true }
 cmd-which = { path = "../cmd-which", optional = true }
 cmd-xargs = { path = "../cmd-xargs", optional = true }
+cmd-xinstall = { path = "../cmd-xinstall", optional = true }
 cmd-yes = { path = "../cmd-yes", optional = true }

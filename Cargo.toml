@@ -68,8 +68,10 @@ members = [
     "crates/cmd-sleep",
     "crates/cmd-split",
     "crates/cmd-stat",
+    "crates/cmd-stty",
     "crates/cmd-sync",
     "crates/cmd-tabs",
+    "crates/cmd-tail",
     "crates/cmd-tee",
     "crates/cmd-test",
     "crates/cmd-time",
@@ -87,6 +89,7 @@ members = [
     "crates/cmd-wc",
     "crates/cmd-which",
     "crates/cmd-xargs",
+    "crates/cmd-xinstall",
     "crates/cmd-yes",
     "crates/robust-cli",
 ]

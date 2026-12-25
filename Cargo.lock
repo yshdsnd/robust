@@ -507,6 +507,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-stty"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "cmd-sync"
 version = "0.1.0"
 dependencies = [
@@ -516,6 +523,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-tabs"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-tail"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -650,6 +665,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-xinstall"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "cmd-yes"
 version = "0.1.0"
 dependencies = [
@@ -767,8 +789,10 @@ dependencies = [
  "cmd-sleep",
  "cmd-split",
  "cmd-stat",
+ "cmd-stty",
  "cmd-sync",
  "cmd-tabs",
+ "cmd-tail",
  "cmd-tee",
  "cmd-test",
  "cmd-time",
@@ -786,6 +810,7 @@ dependencies = [
  "cmd-wc",
  "cmd-which",
  "cmd-xargs",
+ "cmd-xinstall",
  "cmd-yes",
  "robust-core",
 ]

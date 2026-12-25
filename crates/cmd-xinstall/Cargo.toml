@@ -1,0 +1,12 @@
+[package]
+name = "cmd-xinstall"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "install"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
