@@ -167,7 +167,7 @@ const APPLETS: &[AppletInfo] = &[
     #[cfg(feature = "killall")]
     applet("killall", "process", false, &[]),
     #[cfg(feature = "less")]
-    applet("less", "text", false, &[]),
+    applet("less", "text", false, &["--md", "--markdown", "--help"]),
     #[cfg(feature = "ln")]
     applet("link", "file", false, &[]),
     #[cfg(feature = "ln")]
@@ -193,7 +193,7 @@ const APPLETS: &[AppletInfo] = &[
     #[cfg(feature = "mktemp")]
     applet("mktemp", "file", false, &[]),
     #[cfg(feature = "less")]
-    applet("more", "text", false, &[]),
+    applet("more", "text", false, &["--md", "--markdown", "--help"]),
     #[cfg(feature = "mv")]
     applet("mv", "file", false, &[]),
     #[cfg(feature = "nc")]

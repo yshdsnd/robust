@@ -49,6 +49,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | 🚧 | `grep` | `--json` (✅), `--help` (✅), `--parallel` (⬜) | マルチスレッド並列検索・マッチ行/位置の JSON 出力（※`--color` は本家標準） |
 | ⬜ | `sort` | `--parallel` | 並列マージソート |
 | ✅ | `diff` | `--json`, `--help` | 差分ハンクの JSON 出力（※`--color` は本家標準） |
+| ✅ | `less` / `more` | `--md`, `--markdown[=always\|auto\|never]`, `--help` | Pure-Rust Markdown 整形表示（見出し・コードブロック・全角幅対応 Unicode テーブル・タスクリスト・引用・インライン装飾） |
 
 ### パス・環境・ユーティリティ
 
