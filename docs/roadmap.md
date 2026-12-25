@@ -16,8 +16,8 @@
 | **Phase 2: 基礎ストリーム・最小ファイル操作** | ★★☆☆☆（200〜600 LOC） | 39 | 0 | 39 |
 | **Phase 3: 実用コア・BSD 方言・メタデータ** | ★★★☆☆（600〜1,500 LOC） | 31 | 0 | 31 |
 | **Phase 4: 中規模ツール・正規表現・アーカイブ** | ★★★★☆（1,500〜4,500 LOC） | 20 | 0 | 20 |
-| **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 7 | 0 | 8 |
-| **合計** | | **120** | **0** | **121** |
+| **Phase 5: 大規模・高難度** | ★★★★★（4,500 LOC〜・言語処理系等） | 8 | 0 | 8 |
+| **合計** | | **121** | **0** | **121** |
 
 ---
 
@@ -192,7 +192,7 @@
 | :---: | :--- | :---: | :--- | :---: | :--- |
 | ✅ | `find` | G2 | `/usr/src/usr.bin/find` | ○ | 再帰下降式パーサ（`(`/`!`/`-a`/`-o`）・`-name`/`-iname`/`-path`/`-regex`/`-type`/`-size`/`-mtime`/`-mmin`/`-newer`/`-perm`/`-user`/`-group`/`-empty`/`-maxdepth`/`-mindepth`/`-prune`/`-print0`/`-ls`/`-delete`/`-exec ;/+`・`--json` |
 | ✅ | `sort` | G1 | `/usr/src/usr.bin/sort` | ○ | `-b`/`-c`/`-C`/`-d`/`-f`/`-g`/`-h`/`-i`/`-M`/`-m`/`-n`/`-R`/`-r`/`-s`/`-u`/`-V`/`-z`/`-k`/`-t`/`-o`・Capsicum |
-| ⬜ | `awk` | G1 | `/usr/src/usr.bin/awk` | ○ | スクリプト言語処理系 |
+| ✅ | `awk` | G1 | `/usr/src/usr.bin/awk` | ○ | Pure-Rust 字句解析(正規表現/除算文脈判別)・再帰下降パーサ・実行 VM・`-F`/`-v`/`-f`・`BEGIN`/`END`/範囲パターン・連想配列・`function`・組込関数(`sub`/`gsub`/`split`/`match`/`substr`/`index`/`sprintf`/数学/`getline`/`system`/`close`/`fflush`)・リダイレクト(`>`/`>>`/`|`) |
 | ✅ | `gh-bc` (`bc`) | G1 | `/usr/src/usr.bin/gh-bc` | ○ | Pure-Rust 任意精度 `BigDec` 共有・`-l` 数学ライブラリ(`s`/`c`/`a`/`l`/`e` 高精度テイラー展開)/`-e`/`-q`/`-s`・変数/配列/関数(`define`/`auto`/`return`)/制御構文・Capsicum |
 | ✅ | `dc` | G1 | `/usr/src/usr.bin/dc` | ○ | Pure-Rust 任意精度 `BigDec`・RPN 演算(`+`/`-`/`*`/`/`/`%`/`~`/`^`/`v`/`|`)・スタック/レジスタ(`s`/`l`/`S`/`L`/配列`:`/`;`)・マクロ(`x`)/条件分岐・`-e`/`-f`・Capsicum |
 | ✅ | `less` (`more`) | G2 | `/usr/src/usr.bin/less` | - | `termios`+`/dev/tty`+ANSI ページャ・`-N`/`-S`/`-i`/`-I`/`-F`/`-X`/`-E`/`-p`/`+N`・対話スクロール＆`/?` 正規表現検索＆ハイライト・`more` 統合 |

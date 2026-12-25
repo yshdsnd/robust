@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [features]
 default = [
+    "awk",
     "basename",
     "bc",
     "bintrans",
@@ -131,6 +132,7 @@ default = [
     "yes",
     "zstd",
 ]
+awk = ["dep:cmd-awk"]
 basename = ["dep:cmd-basename"]
 bc = ["dep:cmd-bc"]
 bintrans = ["dep:cmd-bintrans"]
@@ -254,6 +256,7 @@ zstd = ["dep:cmd-zstd"]
 
 [dependencies]
 robust-core = { path = "../robust-core" }
+cmd-awk = { path = "../cmd-awk", optional = true }
 cmd-basename = { path = "../cmd-basename", optional = true }
 cmd-bc = { path = "../cmd-bc", optional = true }
 cmd-bintrans = { path = "../cmd-bintrans", optional = true }
