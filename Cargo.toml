@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/robust-core",
     "crates/cmd-basename",
+    "crates/cmd-bc",
     "crates/cmd-bintrans",
     "crates/cmd-bzip2",
     "crates/cmd-cat",
@@ -20,6 +21,7 @@ members = [
     "crates/cmd-csplit",
     "crates/cmd-cut",
     "crates/cmd-date",
+    "crates/cmd-dc",
     "crates/cmd-dd",
     "crates/cmd-df",
     "crates/cmd-diff",

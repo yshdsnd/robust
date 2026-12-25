@@ -52,6 +52,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-bc"
+version = "0.1.0"
+dependencies = [
+ "cmd-dc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-bintrans"
 version = "0.1.0"
 dependencies = [
@@ -175,6 +183,13 @@ name = "cmd-date"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
+]
+
+[[package]]
+name = "cmd-dc"
+version = "0.1.0"
+dependencies = [
  "robust-core",
 ]
 
@@ -1063,6 +1078,7 @@ name = "robust-cli"
 version = "0.1.0"
 dependencies = [
  "cmd-basename",
+ "cmd-bc",
  "cmd-bintrans",
  "cmd-bzip2",
  "cmd-cat",
@@ -1080,6 +1096,7 @@ dependencies = [
  "cmd-csplit",
  "cmd-cut",
  "cmd-date",
+ "cmd-dc",
  "cmd-dd",
  "cmd-df",
  "cmd-diff",
