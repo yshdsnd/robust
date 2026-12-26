@@ -82,19 +82,8 @@ fn parse_flags(_spec: &str) -> Result<u64, String> {
     Ok(0)
 }
 
-#[cfg(target_os = "freebsd")]
 fn apply_flags(dst: &Path, flags: u64) -> io::Result<()> {
-    let c = c_path(dst)?;
-    let rc = unsafe { libc::chflags(c.as_ptr(), flags as libc::c_ulong) };
-    if rc != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-#[cfg(not(target_os = "freebsd"))]
-fn apply_flags(_dst: &Path, _flags: u64) -> io::Result<()> {
-    Ok(())
+    robust_core::flags::set_file_flags(dst, flags as u32, true)
 }
 
 fn files_identical(a: &Path, b: &Path) -> bool {

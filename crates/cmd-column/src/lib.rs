@@ -1,4 +1,3 @@
-use std::env;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
@@ -21,20 +20,7 @@ fn usage() -> ExitCode {
 }
 
 fn detect_termwidth() -> usize {
-    let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
-    if unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) } != -1
-        && ws.ws_col > 0
-    {
-        return ws.ws_col as usize;
-    }
-    if let Ok(cols) = env::var("COLUMNS") {
-        if let Ok(w) = cols.parse::<usize>() {
-            if w > 0 {
-                return w;
-            }
-        }
-    }
-    80
+    robust_core::term::stdout_cols(true, 80)
 }
 
 fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {

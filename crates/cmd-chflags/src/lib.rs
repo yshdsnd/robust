@@ -5,11 +5,9 @@ use robust_core::CmdResult;
 #[cfg(target_os = "freebsd")]
 mod imp {
     use std::collections::HashSet;
-    use std::ffi::{CString, OsString};
+    use std::ffi::OsString;
     use std::fs;
-    use std::io;
     use std::os::freebsd::fs::MetadataExt as FreeBsdMetaExt;
-    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
     use std::process::ExitCode;
@@ -221,21 +219,7 @@ mod imp {
 
         let mut ok = true;
         if new_flags != old_flags {
-            let Ok(c_path) = CString::new(path.as_os_str().as_bytes()) else {
-                if !opts.force {
-                    eprintln!("chflags: {}: Invalid argument", path.display());
-                }
-                return false;
-            };
-            let rc = unsafe {
-                if follow {
-                    libc::chflags(c_path.as_ptr(), new_flags as libc::c_ulong)
-                } else {
-                    libc::lchflags(c_path.as_ptr(), new_flags as libc::c_ulong)
-                }
-            };
-            if rc != 0 {
-                let err = io::Error::last_os_error();
+            if let Err(err) = robust_core::flags::set_file_flags(path, new_flags as u32, follow) {
                 if !opts.force {
                     eprintln!("chflags: {}: {err}", path.display());
                     ok = false;

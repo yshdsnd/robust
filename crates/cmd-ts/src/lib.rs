@@ -1,4 +1,4 @@
-use std::ffi::{CString, OsString};
+use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::process::ExitCode;
@@ -13,26 +13,10 @@ fn usage() -> ExitCode {
 
 fn format_wall(fmt: &str, now: SystemTime) -> String {
     let dur = now.duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
-    let sec = dur.as_secs() as libc::time_t;
+    let sec = dur.as_secs() as i64;
     let usec = dur.subsec_micros();
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe {
-        libc::localtime_r(&sec, &mut tm);
-    }
     let expanded = fmt.replace("%.S", &format!("%S.{usec:06}"));
-    let Ok(c_fmt) = CString::new(expanded.as_str()) else {
-        return String::new();
-    };
-    let mut buf = [0u8; 256];
-    let n = unsafe {
-        libc::strftime(
-            buf.as_mut_ptr() as *mut libc::c_char,
-            buf.len(),
-            c_fmt.as_ptr(),
-            &tm,
-        )
-    };
-    String::from_utf8_lossy(&buf[..n]).into_owned()
+    robust_core::time::format_local(sec, &expanded).unwrap_or_default()
 }
 
 fn format_elapsed(fmt: &str, d: Duration) -> String {

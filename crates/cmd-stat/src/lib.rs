@@ -1,4 +1,4 @@
-use std::ffi::{CString, OsString};
+use std::ffi::OsString;
 use std::fs::{self, Metadata};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
@@ -95,25 +95,7 @@ fn filetype_indicator(meta: &Metadata) -> &'static str {
 }
 
 fn format_time(sec: i64, fmt: &str) -> String {
-    let t = sec as libc::time_t;
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    let res = unsafe { libc::localtime_r(&t, &mut tm) };
-    if res.is_null() {
-        return sec.to_string();
-    }
-    let Ok(c_fmt) = CString::new(fmt) else {
-        return sec.to_string();
-    };
-    let mut buf = [0u8; 256];
-    let n = unsafe {
-        libc::strftime(
-            buf.as_mut_ptr() as *mut libc::c_char,
-            buf.len(),
-            c_fmt.as_ptr(),
-            &tm,
-        )
-    };
-    String::from_utf8_lossy(&buf[..n]).into_owned()
+    robust_core::time::format_local(sec, fmt).unwrap_or_else(|| sec.to_string())
 }
 
 fn major_dev(dev: u64) -> u64 {

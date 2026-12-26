@@ -40,46 +40,16 @@ fn print_help(is_more: bool) {
     println!("  --help          Display this help message");
 }
 
-struct TermGuard {
-    fd: RawFd,
-    orig: libc::termios,
-}
+struct TermGuard(#[allow(dead_code)] robust_core::term::RawModeGuard);
 
 impl TermGuard {
     fn enable_raw(fd: RawFd) -> Option<Self> {
-        let mut orig: libc::termios = unsafe { std::mem::zeroed() };
-        if unsafe { libc::tcgetattr(fd, &mut orig) } != 0 {
-            return None;
-        }
-        let mut raw = orig;
-        raw.c_lflag &= !(libc::ICANON | libc::ECHO);
-        raw.c_cc[libc::VMIN] = 1;
-        raw.c_cc[libc::VTIME] = 0;
-        if unsafe { libc::tcsetattr(fd, libc::TCSAFLUSH, &raw) } != 0 {
-            return None;
-        }
-        Some(Self { fd, orig })
-    }
-}
-
-impl Drop for TermGuard {
-    fn drop(&mut self) {
-        unsafe {
-            libc::tcsetattr(self.fd, libc::TCSAFLUSH, &self.orig);
-        }
+        robust_core::term::RawModeGuard::enter_cbreak(fd).map(Self)
     }
 }
 
 fn term_size(fd: RawFd) -> (usize, usize) {
-    let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
-    if unsafe { libc::ioctl(fd, libc::TIOCGWINSZ as _, &mut ws) } == 0
-        && ws.ws_row > 0
-        && ws.ws_col > 0
-    {
-        (ws.ws_row as usize, ws.ws_col as usize)
-    } else {
-        (24, 80)
-    }
+    robust_core::term::term_size_fd(fd).unwrap_or((24, 80))
 }
 
 fn compile_search(pat: &str, opts: &Options) -> Result<Regex, String> {

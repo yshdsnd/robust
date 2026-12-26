@@ -15,34 +15,11 @@ pub enum ReadOutcome {
     Interrupted,
 }
 
-struct TermRawGuard {
-    fd: RawFd,
-    orig: libc::termios,
-}
+struct TermRawGuard(#[allow(dead_code)] robust_core::term::RawModeGuard);
 
 impl TermRawGuard {
     fn enter(fd: RawFd) -> Option<Self> {
-        let mut orig: libc::termios = unsafe { std::mem::zeroed() };
-        if unsafe { libc::tcgetattr(fd, &mut orig) } != 0 {
-            return None;
-        }
-        let mut raw = orig;
-        raw.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG);
-        raw.c_iflag &= !(libc::IXON | libc::ICRNL);
-        raw.c_cc[libc::VMIN] = 1;
-        raw.c_cc[libc::VTIME] = 0;
-        if unsafe { libc::tcsetattr(fd, libc::TCSADRAIN, &raw) } != 0 {
-            return None;
-        }
-        Some(Self { fd, orig })
-    }
-}
-
-impl Drop for TermRawGuard {
-    fn drop(&mut self) {
-        unsafe {
-            libc::tcsetattr(self.fd, libc::TCSADRAIN, &self.orig);
-        }
+        robust_core::term::RawModeGuard::enter_raw(fd).map(Self)
     }
 }
 

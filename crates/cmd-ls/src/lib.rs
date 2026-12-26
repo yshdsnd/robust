@@ -166,17 +166,7 @@ fn entry_time(meta: &Metadata, tf: TimeField) -> i64 {
 }
 
 fn term_width() -> usize {
-    let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
-    let rc = unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ as _, &mut ws) };
-    if rc == 0 && ws.ws_col > 0 {
-        ws.ws_col as usize
-    } else {
-        std::env::var("COLUMNS")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .filter(|&w| w > 0)
-            .unwrap_or(80)
-    }
+    robust_core::term::stdout_cols(true, 80)
 }
 
 fn format_mode_str(mode: u32) -> String {
