@@ -141,12 +141,14 @@ pub fn bre_to_ere(bre: &str) -> String {
     while i < chars.len() {
         let c = chars[i];
         if in_bracket {
-            out.push(c);
-            if c == '\\' && i + 1 < chars.len() {
-                i += 1;
-                out.push(chars[i]);
-            } else if c == ']' {
-                in_bracket = false;
+            if c == '\\' {
+                // In POSIX BRE, backslash inside [...] is a literal backslash, not an escape.
+                out.push_str("\\\\");
+            } else {
+                out.push(c);
+                if c == ']' {
+                    in_bracket = false;
+                }
             }
             i += 1;
             continue;

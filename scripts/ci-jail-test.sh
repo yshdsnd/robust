@@ -37,7 +37,7 @@ mkdir -p "$JAIL_ROOT/dev" "$JAIL_ROOT/tmp" "$JAIL_ROOT/var/run" \
 chmod 1777 "$JAIL_ROOT/tmp" "$JAIL_ROOT/var/tmp"
 
 # Copy minimal base directories needed for /etc/rc, service, sysrc, and runtime
-for d in bin sbin lib libexec etc usr/bin usr/sbin usr/lib usr/libexec usr/share/misc; do
+for d in bin sbin lib libexec etc usr/bin usr/sbin usr/lib usr/libexec usr/share/misc usr/share/bsdconfig; do
     if [ -d "/$d" ]; then
         mkdir -p "$JAIL_ROOT/$d"
         cp -a "/$d/." "$JAIL_ROOT/$d/"
