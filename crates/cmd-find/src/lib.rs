@@ -364,11 +364,16 @@ fn eval_expr(expr: &Expr, path: &Path, meta: &Metadata, ctx: &mut EvalCtx) -> bo
         Expr::And(a, b) => eval_expr(a, path, meta, ctx) && eval_expr(b, path, meta, ctx),
         Expr::Or(a, b) => eval_expr(a, path, meta, ctx) || eval_expr(b, path, meta, ctx),
         Expr::Name(pat, ic) => {
-            let name = path
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.to_string_lossy().into_owned());
-            glob_match(pat, &name, *ic)
+            let s = path.to_string_lossy();
+            let trimmed = s.trim_end_matches('/');
+            let name = if trimmed.is_empty() {
+                "/"
+            } else if let Some(idx) = trimmed.rfind('/') {
+                &trimmed[idx + 1..]
+            } else {
+                trimmed
+            };
+            glob_match(pat, name, *ic)
         }
         Expr::Path(pat, ic) => glob_match(pat, &path.to_string_lossy(), *ic),
         Expr::Regex(re) => re.is_match(&path.to_string_lossy()),

@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  freebsd:
+    name: FreeBSD 15 VM (Unit + Smoke + Jail Replacement)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build, unit test, smoke test, and Jail replacement test on FreeBSD 15
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15"
+          mem: 4096
+          cpu: 4
+          usesh: true
+          prepare: |
+            pkg install -y rust
+          run: |
+            set -eu
+            freebsd-version
+            rustc --version
+            cargo --version
+
+            echo "==> 1. Running workspace unit & Capsicum tests"
+            cargo test --workspace
+
+            echo "==> 2. Building release multicall binary"
+            cargo build --release -p robust-cli
+            ./target/release/robust --info
+
+            echo "==> 3. Running full applet smoke tests on FreeBSD host"
+            sh scripts/smoke-test.sh ./target/release/robust
+
+            echo "==> 4. Running full FreeBSD Jail replacement integration test"
+            sh scripts/ci-jail-test.sh ./target/release/robust
