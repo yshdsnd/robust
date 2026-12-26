@@ -1,3 +1,4 @@
+#[cfg(target_os = "freebsd")]
 use std::ffi::CStr;
 use std::io;
 

@@ -46,3 +46,35 @@ jobs:
 
             echo "==> 4. Running full FreeBSD Jail replacement integration test"
             sh scripts/ci-jail-test.sh ./target/release/robust
+
+  linux:
+    name: Linux (Build + Unit Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and test workspace on Linux
+        run: |
+          set -eu
+          rustc --version
+          cargo --version
+          cargo test --workspace
+          cargo build -p robust-cli
+          ./target/debug/robust --info
+
+  macos:
+    name: macOS (Build + Unit Tests)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and test workspace on macOS
+        run: |
+          set -eu
+          rustc --version
+          cargo --version
+          cargo test --workspace
+          cargo build -p robust-cli
+          ./target/debug/robust --info

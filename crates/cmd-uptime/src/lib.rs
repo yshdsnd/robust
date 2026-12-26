@@ -13,7 +13,7 @@ fn print_help() {
     println!("  --help    Display this help message");
 }
 
-#[cfg(target_os = "freebsd")]
+#[cfg(any(target_os = "freebsd", target_os = "macos"))]
 fn get_uptime_secs(now_sec: i64) -> u64 {
     let mut mib = [libc::CTL_KERN, libc::KERN_BOOTTIME];
     let mut boottime = libc::timeval {
@@ -38,7 +38,7 @@ fn get_uptime_secs(now_sec: i64) -> u64 {
     }
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(not(any(target_os = "freebsd", target_os = "macos")))]
 fn get_uptime_secs(_now_sec: i64) -> u64 {
     if let Ok(s) = std::fs::read_to_string("/proc/uptime") {
         if let Some(first) = s.split_whitespace().next() {
