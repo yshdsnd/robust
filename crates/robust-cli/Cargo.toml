@@ -1,6 +1,6 @@
 [package]
 name = "robust-cli"
-version = "0.4.0"
+version = "0.5.0"
 edition.workspace = true
 license.workspace = true
 
@@ -260,7 +260,45 @@ xz = ["dep:cmd-xz"]
 yes = ["dep:cmd-yes"]
 zstd = ["dep:cmd-zstd"]
 
+# Genre-based build profiles (use with `--no-default-features --features profile-<name>`)
+profile-core = [
+    "rosh", "cat", "cp", "mv", "rm", "rmdir", "mkdir", "ln", "ls",
+    "chmod", "chown", "echo", "printf", "test", "true", "false",
+    "pwd", "env", "printenv", "uname", "id", "hostname", "sleep",
+    "kill", "ps", "basename", "dirname", "realpath", "which",
+]
+profile-text = [
+    "awk", "cat", "col", "colrm", "column", "comm", "csplit", "cut",
+    "diff", "expand", "fmt", "fold", "grep", "head", "join", "less",
+    "look", "nl", "paste", "patch", "pr", "rev", "rs", "sed", "sort",
+    "split", "strings", "tail", "tee", "tr", "ts", "tsort", "unexpand",
+    "uniq", "wc",
+]
+profile-file = [
+    "basename", "chflags", "chmod", "chown", "cmp", "cp", "dd", "df",
+    "dirname", "du", "find", "fsync", "ln", "ls", "mkdir", "mkfifo",
+    "mktemp", "mv", "pathchk", "pwd", "realpath", "rm", "rmdir", "stat",
+    "sync", "touch", "truncate", "which", "xinstall",
+]
+profile-archive = [
+    "bzip2", "compress", "gzip", "tar", "xz", "zstd",
+]
+profile-process = [
+    "date", "domainname", "env", "getconf", "getent", "hostname", "id",
+    "kill", "killall", "lockf", "logger", "logname", "nice", "nohup",
+    "nologin", "nproc", "pkill", "printenv", "ps", "pwait", "renice",
+    "script", "sleep", "stty", "tabs", "time", "timeout", "tty", "uname",
+    "xargs",
+]
+profile-hash-encode = [
+    "bintrans", "cksum", "hexdump", "md5", "vis",
+]
+profile-tui = [
+    "rosh", "bsddialog", "rustee", "less",
+]
+
 [dependencies]
+libc.workspace = true
 robust-core = { path = "../robust-core" }
 cmd-awk = { path = "../cmd-awk", optional = true }
 cmd-basename = { path = "../cmd-basename", optional = true }
