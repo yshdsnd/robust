@@ -6,6 +6,7 @@ members = [
     "crates/cmd-basename",
     "crates/cmd-bc",
     "crates/cmd-bintrans",
+    "crates/cmd-bsddialog",
     "crates/cmd-bzip2",
     "crates/cmd-cat",
     "crates/cmd-chflags",
