@@ -372,7 +372,7 @@ const APPLETS: &[AppletInfo] = &[
 ];
 
 #[cfg(feature = "rosh")]
-fn run_rosh(args: &[OsString], posix_sh_mode: bool) -> ExitCode {
+fn run_rosh(args: &[OsString], posix_sh_mode: bool, login: bool) -> ExitCode {
     static META: std::sync::OnceLock<Vec<cmd_rosh::complete::AppletMeta>> =
         std::sync::OnceLock::new();
     let meta = META.get_or_init(|| {
@@ -385,7 +385,14 @@ fn run_rosh(args: &[OsString], posix_sh_mode: bool) -> ExitCode {
             })
             .collect()
     });
-    cmd_rosh::run_with_integration(args, Some(dispatch), meta.as_slice(), posix_sh_mode)
+    if login {
+        let mut login_args = Vec::with_capacity(args.len() + 1);
+        login_args.push(OsString::from("-l"));
+        login_args.extend(args.iter().cloned());
+        cmd_rosh::run_with_integration(&login_args, Some(dispatch), meta.as_slice(), posix_sh_mode)
+    } else {
+        cmd_rosh::run_with_integration(args, Some(dispatch), meta.as_slice(), posix_sh_mode)
+    }
 }
 
 fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
@@ -599,9 +606,13 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         #[cfg(feature = "rmdir")]
         "rmdir" => Some(cmd_rmdir::run(args)),
         #[cfg(feature = "rosh")]
-        "rosh" => Some(run_rosh(args, false)),
+        "rosh" => Some(run_rosh(args, false, false)),
         #[cfg(feature = "rosh")]
-        "sh" => Some(run_rosh(args, true)),
+        "-rosh" => Some(run_rosh(args, false, true)),
+        #[cfg(feature = "rosh")]
+        "sh" => Some(run_rosh(args, true, false)),
+        #[cfg(feature = "rosh")]
+        "-sh" => Some(run_rosh(args, true, true)),
         #[cfg(feature = "rs")]
         "rs" => Some(cmd_rs::run(args)),
         #[cfg(feature = "script")]
