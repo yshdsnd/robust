@@ -50,14 +50,14 @@ struct Options {
     json: bool,
 }
 
-fn usage() -> ExitCode {
-    eprintln!("usage: grep [-abcDEFGHhIiLlmnOopqRsUVvwxz] [-A num] [-B num] [-C num]");
+fn usage(prog: &str) -> ExitCode {
+    eprintln!("usage: {prog} [-abcDEFGHhIiLlmnOopqRsUVvwxz] [-A num] [-B num] [-C num]");
     eprintln!("       [-e pattern] [-f file] [-m num] [--color[=when]] [pattern] [file ...]");
     ExitCode::from(2)
 }
 
-fn print_help() {
-    println!("usage: grep [-abcDEFGHhIiLlmnOopqRsUVvwxz] [-A num] [-B num] [-C num]");
+fn print_help(prog: &str) {
+    println!("usage: {prog} [-abcDEFGHhIiLlmnOopqRsUVvwxz] [-A num] [-B num] [-C num]");
     println!("       [-e pattern] [-f file] [-m num] [--color[=when]] [pattern] [file ...]");
     println!();
     println!("ROBUST extensions:");
@@ -410,6 +410,11 @@ fn collect_files(path: &Path, opts: &Options, out: &mut Vec<PathBuf>, had_err: &
 }
 
 fn run_with_mode(args: &[OsString], default_mode: MatchMode) -> ExitCode {
+    let prog = match default_mode {
+        MatchMode::Bre => "grep",
+        MatchMode::Ere => "egrep",
+        MatchMode::Fixed => "fgrep",
+    };
     let mut color_mode = ColorMode::Never;
     let mut opts = Options {
         mode: default_mode,
@@ -452,7 +457,7 @@ fn run_with_mode(args: &[OsString], default_mode: MatchMode) -> ExitCode {
                 continue;
             }
             if b == b"--help" {
-                print_help();
+                print_help(prog);
                 return ExitCode::SUCCESS;
             }
             if b == b"--json" {
@@ -527,7 +532,7 @@ fn run_with_mode(args: &[OsString], default_mode: MatchMode) -> ExitCode {
                                 i += 1;
                                 args[i].to_string_lossy().into_owned()
                             } else {
-                                return usage();
+                                return usage(prog);
                             };
                             match opt {
                                 b'e' => {
@@ -583,7 +588,7 @@ fn run_with_mode(args: &[OsString], default_mode: MatchMode) -> ExitCode {
                         }
                         other => {
                             eprintln!("grep: illegal option -- {}", other as char);
-                            return usage();
+                            return usage(prog);
                         }
                     }
                     j += 1;
@@ -599,7 +604,7 @@ fn run_with_mode(args: &[OsString], default_mode: MatchMode) -> ExitCode {
 
     if patterns.is_empty() {
         if positional.is_empty() {
-            return usage();
+            return usage(prog);
         }
         let p = positional.remove(0).to_string_lossy().into_owned();
         for line in p.split('\n') {

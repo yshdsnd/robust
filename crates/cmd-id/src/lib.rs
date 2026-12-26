@@ -346,12 +346,28 @@ pub fn run_whoami(args: &[OsString]) -> CmdResult {
 }
 
 pub fn run_groups(args: &[OsString]) -> CmdResult {
-    if args.len() > 1 {
+    let mut i = 0;
+    if let Some(first) = args.first() {
+        let s = first.to_string_lossy();
+        if s == "--" {
+            i = 1;
+        } else if s.starts_with('-') && s.len() > 1 {
+            eprintln!(
+                "groups: illegal option -- {}",
+                s.chars().nth(1).unwrap_or('?')
+            );
+            eprintln!("usage: groups [user]");
+            return ExitCode::FAILURE;
+        }
+    }
+    let rest = &args[i..];
+    if rest.len() > 1 {
         eprintln!("usage: groups [user]");
         return ExitCode::FAILURE;
     }
     let mut id_args = vec![OsString::from("-Gn")];
-    if let Some(u) = args.first() {
+    if let Some(u) = rest.first() {
+        id_args.push(OsString::from("--"));
         id_args.push(u.clone());
     }
     run(&id_args)

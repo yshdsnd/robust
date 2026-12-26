@@ -158,7 +158,7 @@ fn print_result(algo: Algo, val: u32, len: u64, name: Option<&OsString>) {
     }
 }
 
-fn run_with_algo(algo: Algo, files: &[OsString]) -> CmdResult {
+fn run_with_algo(algo: Algo, prog: &str, files: &[OsString]) -> CmdResult {
     if files.is_empty() {
         let _ = robust_core::enter_sandbox();
         let stdin = io::stdin();
@@ -174,7 +174,7 @@ fn run_with_algo(algo: Algo, files: &[OsString]) -> CmdResult {
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("cksum: stdin: {e}");
+                eprintln!("{prog}: stdin: {e}");
                 ExitCode::FAILURE
             }
         };
@@ -193,13 +193,13 @@ fn run_with_algo(algo: Algo, files: &[OsString]) -> CmdResult {
                 match res {
                     Ok((v, l)) => print_result(algo, v, l, Some(arg)),
                     Err(e) => {
-                        eprintln!("cksum: {}: {e}", arg.to_string_lossy());
+                        eprintln!("{prog}: {}: {e}", arg.to_string_lossy());
                         exit_code = ExitCode::FAILURE;
                     }
                 }
             }
             Err(e) => {
-                eprintln!("cksum: {}: {e}", arg.to_string_lossy());
+                eprintln!("{prog}: {}: {e}", arg.to_string_lossy());
                 exit_code = ExitCode::FAILURE;
             }
         }
@@ -255,11 +255,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
         i += 1;
     }
 
-    run_with_algo(algo, &args[i..])
+    run_with_algo(algo, "cksum", &args[i..])
 }
 
 pub fn run_sum(args: &[OsString]) -> CmdResult {
-    run_with_algo(Algo::Sum1, args)
+    run_with_algo(Algo::Sum1, "sum", args)
 }
 
 #[cfg(test)]

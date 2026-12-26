@@ -15,9 +15,9 @@ const CLEAR_CODE: u32 = 256;
 
 fn usage(is_uncompress: bool) -> ExitCode {
     if is_uncompress {
-        eprintln!("usage: uncompress [-cfv] [file ...]");
+        eprintln!("usage: uncompress [-c] [-b bits] [file ...]");
     } else {
-        eprintln!("usage: compress [-cdfv] [-b bits] [file ...]");
+        eprintln!("usage: compress [-cfv] [-b bits] [file ...]");
     }
     ExitCode::FAILURE
 }
@@ -176,7 +176,12 @@ pub fn lzw_decompress(input: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn run_common(args: &[OsString], default_decompress: bool) -> ExitCode {
-    let mut decompress = default_decompress;
+    let prog = if default_decompress {
+        "uncompress"
+    } else {
+        "compress"
+    };
+    let decompress = default_decompress;
     let mut to_stdout = false;
     let mut force = false;
     let mut verbose = false;
@@ -198,7 +203,6 @@ fn run_common(args: &[OsString], default_decompress: bool) -> ExitCode {
                 while j < b.len() {
                     match b[j] {
                         b'c' => to_stdout = true,
-                        b'd' => decompress = true,
                         b'f' => force = true,
                         b'v' => verbose = true,
                         b'b' => {
@@ -213,15 +217,15 @@ fn run_common(args: &[OsString], default_decompress: bool) -> ExitCode {
                             match val.parse::<u8>() {
                                 Ok(v) if (9..=16).contains(&v) => bits = v,
                                 _ => {
-                                    eprintln!("compress: invalid bits: {val}");
+                                    eprintln!("{prog}: invalid bits: {val}");
                                     return ExitCode::FAILURE;
                                 }
                             }
                             break;
                         }
                         other => {
-                            eprintln!("compress: illegal option -- {}", other as char);
-                            return usage(default_decompress)
+                            eprintln!("{prog}: illegal option -- {}", other as char);
+                            return usage(default_decompress);
                         }
                     }
                     j += 1;

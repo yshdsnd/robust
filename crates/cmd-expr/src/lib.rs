@@ -208,6 +208,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
             start += 1;
             continue;
         }
+        if s.starts_with('-') && s.len() > 1 && !s[1..].bytes().all(|b| b.is_ascii_digit()) {
+            eprintln!("expr: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
+            eprintln!("expr: usage: expr [-e] expression");
+            return ExitCode::from(2);
+        }
         break;
     }
 

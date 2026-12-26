@@ -495,6 +495,17 @@ fn run_common(args: &[OsString], is_more: bool) -> ExitCode {
                         b'X' => opts.no_init = true,
                         b'E' | b'e' => opts.quit_at_eof = true,
                         b'R' | b'r' | b'M' | b'm' | b'q' | b'Q' | b's' => {}
+                        b'h' => {
+                            if j + 1 < b.len() {
+                                break;
+                            }
+                            if i + 1 < args.len() {
+                                i += 1;
+                                break;
+                            }
+                            eprintln!("Value is required after -h (--max-back-scroll)");
+                            return ExitCode::FAILURE;
+                        }
                         b'p' => {
                             let val = if j + 1 < b.len() {
                                 String::from_utf8_lossy(&b[j + 1..]).into_owned()

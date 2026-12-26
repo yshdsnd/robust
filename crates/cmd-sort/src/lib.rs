@@ -50,6 +50,10 @@ struct KeySpec {
     flags: SortFlags,
 }
 
+fn print_help() {
+    println!("usage: sort [-bCcdfghiMmnoRrsuVz] [-k keydef] [-o output] [-t sep] [file ...]");
+}
+
 fn usage() -> ExitCode {
     eprintln!("usage: sort [-bCcdfghiMmnoRrsuVz] [-k keydef] [-o output] [-t sep] [file ...]");
     ExitCode::from(2)
@@ -422,6 +426,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 parsing = false;
                 i += 1;
                 continue;
+            }
+            if b == b"--help" {
+                print_help();
+                return ExitCode::SUCCESS;
             }
             if b.len() > 1 && b[0] == b'-' {
                 let mut j = 1;

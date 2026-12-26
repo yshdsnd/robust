@@ -280,6 +280,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                         'x' => mode = Mode::Extract,
                         't' => mode = Mode::List,
                         'v' => verbose = true,
+                        'h' => {
+                            print_help();
+                            return ExitCode::SUCCESS;
+                        }
                         'k' => keep_old = true,
                         'p' => preserve_perms = true,
                         'z' => comp = Compression::Gzip,
