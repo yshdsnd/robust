@@ -352,4 +352,30 @@ mod tests {
         assert_eq!(rv.candidates.len(), 1);
         assert_eq!(rv.candidates[0].text, "$MY_ROSH_VAR");
     }
+
+    #[test]
+    fn cmd_subst_case_getopts_setvar() {
+        let prog = r#"
+            res=$(
+                case "foo" in
+                bar|foo) echo MATCHED ;;
+                esac
+            )
+            false
+            x=1
+            st=$?
+            setvar myvar "hello"
+            parse() {
+                local OPTIND=1 opt out=""
+                while getopts ab: opt; do
+                    out="${out}${opt}${OPTARG}"
+                done
+                shift $((OPTIND - 1))
+                echo "$out:$1"
+            }
+            echo "$res:$st:$myvar:$(parse -a -b42 tail)"
+        "#;
+        let (out, rc) = eval_capture(prog);
+        assert_eq!((out.as_str(), rc), ("MATCHED:0:hello:ab42:tail", 0));
+    }
 }

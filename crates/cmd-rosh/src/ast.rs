@@ -403,54 +403,9 @@ fn lex_dollar(chars: &[char], i: &mut usize, out: &mut String) -> Result<(), Str
             // Command substitution $( ... )
             out.push('(');
             *i += 1;
-            let mut depth = 1usize;
-            while *i < n && depth > 0 {
-                let ch = chars[*i];
-                if ch == '\\' && *i + 1 < n {
-                    out.push('\\');
-                    out.push(chars[*i + 1]);
-                    *i += 2;
-                } else if ch == '\'' {
-                    out.push('\'');
-                    *i += 1;
-                    while *i < n && chars[*i] != '\'' {
-                        out.push(chars[*i]);
-                        *i += 1;
-                    }
-                    if *i < n {
-                        out.push('\'');
-                        *i += 1;
-                    }
-                } else if ch == '"' {
-                    out.push('"');
-                    *i += 1;
-                    while *i < n && chars[*i] != '"' {
-                        if chars[*i] == '\\' && *i + 1 < n {
-                            out.push('\\');
-                            out.push(chars[*i + 1]);
-                            *i += 2;
-                        } else {
-                            out.push(chars[*i]);
-                            *i += 1;
-                        }
-                    }
-                    if *i < n {
-                        out.push('"');
-                        *i += 1;
-                    }
-                } else {
-                    if ch == '(' {
-                        depth += 1;
-                    } else if ch == ')' {
-                        depth -= 1;
-                    }
-                    out.push(ch);
-                    *i += 1;
-                }
-            }
-            if depth != 0 {
-                return Err("unterminated command substitution $(...)".to_string());
-            }
+            let body = scan_cmd_subst_body(chars, i)?;
+            out.push_str(&body);
+            out.push(')');
         }
         '{' => {
             out.push('{');
@@ -529,4 +484,134 @@ fn lex_backtick(chars: &[char], i: &mut usize, out: &mut String) -> Result<(), S
     out.push('`');
     *i += 1;
     Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CaseScanState {
+    ExpectIn,
+    InPattern,
+    InBody,
+}
+
+/// Scan the body of `$( ... )` starting immediately after `$(`, consuming the matching `)`.
+/// Correctly handles quotes, comments, nested `$(...)`, and `case ... in pat) ... ;; esac`
+/// so that pattern-closing `)` inside `case` does not terminate the command substitution.
+pub fn scan_cmd_subst_body(chars: &[char], i: &mut usize) -> Result<String, String> {
+    let n = chars.len();
+    let start = *i;
+    let mut depth = 1usize;
+    let mut case_stack: Vec<CaseScanState> = Vec::new();
+    let mut at_word_boundary = true;
+
+    while *i < n && depth > 0 {
+        let ch = chars[*i];
+        match ch {
+            '\\' if *i + 1 < n => {
+                *i += 2;
+                at_word_boundary = false;
+            }
+            '\'' => {
+                *i += 1;
+                while *i < n && chars[*i] != '\'' {
+                    *i += 1;
+                }
+                if *i < n {
+                    *i += 1;
+                }
+                at_word_boundary = false;
+            }
+            '"' => {
+                *i += 1;
+                while *i < n && chars[*i] != '"' {
+                    if chars[*i] == '\\' && *i + 1 < n {
+                        *i += 2;
+                    } else {
+                        *i += 1;
+                    }
+                }
+                if *i < n {
+                    *i += 1;
+                }
+                at_word_boundary = false;
+            }
+            '#' if at_word_boundary => {
+                while *i < n && chars[*i] != '\n' {
+                    *i += 1;
+                }
+                at_word_boundary = true;
+            }
+            ';' if *i + 1 < n && chars[*i + 1] == ';' => {
+                if let Some(st) = case_stack.last_mut() {
+                    if *st == CaseScanState::InBody {
+                        *st = CaseScanState::InPattern;
+                    }
+                }
+                *i += 2;
+                at_word_boundary = true;
+            }
+            '(' => {
+                // Optional leading `(` in case pattern does not increase paren depth
+                if case_stack.last() == Some(&CaseScanState::InPattern) {
+                    *i += 1;
+                } else {
+                    depth += 1;
+                    *i += 1;
+                }
+                at_word_boundary = true;
+            }
+            ')' => {
+                if case_stack.last() == Some(&CaseScanState::InPattern) {
+                    *case_stack.last_mut().unwrap() = CaseScanState::InBody;
+                    *i += 1;
+                    at_word_boundary = true;
+                } else {
+                    depth -= 1;
+                    if depth == 0 {
+                        let body: String = chars[start..*i].iter().collect();
+                        *i += 1; // consume closing `)`
+                        return Ok(body);
+                    }
+                    *i += 1;
+                    at_word_boundary = true;
+                }
+            }
+            c if c.is_ascii_alphabetic() && at_word_boundary => {
+                let wstart = *i;
+                while *i < n && (chars[*i].is_ascii_alphanumeric() || chars[*i] == '_') {
+                    *i += 1;
+                }
+                let next_delim = *i >= n
+                    || matches!(
+                        chars[*i],
+                        ' ' | '\t' | '\r' | '\n' | ';' | '|' | '&' | '(' | ')' | '<' | '>'
+                    );
+                if next_delim {
+                    let word: String = chars[wstart..*i].iter().collect();
+                    match word.as_str() {
+                        "case" => case_stack.push(CaseScanState::ExpectIn),
+                        "in" => {
+                            if case_stack.last() == Some(&CaseScanState::ExpectIn) {
+                                *case_stack.last_mut().unwrap() = CaseScanState::InPattern;
+                            }
+                        }
+                        "esac" => {
+                            let _ = case_stack.pop();
+                        }
+                        _ => {}
+                    }
+                }
+                at_word_boundary = false;
+            }
+            ' ' | '\t' | '\r' | '\n' | ';' | '|' | '&' | '{' | '}' => {
+                *i += 1;
+                at_word_boundary = true;
+            }
+            _ => {
+                *i += 1;
+                at_word_boundary = false;
+            }
+        }
+    }
+
+    Err("unterminated command substitution $(...)".to_string())
 }

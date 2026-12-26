@@ -102,6 +102,7 @@ pub struct Shell {
     pub prefer_builtin: bool,
     pub posix_sh_mode: bool,
     pub history: Vec<String>,
+    pub getopts_char_pos: usize,
 }
 
 impl Shell {
@@ -115,6 +116,7 @@ impl Shell {
         if !vars.contains_key("IFS") {
             vars.insert("IFS".to_string(), " \t\n".to_string());
         }
+        vars.insert("OPTIND".to_string(), "1".to_string());
         if !vars.contains_key("PS1") {
             vars.insert("PS1".to_string(), "rosh$ ".to_string());
         }
@@ -150,6 +152,7 @@ impl Shell {
             prefer_builtin,
             posix_sh_mode: false,
             history: Vec::new(),
+            getopts_char_pos: 0,
         }
     }
 
@@ -333,6 +336,9 @@ impl Shell {
         }
         if name == "ROSH_PREFER_BUILTIN" {
             self.prefer_builtin = val != "0";
+        }
+        if name == "OPTIND" && val == "1" {
+            self.getopts_char_pos = 0;
         }
         Ok(())
     }
@@ -741,9 +747,10 @@ impl Shell {
             eprintln!("+ {}", trace.join(" "));
         }
 
-        // Assignment-only statement
+        // Assignment-only statement: POSIX sets $? = 0 unless a command substitution fails
         if expanded.is_empty() {
             let _guard = self.apply_redirs_guarded(redirs)?;
+            self.last_status = 0;
             for (k, v_raw) in assigns {
                 let v = expand_word_nosplit(v_raw, self)?;
                 self.set_var(k, &v)?;
@@ -773,10 +780,22 @@ impl Shell {
             let flow = self.exec_builtin(cmd_name, cmd_args)?;
             let _ = io::stdout().flush();
             let _ = io::stderr().flush();
-            // Restore temporary env assignments unless special builtin (`export`, `readonly`, etc.)
+            // Restore temporary env assignments unless POSIX special builtin
             if !matches!(
                 cmd_name.as_str(),
-                "export" | "readonly" | "set" | "shift" | "unset" | "." | "eval"
+                ":" | "."
+                    | "break"
+                    | "continue"
+                    | "eval"
+                    | "exec"
+                    | "exit"
+                    | "export"
+                    | "readonly"
+                    | "return"
+                    | "set"
+                    | "shift"
+                    | "trap"
+                    | "unset"
             ) {
                 for (k, prev) in saved_env.into_iter().rev() {
                     if let Some(v) = prev {
@@ -1225,6 +1244,131 @@ impl Shell {
                 }
                 Ok(Flow::None)
             }
+            "setvar" => {
+                let Some(var) = args.first() else {
+                    eprintln!("setvar: variable name required");
+                    self.last_status = 2;
+                    return Ok(Flow::None);
+                };
+                if !is_valid_name(var) {
+                    eprintln!("setvar: {var}: bad variable name");
+                    self.last_status = 2;
+                    return Ok(Flow::None);
+                }
+                let val = args.get(1).map(String::as_str).unwrap_or("");
+                self.set_var(var, val)?;
+                self.last_status = 0;
+                Ok(Flow::None)
+            }
+            "getopts" => {
+                if args.len() < 2 {
+                    eprintln!("usage: getopts optstring var [arg ...]");
+                    self.last_status = 2;
+                    return Ok(Flow::None);
+                }
+                let optstring = &args[0];
+                let var_name = &args[1];
+                let opt_args: Vec<String> = if args.len() > 2 {
+                    args[2..].to_vec()
+                } else {
+                    self.positional.clone()
+                };
+                let silent = optstring.starts_with(':');
+                let spec = if silent { &optstring[1..] } else { optstring.as_str() };
+                let optind: usize = self
+                    .get_var("OPTIND")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(1)
+                    .max(1);
+                let idx = optind - 1;
+                if idx >= opt_args.len() {
+                    self.set_var(var_name, "?")?;
+                    let _ = self.unset_var("OPTARG");
+                    self.last_status = 1;
+                    return Ok(Flow::None);
+                }
+                let cur = &opt_args[idx];
+                if !cur.starts_with('-') || cur == "-" {
+                    self.set_var(var_name, "?")?;
+                    let _ = self.unset_var("OPTARG");
+                    self.last_status = 1;
+                    return Ok(Flow::None);
+                }
+                if cur == "--" {
+                    self.set_var("OPTIND", &(optind + 1).to_string())?;
+                    self.getopts_char_pos = 0;
+                    self.set_var(var_name, "?")?;
+                    let _ = self.unset_var("OPTARG");
+                    self.last_status = 1;
+                    return Ok(Flow::None);
+                }
+                let chars: Vec<char> = cur[1..].chars().collect();
+                let cpos = self.getopts_char_pos;
+                if cpos >= chars.len() {
+                    self.getopts_char_pos = 0;
+                    self.set_var("OPTIND", &(optind + 1).to_string())?;
+                    self.set_var(var_name, "?")?;
+                    self.last_status = 1;
+                    return Ok(Flow::None);
+                }
+                let ch = chars[cpos];
+                let spec_chars: Vec<char> = spec.chars().collect();
+                if let Some(pos) = spec_chars.iter().position(|&c| c == ch) {
+                    let takes_arg = spec_chars.get(pos + 1) == Some(&':');
+                    if takes_arg {
+                        if cpos + 1 < chars.len() {
+                            let val: String = chars[cpos + 1..].iter().collect();
+                            self.set_var("OPTARG", &val)?;
+                            self.set_var("OPTIND", &(optind + 1).to_string())?;
+                            self.getopts_char_pos = 0;
+                        } else if idx + 1 < opt_args.len() {
+                            self.set_var("OPTARG", &opt_args[idx + 1])?;
+                            self.set_var("OPTIND", &(optind + 2).to_string())?;
+                            self.getopts_char_pos = 0;
+                        } else {
+                            self.set_var("OPTIND", &(optind + 1).to_string())?;
+                            self.getopts_char_pos = 0;
+                            if silent {
+                                self.set_var(var_name, ":")?;
+                                self.set_var("OPTARG", &ch.to_string())?;
+                            } else {
+                                eprintln!("{}: option requires an argument -- {ch}", self.arg0);
+                                self.set_var(var_name, "?")?;
+                                let _ = self.unset_var("OPTARG");
+                            }
+                            self.last_status = 0;
+                            return Ok(Flow::None);
+                        }
+                    } else {
+                        let _ = self.unset_var("OPTARG");
+                        if cpos + 1 < chars.len() {
+                            self.getopts_char_pos = cpos + 1;
+                        } else {
+                            self.getopts_char_pos = 0;
+                            self.set_var("OPTIND", &(optind + 1).to_string())?;
+                        }
+                    }
+                    self.set_var(var_name, &ch.to_string())?;
+                    self.last_status = 0;
+                } else {
+                    if cpos + 1 < chars.len() {
+                        self.getopts_char_pos = cpos + 1;
+                    } else {
+                        self.getopts_char_pos = 0;
+                        self.set_var("OPTIND", &(optind + 1).to_string())?;
+                    }
+                    if silent {
+                        self.set_var(var_name, "?")?;
+                        self.set_var("OPTARG", &ch.to_string())?;
+                    } else {
+                        eprintln!("{}: illegal option -- {ch}", self.arg0);
+                        self.set_var(var_name, "?")?;
+                        let _ = self.unset_var("OPTARG");
+                    }
+                    self.last_status = 0;
+                }
+                Ok(Flow::None)
+            }
             "set" => {
                 if args.is_empty() {
                     let mut keys: Vec<&String> = self.vars.keys().collect();
@@ -1663,8 +1807,9 @@ impl Shell {
 
 pub const BUILTIN_NAMES: &[&str] = &[
     ":", ".", "[", "alias", "bg", "break", "builtin", "cd", "command", "continue", "echo", "eval",
-    "exec", "exit", "export", "false", "fg", "history", "jobs", "local", "pwd", "read", "readonly",
-    "return", "set", "shift", "test", "trap", "true", "type", "umask", "unalias", "unset", "wait",
+    "exec", "exit", "export", "false", "fg", "getopts", "history", "jobs", "local", "pwd", "read",
+    "readonly", "return", "set", "setvar", "shift", "test", "trap", "true", "type", "umask",
+    "unalias", "unset", "wait",
 ];
 
 pub fn is_builtin(name: &str) -> bool {
