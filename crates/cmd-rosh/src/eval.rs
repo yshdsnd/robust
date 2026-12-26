@@ -6,7 +6,7 @@ use std::ffi::{CString, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, Read, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::io::{AsRawFd, IntoRawFd, RawFd};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -1942,22 +1942,56 @@ fn is_executable(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Lightweight POSIX `test` / `[` evaluator built directly into `rosh`.
+/// Full POSIX + FreeBSD `test` / `[` evaluator built directly into `rosh`.
 fn eval_test_builtin(args: &[String]) -> i32 {
+    if args.len() >= 2 && args[0] == "(" && args[args.len() - 1] == ")" {
+        return eval_test_builtin(&args[1..args.len() - 1]);
+    }
     let res = match args {
         [] => false,
         [s] => !s.is_empty(),
-        [op, a] if op == "!" => return if eval_test_builtin(&args[1..]) == 0 { 1 } else { 0 },
+        [op, _] if op == "!" => return if eval_test_builtin(&args[1..]) == 0 { 1 } else { 0 },
         [op, a] => match op.as_str() {
             "-z" => a.is_empty(),
             "-n" => !a.is_empty(),
             "-e" => Path::new(a).exists(),
             "-f" => fs::metadata(a).map(|m| m.is_file()).unwrap_or(false),
             "-d" => fs::metadata(a).map(|m| m.is_dir()).unwrap_or(false),
+            "-b" => fs::metadata(a)
+                .map(|m| m.file_type().is_block_device())
+                .unwrap_or(false),
+            "-c" => fs::metadata(a)
+                .map(|m| m.file_type().is_char_device())
+                .unwrap_or(false),
+            "-p" => fs::metadata(a)
+                .map(|m| m.file_type().is_fifo())
+                .unwrap_or(false),
+            "-S" => fs::metadata(a)
+                .map(|m| m.file_type().is_socket())
+                .unwrap_or(false),
             "-L" | "-h" => fs::symlink_metadata(a)
                 .map(|m| m.file_type().is_symlink())
                 .unwrap_or(false),
             "-s" => fs::metadata(a).map(|m| m.len() > 0).unwrap_or(false),
+            "-u" => fs::metadata(a)
+                .map(|m| (m.mode() & 0o4000) != 0)
+                .unwrap_or(false),
+            "-g" => fs::metadata(a)
+                .map(|m| (m.mode() & 0o2000) != 0)
+                .unwrap_or(false),
+            "-k" => fs::metadata(a)
+                .map(|m| (m.mode() & 0o1000) != 0)
+                .unwrap_or(false),
+            "-O" => fs::metadata(a)
+                .map(|m| m.uid() == unsafe { libc::geteuid() })
+                .unwrap_or(false),
+            "-G" => fs::metadata(a)
+                .map(|m| m.gid() == unsafe { libc::getegid() })
+                .unwrap_or(false),
+            "-t" => a
+                .parse::<libc::c_int>()
+                .map(|fd| unsafe { libc::isatty(fd) != 0 })
+                .unwrap_or(false),
             "-r" => unsafe {
                 CString::new(a.as_str())
                     .map(|c| libc::access(c.as_ptr(), libc::R_OK) == 0)
@@ -1978,31 +2012,87 @@ fn eval_test_builtin(args: &[String]) -> i32 {
         [a, op, b] => match op.as_str() {
             "=" | "==" => a == b,
             "!=" => a != b,
+            "<" => a < b,
+            ">" => a > b,
             "-eq" => a.parse::<i64>().ok() == b.parse::<i64>().ok() && a.parse::<i64>().is_ok(),
             "-ne" => a.parse::<i64>().ok() != b.parse::<i64>().ok(),
-            "-lt" => a.parse::<i64>().ok().zip(b.parse::<i64>().ok()).map(|(x, y)| x < y).unwrap_or(false),
-            "-le" => a.parse::<i64>().ok().zip(b.parse::<i64>().ok()).map(|(x, y)| x <= y).unwrap_or(false),
-            "-gt" => a.parse::<i64>().ok().zip(b.parse::<i64>().ok()).map(|(x, y)| x > y).unwrap_or(false),
-            "-ge" => a.parse::<i64>().ok().zip(b.parse::<i64>().ok()).map(|(x, y)| x >= y).unwrap_or(false),
+            "-lt" => a
+                .parse::<i64>()
+                .ok()
+                .zip(b.parse::<i64>().ok())
+                .map(|(x, y)| x < y)
+                .unwrap_or(false),
+            "-le" => a
+                .parse::<i64>()
+                .ok()
+                .zip(b.parse::<i64>().ok())
+                .map(|(x, y)| x <= y)
+                .unwrap_or(false),
+            "-gt" => a
+                .parse::<i64>()
+                .ok()
+                .zip(b.parse::<i64>().ok())
+                .map(|(x, y)| x > y)
+                .unwrap_or(false),
+            "-ge" => a
+                .parse::<i64>()
+                .ok()
+                .zip(b.parse::<i64>().ok())
+                .map(|(x, y)| x >= y)
+                .unwrap_or(false),
+            "-nt" => fs::metadata(a)
+                .ok()
+                .zip(fs::metadata(b).ok())
+                .map(|(ma, mb)| (ma.mtime(), ma.mtime_nsec()) > (mb.mtime(), mb.mtime_nsec()))
+                .unwrap_or(false),
+            "-ot" => fs::metadata(a)
+                .ok()
+                .zip(fs::metadata(b).ok())
+                .map(|(ma, mb)| (ma.mtime(), ma.mtime_nsec()) < (mb.mtime(), mb.mtime_nsec()))
+                .unwrap_or(false),
+            "-ef" => fs::metadata(a)
+                .ok()
+                .zip(fs::metadata(b).ok())
+                .map(|(ma, mb)| ma.dev() == mb.dev() && ma.ino() == mb.ino())
+                .unwrap_or(false),
             _ => return 2,
         },
         _ => {
+            // Split on top-level -o (lowest precedence), then -a
+            let mut depth = 0usize;
+            for (idx, s) in args.iter().enumerate() {
+                if s == "(" {
+                    depth += 1;
+                } else if s == ")" && depth > 0 {
+                    depth -= 1;
+                } else if depth == 0 && s == "-o" && idx > 0 && idx + 1 < args.len() {
+                    return if eval_test_builtin(&args[..idx]) == 0
+                        || eval_test_builtin(&args[idx + 1..]) == 0
+                    {
+                        0
+                    } else {
+                        1
+                    };
+                }
+            }
+            depth = 0;
+            for (idx, s) in args.iter().enumerate() {
+                if s == "(" {
+                    depth += 1;
+                } else if s == ")" && depth > 0 {
+                    depth -= 1;
+                } else if depth == 0 && s == "-a" && idx > 0 && idx + 1 < args.len() {
+                    return if eval_test_builtin(&args[..idx]) == 0
+                        && eval_test_builtin(&args[idx + 1..]) == 0
+                    {
+                        0
+                    } else {
+                        1
+                    };
+                }
+            }
             if args[0] == "!" {
                 return if eval_test_builtin(&args[1..]) == 0 { 1 } else { 0 };
-            }
-            if let Some(pos) = args.iter().position(|s| s == "-o") {
-                return if eval_test_builtin(&args[..pos]) == 0 || eval_test_builtin(&args[pos + 1..]) == 0 {
-                    0
-                } else {
-                    1
-                };
-            }
-            if let Some(pos) = args.iter().position(|s| s == "-a") {
-                return if eval_test_builtin(&args[..pos]) == 0 && eval_test_builtin(&args[pos + 1..]) == 0 {
-                    0
-                } else {
-                    1
-                };
             }
             return 2;
         }
