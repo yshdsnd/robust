@@ -1,6 +1,6 @@
 [package]
 name = "robust-cli"
-version = "0.3.1"
+version = "0.4.0"
 edition.workspace = true
 license.workspace = true
 
@@ -14,6 +14,7 @@ default = [
     "basename",
     "bc",
     "bintrans",
+    "bsddialog",
     "bzip2",
     "cat",
     "chflags",
@@ -138,6 +139,7 @@ awk = ["dep:cmd-awk"]
 basename = ["dep:cmd-basename"]
 bc = ["dep:cmd-bc"]
 bintrans = ["dep:cmd-bintrans"]
+bsddialog = ["dep:cmd-bsddialog"]
 bzip2 = ["dep:cmd-bzip2"]
 cat = ["dep:cmd-cat"]
 chflags = ["dep:cmd-chflags"]
@@ -264,6 +266,7 @@ cmd-awk = { path = "../cmd-awk", optional = true }
 cmd-basename = { path = "../cmd-basename", optional = true }
 cmd-bc = { path = "../cmd-bc", optional = true }
 cmd-bintrans = { path = "../cmd-bintrans", optional = true }
+cmd-bsddialog = { path = "../cmd-bsddialog", optional = true }
 cmd-bzip2 = { path = "../cmd-bzip2", optional = true }
 cmd-cat = { path = "../cmd-cat", optional = true }
 cmd-chflags = { path = "../cmd-chflags", optional = true }

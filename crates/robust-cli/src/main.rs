@@ -15,6 +15,7 @@ fn applet_crate_name(applet_name: &str) -> Option<&'static str> {
         "bunzip2" | "bzcat" => Some("cmd-bzip2"),
         "cal" => Some("cmd-ncal"),
         "chgrp" => Some("cmd-chown"),
+        "dialog" => Some("cmd-bsddialog"),
         "egrep" | "fgrep" => Some("cmd-grep"),
         "groups" | "whoami" => Some("cmd-id"),
         "gunzip" | "zcat" => Some("cmd-gzip"),
@@ -88,6 +89,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("bc", "misc", true, &[]),
     #[cfg(feature = "bintrans")]
     applet("bintrans", "encode", true, &[]),
+    #[cfg(feature = "bsddialog")]
+    applet("bsddialog", "misc", false, &[]),
     #[cfg(feature = "bzip2")]
     applet("bunzip2", "archive", true, &[]),
     #[cfg(feature = "bzip2")]
@@ -139,6 +142,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("dd", "file", true, &[]),
     #[cfg(feature = "df")]
     applet("df", "file", false, EXT_JSON_HELP),
+    #[cfg(feature = "bsddialog")]
+    applet("dialog", "misc", false, &[]),
     #[cfg(feature = "diff")]
     applet("diff", "text", false, EXT_JSON_HELP),
     #[cfg(feature = "dirname")]
@@ -454,6 +459,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "bc" => Some(cmd_bc::run(args)),
         #[cfg(feature = "bintrans")]
         "bintrans" => Some(cmd_bintrans::run(args)),
+        #[cfg(feature = "bsddialog")]
+        "bsddialog" | "dialog" => Some(cmd_bsddialog::run(args)),
         #[cfg(feature = "bzip2")]
         "bunzip2" => Some(cmd_bzip2::run_bunzip2(args)),
         #[cfg(feature = "bzip2")]
