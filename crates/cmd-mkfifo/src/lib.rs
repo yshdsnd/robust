@@ -12,80 +12,11 @@ fn usage() {
 }
 
 fn parse_mode(spec: &str, base: u32) -> Result<u32, ()> {
-    if !spec.is_empty() && spec.bytes().all(|b| (b'0'..=b'7').contains(&b)) {
-        let val = u32::from_str_radix(spec, 8).map_err(|_| ())?;
-        if val > 0o7777 {
-            return Err(());
-        }
-        return Ok(val);
+    let val = robust_core::mode::parse_mode(spec, base).map_err(|_| ())?;
+    if val > 0o7777 {
+        return Err(());
     }
-
-    let mut mode = base;
-    for clause in spec.split(',') {
-        if clause.is_empty() {
-            return Err(());
-        }
-        let bytes = clause.as_bytes();
-        let mut idx = 0;
-        let mut who = 0u32;
-        while idx < bytes.len() {
-            match bytes[idx] {
-                b'u' => who |= 1,
-                b'g' => who |= 2,
-                b'o' => who |= 4,
-                b'a' => who |= 7,
-                _ => break,
-            }
-            idx += 1;
-        }
-        if who == 0 {
-            who = 7;
-        }
-        if idx >= bytes.len() {
-            return Err(());
-        }
-        while idx < bytes.len() {
-            let op = bytes[idx] as char;
-            if op != '+' && op != '-' && op != '=' {
-                return Err(());
-            }
-            idx += 1;
-            let mut perms = 0u32;
-            while idx < bytes.len() && !matches!(bytes[idx], b'+' | b'-' | b'=') {
-                match bytes[idx] {
-                    b'r' => perms |= 4,
-                    b'w' => perms |= 2,
-                    b'x' => perms |= 1,
-                    other => {
-                        eprintln!("mkfifo: illegal option -- {}", other as char);
-                        return Err(())
-                    }
-                }
-                idx += 1;
-            }
-            let mut mask = 0u32;
-            let mut clear_mask = 0u32;
-            if (who & 1) != 0 {
-                mask |= perms << 6;
-                clear_mask |= 0o700;
-            }
-            if (who & 2) != 0 {
-                mask |= perms << 3;
-                clear_mask |= 0o070;
-            }
-            if (who & 4) != 0 {
-                mask |= perms;
-                clear_mask |= 0o007;
-            }
-            match op {
-                '+' => mode |= mask,
-                '-' => mode &= !mask,
-                '=' => mode = (mode & !clear_mask) | mask,
-                _ => {}
-            }
-        }
-    }
-    Ok(mode & 0o7777)
+    Ok(val)
 }
 
 pub fn run(args: &[OsString]) -> CmdResult {

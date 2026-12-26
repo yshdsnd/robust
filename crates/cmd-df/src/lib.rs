@@ -153,23 +153,7 @@ fn stat_path_fs(path: &Path) -> Result<FsEntry, std::io::Error> {
 }
 
 fn format_human(bytes: i64, base: u64) -> String {
-    const UNITS: &[&str] = &["B", "K", "M", "G", "T", "P", "E"];
-    let neg = bytes < 0;
-    let abs = bytes.unsigned_abs();
-    let mut val = abs as f64;
-    let mut idx = 0;
-    while val >= base as f64 && idx + 1 < UNITS.len() {
-        val /= base as f64;
-        idx += 1;
-    }
-    let sign = if neg { "-" } else { "" };
-    if idx == 0 {
-        format!("{sign}{abs}B")
-    } else if val < 10.0 {
-        format!("{sign}{:.1}{}", val, UNITS[idx])
-    } else {
-        format!("{sign}{:.0}{}", val, UNITS[idx])
-    }
+    robust_core::human::format_human_signed(bytes, base)
 }
 
 fn format_blocks(bytes: i64, unit: UnitMode) -> String {

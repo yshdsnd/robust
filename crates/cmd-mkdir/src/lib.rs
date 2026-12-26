@@ -16,67 +16,7 @@ struct Options {
 }
 
 fn parse_mode(spec: &str, base: u32) -> Result<u32, ()> {
-    if spec.is_empty() {
-        return Err(());
-    }
-    if spec.bytes().all(|b| matches!(b, b'0'..=b'7')) {
-        return u32::from_str_radix(spec, 8).map_err(|_| ());
-    }
-    let mut mode = base;
-    for clause in spec.split(',') {
-        if clause.is_empty() {
-            return Err(());
-        }
-        let bytes = clause.as_bytes();
-        let mut i = 0;
-        let mut who: u32 = 0;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'u' => who |= 0o4700,
-                b'g' => who |= 0o2070,
-                b'o' => who |= 0o1007,
-                b'a' => who |= 0o7777,
-                _ => break,
-            }
-            i += 1;
-        }
-        if who == 0 {
-            who = 0o7777;
-        }
-        if i >= bytes.len() {
-            return Err(());
-        }
-        while i < bytes.len() {
-            let op = bytes[i];
-            if !matches!(op, b'+' | b'-' | b'=') {
-                return Err(());
-            }
-            i += 1;
-            let mut perm: u32 = 0;
-            while i < bytes.len() && !matches!(bytes[i], b'+' | b'-' | b'=') {
-                match bytes[i] {
-                    b'r' => perm |= 0o444,
-                    b'w' => perm |= 0o222,
-                    b'x' | b'X' => perm |= 0o111,
-                    b's' => perm |= 0o6000,
-                    b't' => perm |= 0o1000,
-                    other => {
-                        eprintln!("mkdir: illegal option -- {}", other as char);
-                        return Err(())
-                    }
-                }
-                i += 1;
-            }
-            let masked = perm & who;
-            match op {
-                b'+' => mode |= masked,
-                b'-' => mode &= !masked,
-                b'=' => mode = (mode & !who) | masked,
-                _ => unreachable!(),
-            }
-        }
-    }
-    Ok(mode)
+    robust_core::mode::parse_mode(spec, base).map_err(|_| ())
 }
 
 fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {

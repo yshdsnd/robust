@@ -86,20 +86,7 @@ fn matches_exclude(name: &str, patterns: &[String]) -> bool {
 }
 
 fn format_human(bytes: u64, base: u64) -> String {
-    const UNITS: &[&str] = &["B", "K", "M", "G", "T", "P", "E"];
-    let mut val = bytes as f64;
-    let mut idx = 0;
-    while val >= base as f64 && idx + 1 < UNITS.len() {
-        val /= base as f64;
-        idx += 1;
-    }
-    if idx == 0 {
-        format!("{bytes}B")
-    } else if val < 10.0 {
-        format!("{:.1}{}", val, UNITS[idx])
-    } else {
-        format!("{:.0}{}", val, UNITS[idx])
-    }
+    robust_core::human::format_human(bytes, base)
 }
 
 fn format_size(bytes: u64, blocks_512: u64, apparent: bool, unit: UnitMode) -> String {

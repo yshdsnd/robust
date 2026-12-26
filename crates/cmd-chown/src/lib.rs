@@ -120,25 +120,13 @@ fn parse_args(args: &[OsString], is_chown: bool) -> Result<Options, Option<Strin
 }
 
 fn resolve_uid(name: &str) -> Result<libc::uid_t, String> {
-    if let Ok(c) = CString::new(name) {
-        let pw = unsafe { libc::getpwnam(c.as_ptr()) };
-        if !pw.is_null() {
-            return Ok(unsafe { (*pw).pw_uid });
-        }
-    }
-    name.parse::<u32>()
+    robust_core::user::resolve_uid(name)
         .map(|v| v as libc::uid_t)
         .map_err(|_| format!("{name}: illegal user name"))
 }
 
 fn resolve_gid(name: &str) -> Result<libc::gid_t, String> {
-    if let Ok(c) = CString::new(name) {
-        let gr = unsafe { libc::getgrnam(c.as_ptr()) };
-        if !gr.is_null() {
-            return Ok(unsafe { (*gr).gr_gid });
-        }
-    }
-    name.parse::<u32>()
+    robust_core::user::resolve_gid(name)
         .map(|v| v as libc::gid_t)
         .map_err(|_| format!("{name}: illegal group name"))
 }

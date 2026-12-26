@@ -1,4 +1,4 @@
-use std::ffi::{CString, OsString};
+use std::ffi::OsString;
 use std::fs::{self, Metadata};
 use std::io::{self, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -141,31 +141,7 @@ fn parse_size_spec(s: &str) -> Result<(NumCmp, u64), String> {
     Ok((parse_num_cmp(num_part)?, unit))
 }
 
-fn resolve_uid(spec: &str) -> Result<u32, String> {
-    if let Ok(u) = spec.parse::<u32>() {
-        return Ok(u);
-    }
-    let c = CString::new(spec).map_err(|_| format!("invalid user: {spec}"))?;
-    let pw = unsafe { libc::getpwnam(c.as_ptr()) };
-    if pw.is_null() {
-        Err(format!("unknown user: {spec}"))
-    } else {
-        Ok(unsafe { (*pw).pw_uid })
-    }
-}
-
-fn resolve_gid(spec: &str) -> Result<u32, String> {
-    if let Ok(g) = spec.parse::<u32>() {
-        return Ok(g);
-    }
-    let c = CString::new(spec).map_err(|_| format!("invalid group: {spec}"))?;
-    let gr = unsafe { libc::getgrnam(c.as_ptr()) };
-    if gr.is_null() {
-        Err(format!("unknown group: {spec}"))
-    } else {
-        Ok(unsafe { (*gr).gr_gid })
-    }
-}
+use robust_core::user::{resolve_gid, resolve_uid};
 
 fn glob_match(pattern: &str, text: &str, ignore_case: bool) -> bool {
     robust_core::glob::glob_match_ci(pattern, text, ignore_case)

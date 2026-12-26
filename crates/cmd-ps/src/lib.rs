@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
-use std::ffi::{CStr, CString, OsString};
+use std::ffi::OsString;
 use std::process::ExitCode;
 
 use robust_core::json_quote;
 use robust_core::proc::{ProcInfo, list_processes};
+use robust_core::user::{resolve_uid_list, uid_name_cached as uid_name};
 
 #[derive(Debug, Clone)]
 struct ColumnSpec {
@@ -25,39 +26,6 @@ fn print_help() {
     println!("  --json    Output process list as JSON");
     println!("  --tree    Display process hierarchy as a tree");
     println!("  --help    Display this help message");
-}
-
-fn uid_name(uid: u32, cache: &mut HashMap<u32, String>) -> String {
-    if let Some(s) = cache.get(&uid) {
-        return s.clone();
-    }
-    let name = unsafe {
-        let pw = libc::getpwuid(uid as libc::uid_t);
-        if !pw.is_null() && !(*pw).pw_name.is_null() {
-            CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()
-        } else {
-            uid.to_string()
-        }
-    };
-    cache.insert(uid, name.clone());
-    name
-}
-
-fn resolve_uid_list(spec: &str) -> Result<HashSet<u32>, String> {
-    let mut set = HashSet::new();
-    for tok in spec.split([',', ' ']).filter(|s| !s.is_empty()) {
-        if let Ok(u) = tok.parse::<u32>() {
-            set.insert(u);
-        } else {
-            let c = CString::new(tok).map_err(|_| format!("invalid user: {tok}"))?;
-            let pw = unsafe { libc::getpwnam(c.as_ptr()) };
-            if pw.is_null() {
-                return Err(format!("unknown user: {tok}"));
-            }
-            set.insert(unsafe { (*pw).pw_uid });
-        }
-    }
-    Ok(set)
 }
 
 fn parse_i32_list(spec: &str) -> Result<HashSet<i32>, String> {

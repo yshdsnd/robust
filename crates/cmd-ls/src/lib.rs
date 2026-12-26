@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, OsString};
+use std::ffi::{CString, OsString};
 use std::fs::{self, Metadata};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
@@ -180,59 +180,11 @@ fn term_width() -> usize {
 }
 
 fn format_mode_str(mode: u32) -> String {
-    let ft = match mode & (libc::S_IFMT as u32) {
-        x if x == libc::S_IFDIR as u32 => 'd',
-        x if x == libc::S_IFLNK as u32 => 'l',
-        x if x == libc::S_IFCHR as u32 => 'c',
-        x if x == libc::S_IFBLK as u32 => 'b',
-        x if x == libc::S_IFIFO as u32 => 'p',
-        x if x == libc::S_IFSOCK as u32 => 's',
-        _ => '-',
-    };
-    let mut s = String::with_capacity(10);
-    s.push(ft);
-    s.push(if mode & 0o400 != 0 { 'r' } else { '-' });
-    s.push(if mode & 0o200 != 0 { 'w' } else { '-' });
-    s.push(match (mode & 0o100 != 0, mode & 0o4000 != 0) {
-        (true, true) => 's',
-        (false, true) => 'S',
-        (true, false) => 'x',
-        (false, false) => '-',
-    });
-    s.push(if mode & 0o040 != 0 { 'r' } else { '-' });
-    s.push(if mode & 0o020 != 0 { 'w' } else { '-' });
-    s.push(match (mode & 0o010 != 0, mode & 0o2000 != 0) {
-        (true, true) => 's',
-        (false, true) => 'S',
-        (true, false) => 'x',
-        (false, false) => '-',
-    });
-    s.push(if mode & 0o004 != 0 { 'r' } else { '-' });
-    s.push(if mode & 0o002 != 0 { 'w' } else { '-' });
-    s.push(match (mode & 0o001 != 0, mode & 0o1000 != 0) {
-        (true, true) => 't',
-        (false, true) => 'T',
-        (true, false) => 'x',
-        (false, false) => '-',
-    });
-    s
+    robust_core::mode::format_mode_str(mode)
 }
 
 fn format_human(bytes: u64) -> String {
-    const UNITS: &[&str] = &["B", "K", "M", "G", "T", "P"];
-    let mut val = bytes as f64;
-    let mut idx = 0;
-    while val >= 1024.0 && idx + 1 < UNITS.len() {
-        val /= 1024.0;
-        idx += 1;
-    }
-    if idx == 0 {
-        format!("{bytes}B")
-    } else if val < 10.0 {
-        format!("{:.1}{}", val, UNITS[idx])
-    } else {
-        format!("{:.0}{}", val, UNITS[idx])
-    }
+    robust_core::human::format_human(bytes, 1024)
 }
 
 fn format_thousands(n: u64) -> String {
@@ -329,38 +281,14 @@ fn uid_name(uid: u32, numeric: bool, cache: &mut HashMap<u32, String>) -> String
     if numeric {
         return uid.to_string();
     }
-    if let Some(s) = cache.get(&uid) {
-        return s.clone();
-    }
-    let name = unsafe {
-        let pw = libc::getpwuid(uid as libc::uid_t);
-        if !pw.is_null() && !(*pw).pw_name.is_null() {
-            CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned()
-        } else {
-            uid.to_string()
-        }
-    };
-    cache.insert(uid, name.clone());
-    name
+    robust_core::user::uid_name_cached(uid, cache)
 }
 
 fn gid_name(gid: u32, numeric: bool, cache: &mut HashMap<u32, String>) -> String {
     if numeric {
         return gid.to_string();
     }
-    if let Some(s) = cache.get(&gid) {
-        return s.clone();
-    }
-    let name = unsafe {
-        let gr = libc::getgrgid(gid as libc::gid_t);
-        if !gr.is_null() && !(*gr).gr_name.is_null() {
-            CStr::from_ptr((*gr).gr_name).to_string_lossy().into_owned()
-        } else {
-            gid.to_string()
-        }
-    };
-    cache.insert(gid, name.clone());
-    name
+    robust_core::user::gid_name_cached(gid, cache)
 }
 
 fn indicator(meta: &Metadata, opts: &Options) -> &'static str {
