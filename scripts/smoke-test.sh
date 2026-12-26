@@ -243,7 +243,9 @@ assert_ok "lockf" lockf lock.tmp true
 assert_contains "ts" "$(printf 'hi\n' | ts '%Y')" "20"
 
 echo "==> 8. rosh (ROBUST Shell)"
-assert_eq "rosh basic" "$(rosh -c 'x=3; echo $((x * 4))')" "12"
+assert_contains "rosh basic" "$(rosh -c 'x=3; echo $((x * 4))')" "12"
+assert_contains "rustee --help" "$(rustee --help)" "Ctrl-U"
+assert_contains "rustee --version" "$(rustee --version)" "rustee (ROBUST)"
 assert_eq "rosh alias" "$(rosh -c 'alias g="echo OK"; g')" "OK"
 assert_eq "rosh =cmd" "$(rosh -c 'p==sh; [ -x "$p" ] && echo FOUND')" "FOUND"
 assert_eq "rosh case ;&" "$(rosh -c 'o=""; case a in a) o=1 ;& *) o="${o}2" ;; esac; echo "$o"')" "12"

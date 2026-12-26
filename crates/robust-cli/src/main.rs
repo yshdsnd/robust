@@ -289,6 +289,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("rosh", "misc", false, &["--help", "--version"]),
     #[cfg(feature = "rs")]
     applet("rs", "text", true, &[]),
+    #[cfg(feature = "rustee")]
+    applet("rustee", "misc", false, &["--help", "--version"]),
     #[cfg(feature = "script")]
     applet("script", "system", false, &[]),
     #[cfg(feature = "sed")]
@@ -654,6 +656,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "-sh" => Some(run_rosh(args, true, true)),
         #[cfg(feature = "rs")]
         "rs" => Some(cmd_rs::run(args)),
+        #[cfg(feature = "rustee")]
+        "rustee" => Some(cmd_rustee::run(args)),
         #[cfg(feature = "script")]
         "script" => Some(cmd_script::run(args)),
         #[cfg(feature = "sed")]
