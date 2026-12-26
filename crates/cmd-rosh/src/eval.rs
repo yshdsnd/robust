@@ -1077,7 +1077,7 @@ impl Shell {
 
     fn exec_builtin(&mut self, name: &str, args: &[String]) -> Result<Flow, String> {
         match name {
-            ":" | "true" => {
+            ":" | "true" | "bind" => {
                 self.last_status = 0;
                 Ok(Flow::None)
             }
@@ -1885,10 +1885,10 @@ impl Shell {
 }
 
 pub const BUILTIN_NAMES: &[&str] = &[
-    ":", ".", "[", "alias", "bg", "break", "builtin", "cd", "command", "continue", "echo", "eval",
-    "exec", "exit", "export", "false", "fg", "getopts", "history", "jobs", "local", "pwd", "read",
-    "readonly", "return", "set", "setvar", "shift", "test", "trap", "true", "type", "umask",
-    "unalias", "unset", "wait",
+    ":", ".", "[", "alias", "bg", "bind", "break", "builtin", "cd", "command", "continue",
+    "echo", "eval", "exec", "exit", "export", "false", "fg", "getopts", "history", "jobs",
+    "local", "pwd", "read", "readonly", "return", "set", "setvar", "shift", "test", "trap",
+    "true", "type", "umask", "unalias", "unset", "wait",
 ];
 
 pub fn is_builtin(name: &str) -> bool {
