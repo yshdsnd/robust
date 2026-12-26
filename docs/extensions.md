@@ -79,7 +79,7 @@ ROBUST は **「デフォルト動作は FreeBSD 本家コマンドと完全互�
 | 状態 | アプレット名 | 概要 |
 | :---: | :--- | :--- |
 | ⬜ | **`rustee`** | **Rust + FreeBSD `ee`** に由来する超軽量コンソールテキストエディタ（外部依存ゼロ・`termios` + ANSI 直描画・UTF-8 全角対応・下部ショートカット常時表示）。詳細仕様は [rustee-spec.md](rustee-spec.md) を参照。 |
-| ✅ | **`rosh`** | **ROBUST Shell** — POSIX 互換コア＋内蔵アプレット優先実行＋起動/終了ファイル＋ゼロ設定 `Tab` 補完＋Pure-Rust 対話ラインエディタ/履歴/`Ctrl-R`/ジョブ制御（Phase A〜C 完了）。詳細仕様は [rosh-spec.md](rosh-spec.md) を参照。 |
+| ✅ | **`rosh`** | **ROBUST Shell** — POSIX 互換コア＋内蔵アプレット優先実行＋起動/終了ファイル＋ゼロ設定 `Tab` 補完＋Pure-Rust 対話ラインエディタ/履歴/`Ctrl-R`/ジョブ制御＋zsh 風 `=cmd` 展開（Phase A〜C 完了）。ユーザー向けガイドは [extensions-reference.ja.md](extensions-reference.ja.md)、詳細仕様は [rosh-spec.md](rosh-spec.md) を参照。 |
 
 ---
 

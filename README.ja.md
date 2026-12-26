@@ -1,0 +1,111 @@
+# ROBUST
+
+[English](README.md) | **日本語**
+
+**ROBUST** (*Rust-Only BSD USerland Toolkit* / *Rust One-binary BSD USerland Toolkit*)
+
+FreeBSD ユーザーランドの基本コマンドを Pure Rust で実装した、極小 Jail・レスキュー環境・最小コンテナ向けの BSD 互換ワンバイナリツールキットです。
+
+> **全 163 アプレット**を Pure Rust（C コンパイラ・外部 FFI ビルド依存ゼロ）で実装。ゼロ設定補完付き POSIX 互換シェル **`rosh`**、オプトインの **ROBUST 独自拡張を備えた 47 コマンド**、FreeBSD 上で **Capsicum サンドボックス対応の 77 コマンド**を含みます。FreeBSD 15.2 Jail のフル置き換え起動（`/etc/rc`、`service`、`dbus`、`avahi-daemon`、SSH ログイン）を実機検証済みです。
+
+## 主な特徴
+
+- **極小 Jail / 最小コンテナ向けシングルバイナリ**
+  ベースシステム一式を置かず、単一バイナリ＋シンボリックリンク（`robust --install --copy /path/to/jail/bin`）だけで Attack Surface とサイズを最小化します。
+- **マルチコール & 個別バイナリ両対応**
+  BusyBox 風のマルチコールバイナリ `robust`（Cargo Feature Flag で含めるコマンドを選択可能）としても、`cmd-cat` や `cmd-ls` などの個別バイナリとしてもビルドできます。
+- **FreeBSD ファーストの互換性**
+  デフォルト動作は FreeBSD 本家コマンドと完全互換を目指しています（`sed -i ''`、`date -v`、`stat -f`、`env -L`、`chflags`、`rosh` での `/etc/rc` や `sysrc` 実行など）。
+- **オプトインのモダンな独自拡張**
+  `--json` 構造化出力、East Asian Width 対応 `--unicode`、`ps --tree`、`less --md` Markdown ビューア、`rosh` の対話拡張（`=cmd` 展開・ゼロ設定 Tab 補完など）をロングオプションで提供し、既存の BSD/POSIX スクリプトを壊しません。
+- **FreeBSD Capsicum サンドボックス連携**
+  FreeBSD 上では `#[cfg(target_os = "freebsd")]` を通じて、対象 77 アプレットが自動的に `cap_enter(2)` によるサンドボックス化を適用します。
+- **Pure Rust による簡単なクロスビルド**
+  C 依存を持たないため、`x86_64-unknown-freebsd` から `aarch64-unknown-freebsd`（Raspberry Pi 等）へのクロスビルドも容易です。
+
+## クイックスタート
+
+### ビルド
+
+```sh
+# 1. マルチコールバイナリ（全 163 アプレット入り）
+cargo build --release -p robust-cli
+
+# 2. 特定のコマンドだけを含めた極小マルチコールバイナリ（例: cat と ls のみ）
+cargo build --release -p robust-cli --no-default-features --features "cat,ls"
+
+# 3. 個別バイナリ（例: cat のみ）
+cargo build --release -p cmd-cat
+
+# 4. FreeBSD/arm64 向けクロスビルド（FreeBSD/amd64 上から）
+cargo build --release -p robust-cli --target aarch64-unknown-freebsd
+```
+
+### インストール
+
+```sh
+# 任意のプレフィックス配下（例: ~/.local/bin）へ本体をインストール
+cargo install --path crates/robust-cli --root ~/.local
+
+# 有効な全アプレットのシンボリックリンクを一括生成（同一ディレクトリ内は相対リンク）
+~/.local/bin/robust --install ~/.local/bin
+
+# 極小 Jail 等へ本体コピー＋相対シンボリックリンクを一括配置
+./target/release/robust --install --copy /path/to/jail/bin
+
+# 既存リンクを上書きする場合
+~/.local/bin/robust --install --force ~/.local/bin
+
+# robust を指すシンボリックリンクを安全に一括削除
+~/.local/bin/robust --uninstall ~/.local/bin
+```
+
+### 基本的な使い方
+
+```sh
+# ビルド情報・アプレット一覧の確認
+robust --info
+robust --list
+robust --list --long --extensions
+robust --list --json
+
+# サブコマンド形式で実行
+robust ls -l --json
+robust less --md README.ja.md
+
+# シンボリックリンク経由（argv[0] ディスパッチ）
+ls -l
+ps --tree
+```
+
+## 収録アプレット（全 163 コマンド）
+
+| カテゴリ | 主なコマンド |
+| :--- | :--- |
+| **シェル** | `rosh`（`sh`, `-sh`, `-rosh` での POSIX / ログインシェル起動にも対応） |
+| **ファイル・ディスク** | `ls`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `ln`, `link`, `unlink`, `chmod`, `chown`, `chgrp`, `chflags`, `touch`, `truncate`, `mktemp`, `install`, `stat`, `readlink`, `du`, `df`, `find`, `dd`, `mkfifo`, `mknod`, `pax` |
+| **テキスト・ストリーム** | `cat`, `head`, `tail`, `wc`, `grep`/`egrep`/`fgrep`, `sed`, `awk`, `diff`, `patch`, `sort`, `uniq`, `cut`, `paste`, `join`, `comm`, `tr`, `expand`, `unexpand`, `fold`, `fmt`, `col`, `colrm`, `rev`, `rs`, `nl`, `split`, `strings`, `tsort`, `look`, `vis`, `unvis`, `less`/`more` |
+| **アーカイブ・圧縮** | `tar`, `gzip`/`gunzip`/`zcat`, `bzip2`/`bunzip2`/`bzcat`, `xz`/`unxz`/`xzcat`, `zstd`/`unzstd`/`zstdcat`, `compress`/`uncompress` |
+| **変換・ハッシュ** | `base64`, `uuencode`, `uudecode`, `b64encode`, `b64decode`, `bintrans`, `md5`/`md5sum`, `sha1`/`sha1sum`, `sha224`/`sha224sum`, `sha256`/`sha256sum`, `sha384`/`sha384sum`, `sha512`/`sha512sum`, `cksum`, `sum`, `hexdump`/`hd`, `od` |
+| **プロセス・システム** | `ps`, `pgrep`, `pkill`, `kill`, `env`, `printenv`, `nice`, `nohup`, `timeout`, `time`, `sleep`, `xargs`, `id`, `whoami`, `groups`, `logname`, `uname`, `hostname`, `domainname`, `nproc`, `date`, `stty`, `logger`, `script`, `nc`, `nologin` |
+| **パス・ユーティリティ** | `pwd`, `realpath`, `basename`, `dirname`, `which`, `test`/`[`, `expr`, `bc`, `dc`, `factor`, `seq`, `printf`, `echo`, `yes`, `true`, `false`, `tee`, `cmp`, `cal`, `ncal`, `getopt` |
+
+全アプレットのカテゴリ・Capsicum 対応・独自拡張の有無は `robust --list --long` で確認できます。
+
+## ドキュメント
+
+### ユーザー向けドキュメント
+- [拡張コマンド & `rosh` リファレンス (日本語)](docs/extensions-reference.ja.md) — `robust` 本体オプション、全 47 拡張アプレット、`less --md`、`rosh` の使い方ガイド
+- [Extension & `rosh` Command Reference (English)](docs/extensions-reference.md)
+
+### 設計・開発ドキュメント
+- [docs/robust.md](docs/robust.md) — コンセプト・設計方針・アーキテクチャ
+- [docs/command-scope.md](docs/command-scope.md) — `/usr/src` 実査に基づくコマンド 3 分類
+- [docs/roadmap.md](docs/roadmap.md) — 難易度別フェーズの実装予定コマンドリスト・進捗チェックリスト
+- [docs/extensions.md](docs/extensions.md) — 独自拡張の設計ポリシー・構想メモ
+- [docs/rosh-spec.md](docs/rosh-spec.md) — `rosh` シェル仕様書
+- [docs/rustee-spec.md](docs/rustee-spec.md) — `rustee` 軽量コンソールエディタ仕様書（構想）
+
+## ライセンス
+
+[BSD-2-Clause](https://opensource.org/license/bsd-2-clause)

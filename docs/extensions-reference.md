@@ -1,0 +1,102 @@
+# ROBUST Extension & `rosh` Command Reference
+
+**English** | [日本語](extensions-reference.ja.md)
+
+By default, every ROBUST applet aims for full compatibility with FreeBSD's base utilities. Modern enhancements are provided as **opt-in long options** (so existing POSIX/BSD scripts are never affected). Any extended applet supports `--help` to display its standard `usage:` followed by a `ROBUST extensions:` section.
+
+---
+
+## 1. `robust` Multicall Driver Options
+
+When invoked directly as `robust`, the driver provides built-in management and inspection subcommands:
+
+| Option | Description |
+| :--- | :--- |
+| `robust -h`, `--help` | Show driver usage and options |
+| `robust -v`, `--version` | Print ROBUST version |
+| `robust --info [--json]` | Display build target, Capsicum status, and applet counts (human-readable or JSON) |
+| `robust --list [-l\|--long] [--json] [--extensions]` | List compiled applets. `-l`/`--long` adds category, Capsicum status, and extensions; `--extensions` filters to applets with ROBUST extensions; `--json` outputs structured JSON |
+| `robust --install [--copy] [--force] <dir>` | Create symlinks for all enabled applets in `<dir>`. `--copy` copies the `robust` binary into `<dir>` first; `--force` overwrites existing links |
+| `robust --uninstall <dir>` | Safely remove symlinks in `<dir>` that point to `robust` |
+| `robust <applet> [args...]` | Run `<applet>` directly without a symlink |
+
+---
+
+## 2. Structured JSON Output (`--json`)
+
+Available on **33 applets** for machine-readable output without external dependencies:
+
+| Commands | Description & Example |
+| :--- | :--- |
+| `ls`, `stat`, `du`, `df`, `find` | File listings, metadata, disk usage, filesystem mounts, and search results (`ls -la --json`, `df -h --json`, `find /etc -name '*.conf' --json`) |
+| `ps`, `pgrep`, `printenv` | Process tables, matching PIDs, and environment variables (`ps aux --json`, `pgrep -l sshd --json`, `printenv --json`) |
+| `uname`, `hostname`, `nproc`, `id`, `date` | Kernel/host/CPU/identity/timestamp metadata (`uname -a --json`, `id --json`, `date --json`) |
+| `wc`, `uniq`, `grep`, `egrep`, `fgrep`, `diff`, `tsort` | Line/word/byte counts, frequency counts, match objects, diff hunks, and topological sort + cycle reports (`wc --json *.rs`, `grep --json TODO src/`, `diff -u --json a b`) |
+| `md5`, `md5sum`, `sha1`, `sha1sum`, `sha224`, `sha224sum`, `sha256`, `sha256sum`, `sha384`, `sha384sum`, `sha512`, `sha512sum` | Digest results as JSON array (`sha256 --json file.tar.gz`) |
+| `which` | Command resolution results (`which --json ls sed`) |
+
+---
+
+## 3. Text & Unicode Extensions
+
+| Command | Options | Description |
+| :--- | :--- | :--- |
+| `less`, `more` | `--md`, `--markdown[=always\|auto\|never]` | **Pure-Rust Markdown renderer** inside the pager. Renders headings, fenced code blocks, quotes, task lists, inline emphasis/code, and East Asian Width-aware Unicode box-drawing tables with terminal-width wrapping. With `--markdown=auto`, activates automatically for `.md`/`.markdown` files. |
+| `cat` | `--color[=auto\|always\|never]` | Colorizes non-printing characters (`-v`), line endings (`-E`), and tabs (`-T`/`-A`). |
+| `head`, `tail` | `--color[=auto\|always\|never]` | Colorizes `==> filename <==` headers when displaying multiple files. |
+| `fold` | `--unicode` | Wraps lines using East Asian Width (full-width characters count as width 2). |
+| `colrm` | `--unicode` | Removes column ranges using East Asian Width (width 2 for full-width characters). |
+| `expand`, `unexpand` | `--unicode` | Expands/unexpands tabs using East Asian Width column positions. |
+| `rev` | `--grapheme` | Reverses lines by UTF-8 grapheme clusters so emoji ZWJ sequences and combining marks stay intact. |
+| `cut` | `--complement`, `--output-delimiter=<str>` | Selects the complement of specified fields/bytes/chars, or overrides the output field delimiter. |
+| `tsort` | `--unicode`, `--json`, `--dot`, `--mermaid` | Supports Unicode whitespace delimiters (e.g. `U+3000`), JSON output with cycle diagnostics, Graphviz DOT (`--dot`), and Mermaid `flowchart TD` (`--mermaid`) output. |
+
+---
+
+## 4. Process, Path & Utility Extensions
+
+| Command | Options | Description |
+| :--- | :--- | :--- |
+| `ps` | `--tree`, `--json` | Displays process hierarchy as an ASCII/Unicode tree (`ps --tree`, `ps aux --tree`). |
+| `printenv` | `--sort`, `--json` | Prints environment variables sorted alphabetically by key (`printenv --sort`). |
+| `which` | `--resolve`, `--json` | Resolves symlinks and displays the canonical target path alongside the match (`which --resolve ls`). |
+| `realpath` | `--relative-to=<dir>` | Computes the relative path from `<dir>` (`realpath --relative-to=/etc /var/log/messages`). |
+| `sleep` | `--until <HH:MM\|ISO8601>` | Sleeps until a specific wall-clock time (e.g. `sleep --until 08:30` or `sleep --until 2026-12-26T15:00:00`). |
+
+> Note: `--color` on `ls`, `grep`/`egrep`/`fgrep`, and `diff` is part of FreeBSD's standard options and is supported natively as standard behavior.
+
+---
+
+## 5. `rosh` — ROBUST Shell
+
+`rosh` is a POSIX-compatible shell built directly into `robust`. It also handles invocation via `sh`, `-sh`, and `-rosh` so it can serve as `/bin/sh` and a login shell inside minimal FreeBSD Jails.
+
+### Key Features
+
+- **POSIX & FreeBSD Script Compatibility**: Supports pipelines, redirections, heredocs (`<<`, `<<-`, `<<<`), `$'...'` ANSI-C quoting, arithmetic `$((...))`, parameter expansions, `case` (`;;` and `;&` fallthrough), `getopts`, `local -`, `set -o`/`+o`, `setvar`, `alias`/`unalias`, `fc -l`, and built-in POSIX/FreeBSD `test`/`[`.
+- **Built-in ROBUST Applet Integration**: When running inside the `robust` multicall binary, `rosh` can invoke ROBUST applets directly without spawning an external binary lookup.
+  - Controlled via `ROSH_PREFER_BUILTIN` (`1` = prefer built-in applets, `0` = prefer `$PATH`).
+  - Defaults to `1` when invoked as `rosh`, and `0` when invoked in POSIX `sh` mode (`/bin/sh`).
+  - Use `builtin <cmd>` to explicitly run a shell builtin or ROBUST applet, or `command <cmd>` to bypass aliases/functions.
+- **Zero-Config `Tab` Completion**: Interactive mode automatically completes shell builtins, ROBUST applets, `$PATH` executables, file paths, `$VAR` names, and `--` extension flags for ROBUST applets with zero external configuration.
+- **Interactive Line Editor & History**: Pure-Rust `termios` line editor with arrow keys, Emacs keybindings (`Ctrl-A`/`E`/`K`/`U`/`W`/`L`), `Ctrl-R` incremental reverse history search, and persistent history (`ROSH_HISTFILE`, default `~/.rosh_history`; `ROSH_HISTSIZE`, default `2000`).
+- **zsh-style `=cmd` Equals Expansion**: Unquoted `=cmd` expands to the full path of `cmd` in `$PATH` (e.g. `ls -l =ls`, `echo =sh`, `p==cat`). Automatically disabled in non-interactive `/bin/sh` mode so POSIX system scripts are never affected.
+- **`PS1` Prompt Escapes**: Supports `\u` (user), `\h` / `\H` (hostname), `\w` / `\W` (working directory with `~` abbreviation), `\$` (`#` for root, `$` otherwise), `\n`, `\r`, `\e`, `\\`, and `\[`/`\]`.
+- **Startup & Logout Files**:
+  - Login shell (`rosh -l` / `rosh --login` / `-rosh`): `~/.rosh_profile`, `~/.rologin`, or `~/.profile`
+  - Interactive shell: `~/.roshrc` (and `$ENV` when set, e.g. FreeBSD's `~/.shrc`)
+  - Login exit: `~/.rosh_logout`
+- **Job Control**: Background jobs (`&`), `jobs`, `fg`, `bg`, and `wait`.
+
+### Example Usage
+
+```sh
+# Start interactive rosh
+rosh
+
+# Run a one-liner or script
+rosh -c 'echo =ls; alias ll="ls -l"; ll /etc'
+
+# Check syntax without executing
+rosh -n /etc/rc
+```
