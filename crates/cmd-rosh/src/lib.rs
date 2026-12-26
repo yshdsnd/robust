@@ -425,4 +425,38 @@ mod tests {
         assert!(lines[0].starts_with("GOT:b:") && lines[0].contains('f'), "{lines:?}");
         assert!(!lines[1].contains('f'), "local - should restore noglob: {lines:?}");
     }
+
+    #[test]
+    fn alias_expansion_self_ref_and_quoting() {
+        let prog = r#"
+            alias greet='echo HELLO'
+            alias echo='echo PREFIX'
+            alias run='echo '
+            alias hi='WORLD'
+            alias piped='echo a b | tr a-z A-Z'
+            greet
+            echo test
+            \echo raw1
+            'echo' raw2
+            run hi
+            piped
+            unalias echo
+            echo plain
+        "#;
+        let (out, rc) = eval_capture(prog);
+        assert_eq!(rc, 0);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(
+            lines,
+            vec![
+                "PREFIX HELLO",
+                "PREFIX test",
+                "raw1",
+                "raw2",
+                "PREFIX WORLD",
+                "PREFIX A B",
+                "plain",
+            ]
+        );
+    }
 }

@@ -88,6 +88,7 @@ pub struct Shell {
     pub arg0: String,
     pub funcs: HashMap<String, Command>,
     pub aliases: HashMap<String, String>,
+    pub expanding_aliases: HashSet<String>,
     pub traps: HashMap<String, String>,
     pub opts: ShellOpts,
     pub last_status: i32,
@@ -139,6 +140,7 @@ impl Shell {
             arg0,
             funcs: HashMap::new(),
             aliases: HashMap::new(),
+            expanding_aliases: HashSet::new(),
             traps: HashMap::new(),
             opts: ShellOpts::default(),
             last_status: 0,
@@ -748,12 +750,101 @@ impl Shell {
         }
     }
 
+    fn exec_expanded_alias(
+        &mut self,
+        assigns: &[(String, String)],
+        val: &str,
+        rest_words: &[String],
+        redirs: &[Redir],
+    ) -> Result<Flow, String> {
+        if val.trim().is_empty() {
+            return self.exec_simple(assigns, rest_words, redirs);
+        }
+
+        // Fast path: alias value lexes cleanly into simple words (e.g. `ls -F`, `grep --color=auto`)
+        if let Ok(toks) = lex(val) {
+            let core = toks
+                .iter()
+                .take_while(|t| !matches!(t, Tok::Eof))
+                .collect::<Vec<_>>();
+            let all_words = !core.is_empty() && core.iter().all(|t| matches!(t, Tok::Word(_)));
+            let first_is_assign = matches!(core.first(), Some(Tok::Word(w)) if split_assignment(w).is_some());
+            if all_words && !first_is_assign {
+                let mut new_words: Vec<String> = core
+                    .into_iter()
+                    .filter_map(|t| match t {
+                        Tok::Word(w) => Some(w.clone()),
+                        _ => None,
+                    })
+                    .collect();
+
+                // POSIX: if alias value ends with blank, also check next word for alias expansion
+                if (val.ends_with(' ') || val.ends_with('\t')) && !rest_words.is_empty() {
+                    let next = &rest_words[0];
+                    if is_plain_alias_word(next) && !self.expanding_aliases.contains(next) {
+                        if let Some(next_val) = self.aliases.get(next).cloned() {
+                            if let Ok(ntoks) = lex(&next_val) {
+                                let ncore: Vec<&Tok> = ntoks
+                                    .iter()
+                                    .take_while(|t| !matches!(t, Tok::Eof))
+                                    .collect();
+                                if !ncore.is_empty()
+                                    && ncore.iter().all(|t| matches!(t, Tok::Word(_)))
+                                {
+                                    for t in ncore {
+                                        if let Tok::Word(w) = t {
+                                            new_words.push(w.clone());
+                                        }
+                                    }
+                                    new_words.extend_from_slice(&rest_words[1..]);
+                                    return self.exec_simple(assigns, &new_words, redirs);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                new_words.extend_from_slice(rest_words);
+                return self.exec_simple(assigns, &new_words, redirs);
+            }
+        }
+
+        // General path: alias contains shell syntax (pipelines, lists, assignments, etc.)
+        let _guard = self.apply_redirs_guarded(redirs)?;
+        let mut combined = String::new();
+        for (k, v) in assigns {
+            combined.push_str(k);
+            combined.push('=');
+            combined.push_str(v);
+            combined.push(' ');
+        }
+        combined.push_str(val);
+        for w in rest_words {
+            combined.push(' ');
+            combined.push_str(w);
+        }
+        self.eval_str(&combined)
+    }
+
     fn exec_simple(
         &mut self,
         assigns: &[(String, String)],
         words: &[String],
         redirs: &[Redir],
     ) -> Result<Flow, String> {
+        // POSIX alias expansion on unquoted first word (with recursion guard)
+        if let Some(first) = words.first() {
+            if is_plain_alias_word(first) && !self.expanding_aliases.contains(first) {
+                if let Some(val) = self.aliases.get(first).cloned() {
+                    let alias_name = first.clone();
+                    self.expanding_aliases.insert(alias_name.clone());
+                    let res = self.exec_expanded_alias(assigns, &val, &words[1..], redirs);
+                    self.expanding_aliases.remove(&alias_name);
+                    return res;
+                }
+            }
+        }
+
         let expanded = expand_words(words, self)?;
         if self.opts.xtrace && (!expanded.is_empty() || !assigns.is_empty()) {
             let mut trace = Vec::new();
@@ -1766,7 +1857,9 @@ impl Shell {
             "type" => {
                 let mut rc = 0;
                 for a in args {
-                    if is_builtin(a) {
+                    if let Some(val) = self.aliases.get(a) {
+                        let _ = writeln!(io::stdout(), "{a} is an alias for {val}");
+                    } else if is_builtin(a) {
                         let _ = writeln!(io::stdout(), "{a} is a shell builtin");
                     } else if self.funcs.contains_key(a) {
                         let _ = writeln!(io::stdout(), "{a} is a shell function");
@@ -1802,6 +1895,51 @@ impl Shell {
                 }
                 eprintln!("builtin: {target}: not a shell builtin or ROBUST applet");
                 self.last_status = 1;
+                Ok(Flow::None)
+            }
+            "fc" => {
+                // Minimal POSIX `fc -l` support (used by FreeBSD `.shrc`: alias history='fc -l')
+                let mut list_mode = false;
+                let mut suppress_num = false;
+                let mut reverse = false;
+                for a in args {
+                    if let Some(flags) = a.strip_prefix('-') {
+                        for ch in flags.chars() {
+                            match ch {
+                                'l' => list_mode = true,
+                                'n' => suppress_num = true,
+                                'r' => reverse = true,
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                if list_mode || args.is_empty() {
+                    let mut out = io::stdout();
+                    let entries: Vec<(usize, &String)> =
+                        self.history.iter().enumerate().collect();
+                    if reverse {
+                        for (idx, h) in entries.into_iter().rev() {
+                            if suppress_num {
+                                let _ = writeln!(out, "\t{h}");
+                            } else {
+                                let _ = writeln!(out, "{:>5}\t{h}", idx + 1);
+                            }
+                        }
+                    } else {
+                        for (idx, h) in entries {
+                            if suppress_num {
+                                let _ = writeln!(out, "\t{h}");
+                            } else {
+                                let _ = writeln!(out, "{:>5}\t{h}", idx + 1);
+                            }
+                        }
+                    }
+                    self.last_status = 0;
+                } else {
+                    eprintln!("fc: only -l (list) is supported");
+                    self.last_status = 1;
+                }
                 Ok(Flow::None)
             }
             "history" => {
@@ -1886,10 +2024,14 @@ impl Shell {
 
 pub const BUILTIN_NAMES: &[&str] = &[
     ":", ".", "[", "alias", "bg", "bind", "break", "builtin", "cd", "command", "continue",
-    "echo", "eval", "exec", "exit", "export", "false", "fg", "getopts", "history", "jobs",
+    "echo", "eval", "exec", "exit", "export", "false", "fc", "fg", "getopts", "history", "jobs",
     "local", "pwd", "read", "readonly", "return", "set", "setvar", "shift", "test", "trap",
     "true", "type", "umask", "unalias", "unset", "wait",
 ];
+
+fn is_plain_alias_word(w: &str) -> bool {
+    !w.is_empty() && !w.chars().any(|c| matches!(c, '\'' | '"' | '\\' | '$' | '`'))
+}
 
 pub fn is_builtin(name: &str) -> bool {
     BUILTIN_NAMES.contains(&name)
