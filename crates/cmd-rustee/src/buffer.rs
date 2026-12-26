@@ -19,12 +19,15 @@ pub struct EditorBuffer {
     pub lines: Vec<String>,
     pub row: usize,
     pub col: usize, // char index within lines[row]
+    pub selection_anchor: Option<(usize, usize)>,
+    pub mark_mode: bool,
     pub crlf: bool,
     pub modified: bool,
     pub readonly: bool,
     pub path: Option<PathBuf>,
     pub tab_width: usize,
-    pub cut_buf: Vec<String>,
+    pub clipboard: String,
+    pub clipboard_is_line: bool,
     pub last_was_cut: bool,
     pub last_search: String,
     undo_stack: Vec<Snapshot>,
@@ -36,12 +39,15 @@ impl EditorBuffer {
             lines: vec![String::new()],
             row: 0,
             col: 0,
+            selection_anchor: None,
+            mark_mode: false,
             crlf: false,
             modified: false,
             readonly,
             path: None,
             tab_width: tab_width.clamp(1, 16),
-            cut_buf: Vec::new(),
+            clipboard: String::new(),
+            clipboard_is_line: false,
             last_was_cut: false,
             last_search: String::new(),
             undo_stack: Vec::new(),
@@ -132,11 +138,102 @@ impl EditorBuffer {
         });
     }
 
+    pub fn clear_selection(&mut self) {
+        self.selection_anchor = None;
+        self.mark_mode = false;
+    }
+
+    /// Toggle selection anchor at current cursor (fallback for terminals without Shift+Arrows).
+    /// Returns true if selection mode was started, false if cleared.
+    pub fn toggle_selection_mark(&mut self) -> bool {
+        if self.selection_anchor.is_some() || self.mark_mode {
+            self.selection_anchor = None;
+            self.mark_mode = false;
+            false
+        } else {
+            self.selection_anchor = Some((self.row, self.col));
+            self.mark_mode = true;
+            true
+        }
+    }
+
+    /// Returns normalized `((start_row, start_col), (end_row, end_col))` when selection is non-empty.
+    pub fn selection_range(&self) -> Option<((usize, usize), (usize, usize))> {
+        let anchor = self.selection_anchor?;
+        let cursor = (self.row, self.col);
+        if anchor == cursor {
+            return None;
+        }
+        if anchor < cursor {
+            Some((anchor, cursor))
+        } else {
+            Some((cursor, anchor))
+        }
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        let ((sr, sc), (er, ec)) = self.selection_range()?;
+        if sr == er {
+            let line = &self.lines[sr];
+            let sb = Self::byte_idx_of_char(line, sc);
+            let eb = Self::byte_idx_of_char(line, ec);
+            Some(line[sb..eb].to_string())
+        } else {
+            let mut out = String::new();
+            let first = &self.lines[sr];
+            let sb = Self::byte_idx_of_char(first, sc);
+            out.push_str(&first[sb..]);
+            for r in (sr + 1)..er {
+                out.push('\n');
+                out.push_str(&self.lines[r]);
+            }
+            out.push('\n');
+            let last = &self.lines[er];
+            let eb = Self::byte_idx_of_char(last, ec);
+            out.push_str(&last[..eb]);
+            Some(out)
+        }
+    }
+
+    /// Delete active selection without pushing undo (caller pushes undo first).
+    fn delete_selection_inner(&mut self) -> bool {
+        let Some(((sr, sc), (er, ec))) = self.selection_range() else {
+            self.selection_anchor = None;
+            return false;
+        };
+        if sr == er {
+            let line = &mut self.lines[sr];
+            let sb = Self::byte_idx_of_char(line, sc);
+            let eb = Self::byte_idx_of_char(line, ec);
+            line.replace_range(sb..eb, "");
+        } else {
+            let prefix = {
+                let first = &self.lines[sr];
+                let sb = Self::byte_idx_of_char(first, sc);
+                first[..sb].to_string()
+            };
+            let suffix = {
+                let last = &self.lines[er];
+                let eb = Self::byte_idx_of_char(last, ec);
+                last[eb..].to_string()
+            };
+            self.lines.drain((sr + 1)..=er);
+            self.lines[sr] = format!("{prefix}{suffix}");
+        }
+        self.row = sr;
+        self.col = sc;
+        self.selection_anchor = None;
+        self.mark_mode = false;
+        self.modified = true;
+        true
+    }
+
     pub fn undo(&mut self) -> bool {
         if self.readonly {
             return false;
         }
         self.last_was_cut = false;
+        self.clear_selection();
         if let Some(snap) = self.undo_stack.pop() {
             self.lines = snap.lines;
             self.row = snap.row.min(self.lines.len().saturating_sub(1));
@@ -155,6 +252,7 @@ impl EditorBuffer {
         }
         self.last_was_cut = false;
         self.push_undo();
+        self.delete_selection_inner();
         let line = &mut self.lines[self.row];
         let b = Self::byte_idx_of_char(line, self.col);
         line.insert(b, c);
@@ -169,6 +267,7 @@ impl EditorBuffer {
         }
         self.last_was_cut = false;
         self.push_undo();
+        self.delete_selection_inner();
         let b = Self::byte_idx_of_char(&self.lines[self.row], self.col);
         let tail = self.lines[self.row].split_off(b);
         self.row += 1;
@@ -183,6 +282,11 @@ impl EditorBuffer {
             return false;
         }
         self.last_was_cut = false;
+        if self.selection_range().is_some() {
+            self.push_undo();
+            return self.delete_selection_inner();
+        }
+        self.selection_anchor = None;
         if self.col > 0 {
             self.push_undo();
             let line = &mut self.lines[self.row];
@@ -211,6 +315,11 @@ impl EditorBuffer {
             return false;
         }
         self.last_was_cut = false;
+        if self.selection_range().is_some() {
+            self.push_undo();
+            return self.delete_selection_inner();
+        }
+        self.selection_anchor = None;
         let len = self.line_char_len(self.row);
         if self.col < len {
             self.push_undo();
@@ -231,51 +340,112 @@ impl EditorBuffer {
         }
     }
 
-    pub fn cut_line(&mut self) -> bool {
-        if self.readonly {
-            return false;
-        }
-        self.push_undo();
-        if !self.last_was_cut {
-            self.cut_buf.clear();
-        }
-        self.last_was_cut = true;
-        if self.lines.len() > 1 {
-            let removed = self.lines.remove(self.row);
-            self.cut_buf.push(removed);
-            if self.row >= self.lines.len() {
-                self.row = self.lines.len() - 1;
-            }
+    /// Copy active selection (inline) or current line (line mode).
+    /// Returns `(char_count_or_line_count, is_line)`.
+    pub fn copy(&mut self) -> (usize, bool) {
+        self.last_was_cut = false;
+        if let Some(text) = self.selected_text() {
+            let chars = text.chars().count();
+            self.clipboard = text;
+            self.clipboard_is_line = false;
+            self.clear_selection();
+            (chars, false)
         } else {
-            let removed = std::mem::take(&mut self.lines[0]);
-            self.cut_buf.push(removed);
+            self.clipboard = self.lines[self.row].clone();
+            self.clipboard_is_line = true;
+            (1, true)
         }
-        self.col = 0;
-        self.modified = true;
-        true
     }
 
-    pub fn paste_lines(&mut self) -> bool {
-        if self.readonly || self.cut_buf.is_empty() {
+    /// Cut active selection (inline) or current line (line mode, accumulates consecutive cuts).
+    /// Returns `Some((char_count_or_line_count, is_line))`, or `None` if read-only.
+    pub fn cut(&mut self) -> Option<(usize, bool)> {
+        if self.readonly {
+            return None;
+        }
+        if let Some(text) = self.selected_text() {
+            self.last_was_cut = false;
+            let chars = text.chars().count();
+            self.clipboard = text;
+            self.clipboard_is_line = false;
+            self.push_undo();
+            self.delete_selection_inner();
+            Some((chars, false))
+        } else {
+            self.push_undo();
+            let removed = if self.lines.len() > 1 {
+                let r = self.lines.remove(self.row);
+                if self.row >= self.lines.len() {
+                    self.row = self.lines.len() - 1;
+                }
+                r
+            } else {
+                std::mem::take(&mut self.lines[0])
+            };
+            if self.last_was_cut && self.clipboard_is_line {
+                self.clipboard.push('\n');
+                self.clipboard.push_str(&removed);
+            } else {
+                self.clipboard = removed;
+                self.clipboard_is_line = true;
+            }
+            self.last_was_cut = true;
+            self.selection_anchor = None;
+            self.col = 0;
+            self.modified = true;
+            let line_count = self.clipboard.split('\n').count();
+            Some((line_count, true))
+        }
+    }
+
+    /// Paste clipboard contents at cursor (inline or whole-line mode).
+    pub fn paste(&mut self) -> bool {
+        if self.readonly || (self.clipboard.is_empty() && !self.clipboard_is_line) {
             return false;
         }
         self.last_was_cut = false;
         self.push_undo();
-        let to_insert = self.cut_buf.clone();
-        let n = to_insert.len();
-        for (offset, l) in to_insert.into_iter().enumerate() {
-            self.lines.insert(self.row + offset, l);
+        if self.clipboard_is_line {
+            self.delete_selection_inner();
+            let to_insert: Vec<String> = self.clipboard.split('\n').map(|s| s.to_string()).collect();
+            let n = to_insert.len();
+            for (offset, l) in to_insert.into_iter().enumerate() {
+                self.lines.insert(self.row + offset, l);
+            }
+            self.row += n;
+            if self.row >= self.lines.len() {
+                self.row = self.lines.len() - 1;
+            }
+            self.col = 0;
+            self.modified = true;
+            true
+        } else {
+            self.delete_selection_inner();
+            let b = Self::byte_idx_of_char(&self.lines[self.row], self.col);
+            let tail = self.lines[self.row].split_off(b);
+            let parts: Vec<&str> = self.clipboard.split('\n').collect();
+            if parts.len() == 1 {
+                self.lines[self.row].push_str(parts[0]);
+                self.col += parts[0].chars().count();
+                self.lines[self.row].push_str(&tail);
+            } else {
+                self.lines[self.row].push_str(parts[0]);
+                for (idx, part) in parts.iter().enumerate().skip(1) {
+                    self.row += 1;
+                    if idx + 1 == parts.len() {
+                        self.col = part.chars().count();
+                        self.lines.insert(self.row, format!("{part}{tail}"));
+                    } else {
+                        self.lines.insert(self.row, (*part).to_string());
+                    }
+                }
+            }
+            self.modified = true;
+            true
         }
-        self.row += n;
-        if self.row >= self.lines.len() {
-            self.row = self.lines.len() - 1;
-        }
-        self.col = 0;
-        self.modified = true;
-        true
     }
 
-    pub fn move_left(&mut self) {
+    fn move_left_inner(&mut self) {
         self.last_was_cut = false;
         if self.col > 0 {
             self.col -= 1;
@@ -285,7 +455,7 @@ impl EditorBuffer {
         }
     }
 
-    pub fn move_right(&mut self) {
+    fn move_right_inner(&mut self) {
         self.last_was_cut = false;
         let len = self.line_char_len(self.row);
         if self.col < len {
@@ -296,7 +466,7 @@ impl EditorBuffer {
         }
     }
 
-    pub fn move_up(&mut self) {
+    fn move_up_inner(&mut self) {
         self.last_was_cut = false;
         if self.row > 0 {
             self.row -= 1;
@@ -304,7 +474,7 @@ impl EditorBuffer {
         }
     }
 
-    pub fn move_down(&mut self) {
+    fn move_down_inner(&mut self) {
         self.last_was_cut = false;
         if self.row + 1 < self.lines.len() {
             self.row += 1;
@@ -312,30 +482,123 @@ impl EditorBuffer {
         }
     }
 
-    pub fn move_home(&mut self) {
+    fn move_home_inner(&mut self) {
         self.last_was_cut = false;
         self.col = 0;
     }
 
-    pub fn move_end(&mut self) {
+    fn move_end_inner(&mut self) {
         self.last_was_cut = false;
         self.col = self.line_char_len(self.row);
     }
 
+    pub fn move_left(&mut self, extend_sel: bool) {
+        if extend_sel || self.mark_mode {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some((self.row, self.col));
+            }
+            self.move_left_inner();
+            if !self.mark_mode && self.selection_anchor == Some((self.row, self.col)) {
+                self.selection_anchor = None;
+            }
+        } else {
+            self.clear_selection();
+            self.move_left_inner();
+        }
+    }
+
+    pub fn move_right(&mut self, extend_sel: bool) {
+        if extend_sel || self.mark_mode {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some((self.row, self.col));
+            }
+            self.move_right_inner();
+            if !self.mark_mode && self.selection_anchor == Some((self.row, self.col)) {
+                self.selection_anchor = None;
+            }
+        } else {
+            self.clear_selection();
+            self.move_right_inner();
+        }
+    }
+
+    pub fn move_up(&mut self, extend_sel: bool) {
+        if extend_sel || self.mark_mode {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some((self.row, self.col));
+            }
+            self.move_up_inner();
+            if !self.mark_mode && self.selection_anchor == Some((self.row, self.col)) {
+                self.selection_anchor = None;
+            }
+        } else {
+            self.clear_selection();
+            self.move_up_inner();
+        }
+    }
+
+    pub fn move_down(&mut self, extend_sel: bool) {
+        if extend_sel || self.mark_mode {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some((self.row, self.col));
+            }
+            self.move_down_inner();
+            if !self.mark_mode && self.selection_anchor == Some((self.row, self.col)) {
+                self.selection_anchor = None;
+            }
+        } else {
+            self.clear_selection();
+            self.move_down_inner();
+        }
+    }
+
+    pub fn move_home(&mut self, extend_sel: bool) {
+        if extend_sel || self.mark_mode {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some((self.row, self.col));
+            }
+            self.move_home_inner();
+            if !self.mark_mode && self.selection_anchor == Some((self.row, self.col)) {
+                self.selection_anchor = None;
+            }
+        } else {
+            self.clear_selection();
+            self.move_home_inner();
+        }
+    }
+
+    pub fn move_end(&mut self, extend_sel: bool) {
+        if extend_sel || self.mark_mode {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some((self.row, self.col));
+            }
+            self.move_end_inner();
+            if !self.mark_mode && self.selection_anchor == Some((self.row, self.col)) {
+                self.selection_anchor = None;
+            }
+        } else {
+            self.clear_selection();
+            self.move_end_inner();
+        }
+    }
+
     pub fn page_up(&mut self, page_rows: usize) {
         self.last_was_cut = false;
+        self.selection_anchor = None;
         self.row = self.row.saturating_sub(page_rows.max(1));
         self.clamp_col();
     }
 
     pub fn page_down(&mut self, page_rows: usize) {
         self.last_was_cut = false;
+        self.selection_anchor = None;
         self.row = (self.row + page_rows.max(1)).min(self.lines.len().saturating_sub(1));
         self.clamp_col();
     }
 
     pub fn goto_line(&mut self, line_1based: usize) {
         self.last_was_cut = false;
+        self.selection_anchor = None;
         let target = line_1based.saturating_sub(1);
         self.row = target.min(self.lines.len().saturating_sub(1));
         self.col = 0;
@@ -479,7 +742,7 @@ mod tests {
         // 3 full-width chars (6 cols) + 3 ASCII (3 cols) = 9
         assert_eq!(b.display_col(0, 6), 9);
 
-        b.move_left();
+        b.move_left(false);
         b.backspace(); // removes 'b'
         assert_eq!(b.lines[0], "日本語ac");
 
@@ -501,11 +764,45 @@ mod tests {
         assert_eq!(b.lines[2], "ALPHA gamma");
 
         b.row = 0;
-        b.cut_line();
-        b.cut_line();
+        b.cut();
+        b.cut();
         assert_eq!(b.lines, vec!["ALPHA gamma"]);
-        b.paste_lines();
+        b.paste();
         assert_eq!(b.lines, vec!["ALPHA", "beta", "ALPHA gamma"]);
+    }
+
+    #[test]
+    fn selection_copy_cut_and_paste() {
+        let mut b = EditorBuffer::new(false, 4);
+        b.lines = vec!["hello world".into(), "second line".into()];
+        b.row = 0;
+        b.col = 6;
+        // Select "world" with Shift+Right x5
+        for _ in 0..5 {
+            b.move_right(true);
+        }
+        assert_eq!(b.selected_text().as_deref(), Some("world"));
+        assert_eq!(b.copy(), (5, false));
+        assert!(b.selection_range().is_none());
+
+        // Move to end of line 2 and paste
+        b.row = 1;
+        b.move_end(false);
+        b.insert_char(' ');
+        assert!(b.paste());
+        assert_eq!(b.lines[1], "second line world");
+
+        // Multi-line selection cut
+        b.row = 0;
+        b.col = 5;
+        b.move_down(true);
+        b.move_right(true);
+        assert_eq!(b.selected_text().as_deref(), Some(" world\nsecond"));
+        assert_eq!(b.cut(), Some((13, false)));
+        assert_eq!(b.lines, vec!["hello line world"]);
+
+        assert!(b.undo());
+        assert_eq!(b.lines, vec!["hello world", "second line world"]);
     }
 
     #[test]
@@ -521,7 +818,7 @@ mod tests {
         assert_eq!(b.lines, vec!["line1", "line2"]);
 
         b.goto_line(2);
-        b.move_end();
+        b.move_end(false);
         b.insert_char('!');
         b.save_to(&file).unwrap();
 
