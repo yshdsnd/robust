@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use robust_core::json_quote;
 
 include!(concat!(env!("OUT_DIR"), "/applet_versions.rs"));
+include!(concat!(env!("OUT_DIR"), "/embedded_script.rs"));
 
 fn applet_crate_name(applet_name: &str) -> Option<&'static str> {
     match applet_name {
@@ -68,8 +69,11 @@ const fn applet(
     }
 }
 
+#[allow(dead_code)]
 const EXT_COLOR_HELP: &[&str] = &["--color", "--help"];
+#[allow(dead_code)]
 const EXT_JSON_HELP: &[&str] = &["--json", "--help"];
+#[allow(dead_code)]
 const EXT_UNICODE_HELP: &[&str] = &["--unicode", "--help"];
 
 const APPLETS: &[AppletInfo] = &[
@@ -1228,6 +1232,59 @@ fn print_version() {
     );
 }
 
+fn run_embedded_script(script: &str, prog_name: &str, user_args: &[OsString]) -> ExitCode {
+    #[cfg(unix)]
+    unsafe {
+        if libc::getuid() != libc::geteuid() || libc::getgid() != libc::getegid() {
+            eprintln!("{prog_name}: refusing to execute embedded script under setuid/setgid");
+            return ExitCode::FAILURE;
+        }
+    }
+
+    let inspect_flag = user_args
+        .first()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s == "--robust-inspect");
+    if env::var_os("ROBUST_INSPECT").is_some() || inspect_flag {
+        use std::io::Write as _;
+        let mut out = std::io::stdout().lock();
+        let name = EMBEDDED_SCRIPT_NAME.unwrap_or("embedded.sh");
+        let _ = writeln!(out, "ROBUST Embedded Bundle Inspection");
+        let _ = writeln!(out, "  version: {}", env!("CARGO_PKG_VERSION"));
+        let _ = writeln!(out, "  script:  {name} ({} bytes)", script.len());
+        let applet_names: Vec<&str> = APPLETS.iter().map(|a| a.name).collect();
+        let _ = writeln!(
+            out,
+            "  applets: {} ({})",
+            applet_names.len(),
+            applet_names.join(", ")
+        );
+        let _ = writeln!(out, "--- BEGIN EMBEDDED SCRIPT ---");
+        let _ = write!(out, "{script}");
+        if !script.ends_with('\n') {
+            let _ = writeln!(out);
+        }
+        let _ = writeln!(out, "--- END EMBEDDED SCRIPT ---");
+        return ExitCode::SUCCESS;
+    }
+
+    #[cfg(feature = "rosh")]
+    {
+        let mut rosh_args: Vec<OsString> = Vec::with_capacity(user_args.len() + 3);
+        rosh_args.push(OsString::from("-c"));
+        rosh_args.push(OsString::from(script));
+        rosh_args.push(OsString::from(prog_name));
+        rosh_args.extend(user_args.iter().cloned());
+        run_rosh(&rosh_args, false, false)
+    }
+    #[cfg(not(feature = "rosh"))]
+    {
+        let _ = (script, user_args);
+        eprintln!("{prog_name}: embedded script requires the `rosh` feature");
+        ExitCode::FAILURE
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<OsString> = env::args_os().collect();
 
@@ -1238,8 +1295,14 @@ fn main() -> ExitCode {
         .and_then(|s| s.to_str())
         .unwrap_or("robust");
 
+    // 0. コンパイル時埋め込みスクリプトが設定されている場合は専用バンドルとして起動
+    if let Some(script) = EMBEDDED_SCRIPT {
+        return run_embedded_script(script, prog_name, &args[1..]);
+    }
+
     // 1. シンボリックリンク経由（例: ./cat file.txt）
-    if prog_name != "robust" {
+    //    `robust` やジャンル別バイナリ `robust-*` として起動された場合はドライバ扱い
+    if prog_name != "robust" && !prog_name.starts_with("robust-") {
         if let Some(code) = dispatch(prog_name, &args[1..]) {
             return code;
         }
