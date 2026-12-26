@@ -400,4 +400,29 @@ mod tests {
         assert_eq!(rc, 0);
         assert!(out.starts_with("v6+tunnel:") && out.contains('f'), "got {out}");
     }
+
+    #[test]
+    fn ansi_c_quoting_ifs_and_local_dash() {
+        let prog = r#"
+            f() {
+                local -
+                local IFS=$'\n'
+                set -o noglob
+                for x in $(printf 'a\nb\n'); do
+                    if [ "$x" = "a" ]; then
+                        continue
+                    fi
+                    echo "GOT:$x:$-"
+                done
+            }
+            f
+            echo "AFTER:$-"
+        "#;
+        let (out, rc) = eval_capture(prog);
+        assert_eq!(rc, 0);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 2, "got {out:?}");
+        assert!(lines[0].starts_with("GOT:b:") && lines[0].contains('f'), "{lines:?}");
+        assert!(!lines[1].contains('f'), "local - should restore noglob: {lines:?}");
+    }
 }

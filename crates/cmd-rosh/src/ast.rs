@@ -380,6 +380,27 @@ fn lex_dollar(chars: &[char], i: &mut usize, out: &mut String) -> Result<(), Str
         return Ok(());
     }
     match chars[*i] {
+        '\'' => {
+            // ANSI-C quoting: $'...'
+            out.push('\'');
+            *i += 1;
+            while *i < n && chars[*i] != '\'' {
+                if chars[*i] == '\\' && *i + 1 < n {
+                    out.push('\\');
+                    out.push(chars[*i + 1]);
+                    *i += 2;
+                } else {
+                    out.push(chars[*i]);
+                    *i += 1;
+                }
+            }
+            if *i >= n {
+                return Err("unterminated $'...' string".to_string());
+            }
+            out.push('\'');
+            *i += 1;
+            return Ok(());
+        }
         '(' => {
             if *i + 1 < n && chars[*i + 1] == '(' {
                 // Arithmetic $(( ... ))
