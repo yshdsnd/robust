@@ -32,6 +32,29 @@ enum Compression {
     Zstd,  // --zstd
 }
 
+fn print_help() {
+    println!("tar (ROBUST): manipulate archive files");
+    println!("First option must be a mode specifier:");
+    println!("  -c, --create   Create   -t, --list   List   -x, --extract   Extract");
+    println!("Common Options:");
+    println!("  -f, --file <filename>      Location of archive (use - for stdin/stdout)");
+    println!("  -C, --directory <dir>      Change to <dir> before processing files");
+    println!("  -v, --verbose              Verbose");
+    println!("  -a, --auto-compress        Select compression from archive extension");
+    println!("  -z, --gzip                 Compress/decompress with gzip");
+    println!("  -j, --bzip2                Compress/decompress with bzip2");
+    println!("  -J, --xz                   Compress/decompress with xz");
+    println!("      --zstd                 Compress/decompress with zstd");
+    println!("Extract Options:");
+    println!("  -k, --keep-old-files       Keep (don't overwrite) existing files");
+    println!("  -m                         Don't restore modification times");
+    println!("  -O, --to-stdout            Write entries to stdout");
+    println!("  -p, --preserve-permissions Restore permissions");
+    println!("      --strip-components=N   Strip N leading path components");
+    println!("  --help                     Display this help and exit");
+    println!("  --version                  Display version information and exit");
+}
+
 fn usage() -> ExitCode {
     eprintln!("usage: tar [-c | -t | -x] [-ajJkmpvz] [-C dir] [-f archive] [--zstd] [--strip-components=N] [file ...]");
     ExitCode::FAILURE
@@ -173,30 +196,73 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 i += 1;
                 continue;
             }
-            if s == "--zstd" {
-                comp = Compression::Zstd;
-                i += 1;
-                continue;
-            }
-            if let Some(v) = s.strip_prefix("--strip-components=") {
-                match v.parse::<usize>() {
-                    Ok(n) => strip_components = n,
-                    Err(_) => return usage(),
-                }
-                i += 1;
-                continue;
-            }
-            if s == "--strip-components" {
-                if i + 1 < args.len() {
-                    i += 1;
-                    match args[i].to_string_lossy().parse::<usize>() {
-                        Ok(n) => strip_components = n,
-                        Err(_) => return usage(),
+            if s.starts_with("--") {
+                match s.as_ref() {
+                    "--help" => {
+                        print_help();
+                        return ExitCode::SUCCESS;
                     }
-                    i += 1;
-                    continue;
+                    "--version" => {
+                        println!("tar (ROBUST) {}", env!("CARGO_PKG_VERSION"));
+                        return ExitCode::SUCCESS;
+                    }
+                    "--create" => mode = Mode::Create,
+                    "--extract" | "--get" => mode = Mode::Extract,
+                    "--list" => mode = Mode::List,
+                    "--gzip" | "--gunzip" | "--ungzip" => comp = Compression::Gzip,
+                    "--bzip2" | "--bzip" => comp = Compression::Bzip2,
+                    "--xz" => comp = Compression::Xz,
+                    "--zstd" => comp = Compression::Zstd,
+                    "--auto-compress" => auto_ext = true,
+                    "--verbose" => verbose = true,
+                    "--keep-old-files" => keep_old = true,
+                    "--preserve-permissions" | "--same-permissions" => preserve_perms = true,
+                    "--to-stdout" => {}
+                    "--file" => {
+                        if i + 1 < args.len() {
+                            i += 1;
+                            archive_path = Some(PathBuf::from(&args[i]));
+                        } else {
+                            return usage();
+                        }
+                    }
+                    "--directory" => {
+                        if i + 1 < args.len() {
+                            i += 1;
+                            chdir = Some(PathBuf::from(&args[i]));
+                        } else {
+                            return usage();
+                        }
+                    }
+                    "--strip-components" => {
+                        if i + 1 < args.len() {
+                            i += 1;
+                            match args[i].to_string_lossy().parse::<usize>() {
+                                Ok(n) => strip_components = n,
+                                Err(_) => return usage(),
+                            }
+                        } else {
+                            return usage();
+                        }
+                    }
+                    other => {
+                        if let Some(v) = other.strip_prefix("--file=") {
+                            archive_path = Some(PathBuf::from(v));
+                        } else if let Some(v) = other.strip_prefix("--directory=") {
+                            chdir = Some(PathBuf::from(v));
+                        } else if let Some(v) = other.strip_prefix("--strip-components=") {
+                            match v.parse::<usize>() {
+                                Ok(n) => strip_components = n,
+                                Err(_) => return usage(),
+                            }
+                        } else {
+                            eprintln!("tar: unrecognized option '{other}'");
+                            return usage();
+                        }
+                    }
                 }
-                return usage();
+                i += 1;
+                continue;
             }
 
             // BSD style first arg without leading '-' (e.g. `tar czf out.tar.gz dir`)

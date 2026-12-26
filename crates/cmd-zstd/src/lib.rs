@@ -9,8 +9,26 @@ use robust_core::enter_sandbox;
 use ruzstd::decoding::StreamingDecoder;
 use ruzstd::encoding::{CompressionLevel, compress};
 
+fn print_help() {
+    println!("Usage: zstd [OPTIONS] [FILE]...");
+    println!();
+    println!("  -z, --compress    compression (default)");
+    println!("  -d, --decompress  decompression");
+    println!("  -t, --test        test compressed file integrity");
+    println!("  -o FILE           result stored into FILE");
+    println!("  -f, --force       overwrite output without prompting");
+    println!("  -c, --stdout      force write to standard output");
+    println!("  -k, --keep        preserve source file(s) (default)");
+    println!("      --rm          remove source file(s) after successful de/compression");
+    println!("  -T, --threads=NUM spawn NUM threads (accepted for compatibility)");
+    println!("  -q, --quiet       suppress warnings");
+    println!("  -v, --verbose     be verbose");
+    println!("  -h, --help        display help and exit");
+    println!("  -V, --version     display version number and exit");
+}
+
 fn usage() -> ExitCode {
-    eprintln!("usage: zstd [-cdfkqtvy] [-o file] [file ...]");
+    eprintln!("usage: zstd [-cdfhkqtVvz] [-o file] [--rm] [file ...]");
     ExitCode::FAILURE
 }
 
@@ -45,8 +63,41 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                 i += 1;
                 continue;
             }
-            if b == b"--rm" {
-                keep = false;
+            if b.starts_with(b"--") {
+                let s = args[i].to_string_lossy();
+                match s.as_ref() {
+                    "--rm" => keep = false,
+                    "--keep" => keep = true,
+                    "--compress" => decompress = false,
+                    "--decompress" | "--uncompress" => decompress = true,
+                    "--test" => {
+                        test_only = true;
+                        decompress = true;
+                    }
+                    "--force" => force = true,
+                    "--stdout" => to_stdout = true,
+                    "--verbose" => verbose = true,
+                    "--quiet" | "--fast" => {}
+                    "--help" => {
+                        print_help();
+                        return ExitCode::SUCCESS;
+                    }
+                    "--version" => {
+                        println!("zstd (ROBUST) {}", env!("CARGO_PKG_VERSION"));
+                        return ExitCode::SUCCESS;
+                    }
+                    "--threads" => {
+                        i += 1;
+                        if i >= args.len() {
+                            return usage();
+                        }
+                    }
+                    other if other.starts_with("--threads=") || other.starts_with("--fast=") => {}
+                    other => {
+                        eprintln!("zstd: unrecognized option '{other}'");
+                        return usage();
+                    }
+                }
                 i += 1;
                 continue;
             }
@@ -56,6 +107,7 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                     match b[j] {
                         b'c' => to_stdout = true,
                         b'd' => decompress = true,
+                        b'z' => decompress = false,
                         b'f' => force = true,
                         b'k' => keep = true,
                         b't' => {
@@ -63,7 +115,25 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                             decompress = true;
                         }
                         b'v' => verbose = true,
-                        b'q' | b'z' | b'0'..=b'9' => {}
+                        b'h' | b'H' => {
+                            print_help();
+                            return ExitCode::SUCCESS;
+                        }
+                        b'V' => {
+                            println!("zstd (ROBUST) {}", env!("CARGO_PKG_VERSION"));
+                            return ExitCode::SUCCESS;
+                        }
+                        b'T' => {
+                            if j + 1 < b.len() {
+                                break;
+                            }
+                            i += 1;
+                            if i >= args.len() {
+                                return usage();
+                            }
+                            break;
+                        }
+                        b'q' | b'0'..=b'9' => {}
                         b'o' => {
                             let val = if j + 1 < b.len() {
                                 String::from_utf8_lossy(&b[j + 1..]).into_owned()
@@ -78,7 +148,7 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                         }
                         other => {
                             eprintln!("zstd: illegal option -- {}", other as char);
-                            return usage()
+                            return usage();
                         }
                     }
                     j += 1;

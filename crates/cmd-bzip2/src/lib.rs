@@ -10,8 +10,25 @@ use bzip2::read::MultiBzDecoder;
 use bzip2::write::BzEncoder;
 use robust_core::enter_sandbox;
 
+fn print_help() {
+    println!("usage: bzip2 [-123456789cdfhkqstVvz] [file ...]");
+    println!();
+    println!("  -h, --help        print this message");
+    println!("  -d, --decompress  force decompression");
+    println!("  -z, --compress    force compression");
+    println!("  -k, --keep        keep (don't delete) input files");
+    println!("  -f, --force       overwrite existing output files");
+    println!("  -t, --test        test compressed file integrity");
+    println!("  -c, --stdout      output to standard out");
+    println!("  -q, --quiet       suppress noncritical error messages");
+    println!("  -v, --verbose     be verbose");
+    println!("  -V, --version     display version number");
+    println!("  -s, --small       use less memory");
+    println!("  -1 .. -9          set block size to 100k .. 900k (--fast / --best)");
+}
+
 fn usage() -> ExitCode {
-    eprintln!("usage: bzip2 [-123456789cdfktv] [file ...]");
+    eprintln!("usage: bzip2 [-123456789cdfhkqstVvz] [file ...]");
     ExitCode::FAILURE
 }
 
@@ -46,23 +63,63 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                 parsing = false;
                 continue;
             }
+            if b.starts_with(b"--") {
+                let s = arg.to_string_lossy();
+                match s.as_ref() {
+                    "--stdout" => to_stdout = true,
+                    "--decompress" => decompress = true,
+                    "--compress" => decompress = false,
+                    "--force" => force = true,
+                    "--keep" => keep = true,
+                    "--test" => {
+                        test_only = true;
+                        decompress = true;
+                    }
+                    "--verbose" => verbose = true,
+                    "--quiet" | "--small" => {}
+                    "--fast" => level = 1,
+                    "--best" => level = 9,
+                    "--help" => {
+                        print_help();
+                        return ExitCode::SUCCESS;
+                    }
+                    "--version" => {
+                        println!("bzip2 (ROBUST) {}", env!("CARGO_PKG_VERSION"));
+                        return ExitCode::SUCCESS;
+                    }
+                    other => {
+                        eprintln!("bzip2: unrecognized option '{other}'");
+                        return usage();
+                    }
+                }
+                continue;
+            }
             if b.len() > 1 && b[0] == b'-' {
                 for &ch in &b[1..] {
                     match ch {
                         b'c' => to_stdout = true,
                         b'd' => decompress = true,
+                        b'z' => decompress = false,
                         b'f' => force = true,
+                        b'h' => {
+                            print_help();
+                            return ExitCode::SUCCESS;
+                        }
                         b'k' => keep = true,
                         b't' => {
                             test_only = true;
                             decompress = true;
                         }
                         b'v' => verbose = true,
-                        b'q' | b'z' | b's' => {}
+                        b'V' => {
+                            println!("bzip2 (ROBUST) {}", env!("CARGO_PKG_VERSION"));
+                            return ExitCode::SUCCESS;
+                        }
+                        b'q' | b's' => {}
                         b'1'..=b'9' => level = (ch - b'0') as u32,
                         other => {
                             eprintln!("bzip2: illegal option -- {}", other as char);
-                            return usage()
+                            return usage();
                         }
                     }
                 }
@@ -95,6 +152,22 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
 
     let mut had_err = false;
     for path in &files {
+        if path.as_os_str() == "-" {
+            let stdin = io::stdin();
+            let stdout = io::stdout();
+            let res = if test_only {
+                decompress_stream(stdin.lock(), io::sink())
+            } else if decompress {
+                decompress_stream(stdin.lock(), stdout.lock())
+            } else {
+                compress_stream(stdin.lock(), stdout.lock(), level)
+            };
+            if let Err(e) = res {
+                eprintln!("bzip2: (stdin): {e}");
+                had_err = true;
+            }
+            continue;
+        }
         let src = match File::open(path) {
             Ok(f) => f,
             Err(e) => {
