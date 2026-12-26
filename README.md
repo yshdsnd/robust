@@ -97,6 +97,7 @@ Run `robust --list --long` for the complete list with categories, Capsicum statu
 ### User Documentation
 - [Extension & `rosh` Command Reference (English)](docs/extensions-reference.md) — Complete guide to `robust` CLI flags, all 47 extended commands, `less --md`, and `rosh` shell features
 - [拡張コマンド & `rosh` リファレンス (日本語)](docs/extensions-reference.ja.md)
+- [Versioning Policy](docs/versioning.md) — Per-crate & driver versioning rules (`robust --list --version`)
 
 ### Design & Development Notes (Japanese)
 - [docs/robust.md](docs/robust.md) — Project concept, design principles, and architecture
