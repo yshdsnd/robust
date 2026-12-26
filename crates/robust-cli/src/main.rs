@@ -6,6 +6,45 @@ use std::process::ExitCode;
 
 use robust_core::json_quote;
 
+include!(concat!(env!("OUT_DIR"), "/applet_versions.rs"));
+
+fn applet_crate_name(applet_name: &str) -> Option<&'static str> {
+    match applet_name {
+        "[" => Some("cmd-test"),
+        "b64decode" | "b64encode" | "base64" | "uudecode" | "uuencode" => Some("cmd-bintrans"),
+        "bunzip2" | "bzcat" => Some("cmd-bzip2"),
+        "cal" => Some("cmd-ncal"),
+        "chgrp" => Some("cmd-chown"),
+        "egrep" | "fgrep" => Some("cmd-grep"),
+        "groups" | "whoami" => Some("cmd-id"),
+        "gunzip" | "zcat" => Some("cmd-gzip"),
+        "hd" | "od" => Some("cmd-hexdump"),
+        "install" => Some("cmd-xinstall"),
+        "link" => Some("cmd-ln"),
+        "md5sum" | "sha1" | "sha1sum" | "sha224" | "sha224sum" | "sha256" | "sha256sum"
+        | "sha384" | "sha384sum" | "sha512" | "sha512sum" => Some("cmd-md5"),
+        "more" => Some("cmd-less"),
+        "pgrep" => Some("cmd-pkill"),
+        "readlink" => Some("cmd-stat"),
+        "sum" => Some("cmd-cksum"),
+        "uncompress" => Some("cmd-compress"),
+        "unlink" => Some("cmd-rm"),
+        "unvis" => Some("cmd-vis"),
+        "unxz" | "xzcat" => Some("cmd-xz"),
+        "unzstd" | "zstdcat" => Some("cmd-zstd"),
+        _ => None,
+    }
+}
+
+fn applet_version(applet_name: &str) -> &'static str {
+    if let Some(c) = applet_crate_name(applet_name) {
+        crate_version(c)
+    } else {
+        let key = format!("cmd-{applet_name}");
+        crate_version(&key)
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct AppletInfo {
     name: &'static str,
@@ -736,18 +775,21 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
 #[derive(Debug, PartialEq, Eq)]
 struct ListOptions {
     long: bool,
+    version: bool,
     json: bool,
     only_extensions: bool,
 }
 
 fn parse_list_args(args: &[OsString]) -> Result<ListOptions, ()> {
     let mut long = false;
+    let mut version = false;
     let mut json = false;
     let mut only_extensions = false;
 
     for arg in args {
         match arg.to_str() {
             Some("-l" | "--long") => long = true,
+            Some("-v" | "--version") => version = true,
             Some("--json") => json = true,
             Some("--extensions") => only_extensions = true,
             _ => return Err(()),
@@ -756,6 +798,7 @@ fn parse_list_args(args: &[OsString]) -> Result<ListOptions, ()> {
 
     Ok(ListOptions {
         long,
+        version,
         json,
         only_extensions,
     })
@@ -766,6 +809,8 @@ fn format_applets_json(applets: &[&AppletInfo]) -> String {
     for (idx, a) in applets.iter().enumerate() {
         out.push_str("  {\"name\":");
         out.push_str(&json_quote(a.name));
+        out.push_str(",\"version\":");
+        out.push_str(&json_quote(applet_version(a.name)));
         out.push_str(",\"category\":");
         out.push_str(&json_quote(a.category));
         out.push_str(",\"capsicum\":");
@@ -791,7 +836,7 @@ fn list_applets(args: &[OsString]) -> ExitCode {
     let opts = match parse_list_args(args) {
         Ok(o) => o,
         Err(()) => {
-            eprintln!("usage: robust --list [-l|--long] [--json] [--extensions]");
+            eprintln!("usage: robust --list [-l|--long] [-v|--version] [--json] [--extensions]");
             return ExitCode::FAILURE;
         }
     };
@@ -801,8 +846,11 @@ fn list_applets(args: &[OsString]) -> ExitCode {
         .filter(|a| !opts.only_extensions || !a.extensions.is_empty())
         .collect();
 
+    let mut out = std::io::stdout().lock();
+    use std::io::Write as _;
+
     if opts.json {
-        println!("{}", format_applets_json(&filtered));
+        let _ = writeln!(out, "{}", format_applets_json(&filtered));
         return ExitCode::SUCCESS;
     }
 
@@ -813,16 +861,27 @@ fn list_applets(args: &[OsString]) -> ExitCode {
             .max()
             .unwrap_or(6)
             .max(6);
+        let ver_w = filtered
+            .iter()
+            .map(|a| applet_version(a.name).len())
+            .max()
+            .unwrap_or(7)
+            .max(7);
         let cat_w = filtered
             .iter()
             .map(|a| a.category.len())
             .max()
             .unwrap_or(8)
             .max(8);
-        println!(
-            "{:<name_w$}  {:<cat_w$}  {:<8}  EXTENSIONS",
-            "APPLET", "CATEGORY", "CAPSICUM"
-        );
+        if writeln!(
+            out,
+            "{:<name_w$}  {:<ver_w$}  {:<cat_w$}  {:<8}  EXTENSIONS",
+            "APPLET", "VERSION", "CATEGORY", "CAPSICUM"
+        )
+        .is_err()
+        {
+            return ExitCode::SUCCESS;
+        }
         for a in &filtered {
             let cap = if a.capsicum { "yes" } else { "no" };
             let exts = if a.extensions.is_empty() {
@@ -830,16 +889,42 @@ fn list_applets(args: &[OsString]) -> ExitCode {
             } else {
                 a.extensions.join(", ")
             };
-            println!(
-                "{:<name_w$}  {:<cat_w$}  {:<8}  {}",
-                a.name, a.category, cap, exts
-            );
+            if writeln!(
+                out,
+                "{:<name_w$}  {:<ver_w$}  {:<cat_w$}  {:<8}  {}",
+                a.name,
+                applet_version(a.name),
+                a.category,
+                cap,
+                exts
+            )
+            .is_err()
+            {
+                return ExitCode::SUCCESS;
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    if opts.version {
+        let name_w = filtered
+            .iter()
+            .map(|a| a.name.len())
+            .max()
+            .unwrap_or(6)
+            .max(6);
+        for a in &filtered {
+            if writeln!(out, "{:<name_w$}  {}", a.name, applet_version(a.name)).is_err() {
+                return ExitCode::SUCCESS;
+            }
         }
         return ExitCode::SUCCESS;
     }
 
     for a in &filtered {
-        println!("{}", a.name);
+        if writeln!(out, "{}", a.name).is_err() {
+            return ExitCode::SUCCESS;
+        }
     }
     ExitCode::SUCCESS
 }
@@ -1086,7 +1171,7 @@ fn print_info(args: &[OsString]) -> ExitCode {
 
 fn print_usage() {
     eprintln!("usage: robust <command> [args...]");
-    eprintln!("       robust --list [-l|--long] [--json] [--extensions]");
+    eprintln!("       robust --list [-l|--long] [-v|--version] [--json] [--extensions]");
     eprintln!("       robust --info [--json]");
     eprintln!("       robust --install [-f|--force] [--copy] <dir>");
     eprintln!("       robust --uninstall <dir>");
@@ -1102,7 +1187,7 @@ fn print_help() {
     println!();
     println!("Usage:");
     println!("  robust <command> [args...]");
-    println!("  robust --list [-l|--long] [--json] [--extensions]");
+    println!("  robust --list [-l|--long] [-v|--version] [--json] [--extensions]");
     println!("  robust --info [--json]");
     println!("  robust --install [-f|--force] [--copy] <dir>");
     println!("  robust --uninstall <dir>");
@@ -1111,7 +1196,8 @@ fn print_help() {
     println!();
     println!("Options:");
     println!("  --list [opts]            List compiled-in applets");
-    println!("    -l, --long               Show table with category, Capsicum, and extensions");
+    println!("    -l, --long               Show table with version, category, Capsicum, and extensions");
+    println!("    -v, --version            Show each applet alongside its crate version");
     println!("    --json                   Output applet list as JSON");
     println!("    --extensions             Show only applets with ROBUST extensions");
     println!("  --info [--json]          Show build info, Capsicum status, and applet counts");
@@ -1234,6 +1320,7 @@ mod tests {
             parse_list_args(&args(&[])),
             Ok(ListOptions {
                 long: false,
+                version: false,
                 json: false,
                 only_extensions: false,
             })
@@ -1242,14 +1329,25 @@ mod tests {
             parse_list_args(&args(&["-l", "--extensions"])),
             Ok(ListOptions {
                 long: true,
+                version: false,
                 json: false,
                 only_extensions: true,
+            })
+        );
+        assert_eq!(
+            parse_list_args(&args(&["--version"])),
+            Ok(ListOptions {
+                long: false,
+                version: true,
+                json: false,
+                only_extensions: false,
             })
         );
         assert_eq!(
             parse_list_args(&args(&["--json", "--extensions"])),
             Ok(ListOptions {
                 long: false,
+                version: false,
                 json: true,
                 only_extensions: true,
             })
@@ -1274,6 +1372,7 @@ mod tests {
         let sample = vec![&APPLETS[0]];
         let json = format_applets_json(&sample);
         assert!(json.starts_with("[\n  {\"name\":"));
+        assert!(json.contains("\"version\":"));
         assert!(json.contains("\"category\":"));
         assert!(json.contains("\"capsicum\":"));
         assert!(json.contains("\"extensions\":["));

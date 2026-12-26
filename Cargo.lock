@@ -46,21 +46,21 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "cmd-awk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "regex",
 ]
 
 [[package]]
 name = "cmd-basename"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-bc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cmd-dc",
  "robust-core",
@@ -68,14 +68,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-bintrans"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-bzip2"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bzip2",
  "robust-core",
@@ -83,7 +83,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-cat"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -91,7 +91,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-chflags"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -99,7 +99,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-chmod"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-chown"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -115,35 +115,35 @@ dependencies = [
 
 [[package]]
 name = "cmd-cksum"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-cmp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-col"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-colrm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-column"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -151,21 +151,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-comm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-compress"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-cp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-csplit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "regex",
  "robust-core",
@@ -181,14 +181,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-cut"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-date"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -196,21 +196,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-dc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-dd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-df"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -218,21 +218,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-diff"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-dirname"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-domainname"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -240,7 +240,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-du"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -248,28 +248,28 @@ dependencies = [
 
 [[package]]
 name = "cmd-echo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-env"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-expand"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-expr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "regex",
  "robust-core",
@@ -277,21 +277,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-factor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-false"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-find"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "regex",
@@ -300,21 +300,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-fmt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-fold"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-fsync"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -322,28 +322,28 @@ dependencies = [
 
 [[package]]
 name = "cmd-getconf"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "cmd-getent"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "cmd-getopt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-grep"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "regex",
@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-gzip"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "robust-core",
@@ -360,21 +360,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-head"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-hexdump"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-hostname"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -382,7 +382,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-id"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -390,21 +390,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-join"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-jot"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-kill"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -412,7 +412,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-killall"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "regex",
@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-less"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "regex",
@@ -430,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-ln"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -438,7 +438,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-lockf"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -446,7 +446,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-logger"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-logname"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -462,14 +462,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-look"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-ls"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -477,14 +477,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-md5"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-mkdir"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-mkfifo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -500,14 +500,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-mktemp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-mv"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -515,11 +515,11 @@ dependencies = [
 
 [[package]]
 name = "cmd-nc"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "cmd-ncal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-nice"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-nl"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "regex",
  "robust-core",
@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-nohup"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -551,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-nologin"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -559,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-nproc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -567,18 +567,18 @@ dependencies = [
 
 [[package]]
 name = "cmd-paste"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-patch"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "cmd-pathchk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-pkill"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "regex",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-pr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -603,21 +603,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-printenv"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-printf"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-ps"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-pwait"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -633,21 +633,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-pwd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-realpath"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-renice"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -655,14 +655,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-rev"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-rm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -670,14 +670,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-rmdir"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-rosh"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -685,21 +685,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-rs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-script"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "cmd-sed"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "regex",
  "robust-core",
@@ -707,14 +707,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-seq"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-sleep"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -722,14 +722,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-sort"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-split"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "regex",
  "robust-core",
@@ -737,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-stat"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -745,21 +745,21 @@ dependencies = [
 
 [[package]]
 name = "cmd-strings"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-stty"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "cmd-sync"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -767,7 +767,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-tabs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-tail"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-tar"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cmd-bzip2",
  "cmd-gzip",
@@ -794,7 +794,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-tee"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-test"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -810,7 +810,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-time"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -818,7 +818,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-timeout"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -826,7 +826,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-touch"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -834,28 +834,28 @@ dependencies = [
 
 [[package]]
 name = "cmd-tr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-true"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-truncate"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-ts"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -863,14 +863,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-tsort"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-tty"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-uname"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -886,42 +886,42 @@ dependencies = [
 
 [[package]]
 name = "cmd-unexpand"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-uniq"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-uuidgen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-vis"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-wc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-which"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -929,14 +929,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-xargs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-xinstall"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "robust-core",
@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-xz"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "lzma-rs",
  "robust-core",
@@ -952,14 +952,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-yes"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
 ]
 
 [[package]]
 name = "cmd-zstd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "robust-core",
  "ruzstd",
@@ -1094,7 +1094,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "robust-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cmd-awk",
  "cmd-basename",
@@ -1223,7 +1223,7 @@ dependencies = [
 
 [[package]]
 name = "robust-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
 ]

@@ -97,6 +97,7 @@ ps --tree
 ### ユーザー向けドキュメント
 - [拡張コマンド & `rosh` リファレンス (日本語)](docs/extensions-reference.ja.md) — `robust` 本体オプション、全 47 拡張アプレット、`less --md`、`rosh` の使い方ガイド
 - [Extension & `rosh` Command Reference (English)](docs/extensions-reference.md)
+- [バージョニングポリシー](docs/versioning.md) — 本体・各コマンドごとのバージョン管理ルール（`robust --list --version`）
 
 ### 設計・開発ドキュメント
 - [docs/robust.md](docs/robust.md) — コンセプト・設計方針・アーキテクチャ
