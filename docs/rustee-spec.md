@@ -46,7 +46,7 @@ rustee [+line] [-r | --readonly] [-n | --linenum] [-t <width>] [--help] [file]
 │  ~ │                                                                    │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ [rustee] /etc/rc.conf [+] (LF, UTF-8)                  Ln 3/3, Col 15   │  ← ステータスバー（反転表示）
-│ ^S Save  ^X Exit  ^F Find  ^R Replace  ^G Goto  ^K Cut  ^U Paste ^Z Undo│  ← ショートカットガイド（常時表示）
+│ ^S Save  ^X Exit  ^F Find  ^R Replace  ^G Goto  ^K Cut  ^Y Paste ^U Undo│  ← ショートカットガイド（常時表示）
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -77,8 +77,9 @@ FreeBSD `ee` と `nano` / 一般的なエディタの直感的なショートカ
 | `Backspace` / `Ctrl-H` | カーソル直前の 1 文字削除（行頭なら前行と結合） |
 | `Delete` / `Ctrl-D` | カーソル位置の 1 文字削除（行末なら次行と結合） |
 | `Ctrl-K` | 現在行を切り取り（カットバッファへ格納。連続 `Ctrl-K` で複数行連結） |
-| `Ctrl-U` | カットバッファの内容を現在行に貼り付け |
-| `Ctrl-Z` | Undo（直前の編集を取り消し、複数段履歴保持） |
+| `Ctrl-Y` | カットバッファの内容を現在行に貼り付け（Yank） |
+| `Ctrl-U` | Undo（直前の編集を取り消し、複数段履歴保持。※`Ctrl-Z` はシェルサスペンド誤爆防止のため未割当） |
+| `Ctrl-P` | Markdown プレビュー切替（`cmd-less` のレンダラを共有） |
 
 ### 4.3 検索・置換
 | キー | 動作 |
@@ -117,5 +118,5 @@ FreeBSD `ee` と `nano` / 一般的なエディタの直感的なショートカ
 
 | フェーズ | 内容 | 主な成果物 |
 | :--- | :--- | :--- |
-| **Phase 1** | **コア編集・描画・ファイル I/O** | `termios` 制御・代替画面・UTF-8 全角カーソル描画・基本編集（挿入/削除/改行）・`Ctrl-S` 保存・`Ctrl-X` 終了確認・`Ctrl-K`/`Ctrl-U` 行カット＆ペースト・`Ctrl-F`/`Ctrl-N` 検索・`Ctrl-G` 行ジャンプ・`SIGWINCH` |
-| **Phase 2** | **実用仕上げ** | 多段 `Ctrl-Z` Undo・`Ctrl-R` 対話置換・行番号表示 (`-n`/`Alt-N`)・タブ幅 (`-t`)・`+line`・読み取り専用 (`-r`)・Markdown プレビュー (`Ctrl-P`、`cmd-less` のレンダラ共有)・`robust-cli` 統合（Cargo Feature `rustee`） |
+| **Phase 1** | **コア編集・描画・ファイル I/O** | `termios` 制御・代替画面・UTF-8 全角カーソル描画・基本編集（挿入/削除/改行）・`Ctrl-S` 保存・`Ctrl-X` 終了確認・`Ctrl-K`/`Ctrl-Y` 行カット＆ペースト・`Ctrl-F`/`Ctrl-N` 検索・`Ctrl-G` 行ジャンプ・`SIGWINCH` |
+| **Phase 2** | **実用仕上げ** | 多段 `Ctrl-U` Undo・`Ctrl-R` 対話置換・行番号表示 (`-n`/`Alt-N`)・タブ幅 (`-t`)・`+line`・読み取り専用 (`-r`)・Markdown プレビュー (`Ctrl-P`、`cmd-less` のレンダラ共有)・`robust-cli` 統合（Cargo Feature `rustee`） |

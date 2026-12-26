@@ -1,6 +1,6 @@
 [package]
 name = "robust-cli"
-version = "0.2.0"
+version = "0.3.0"
 edition.workspace = true
 license.workspace = true
 
@@ -96,6 +96,7 @@ default = [
     "rmdir",
     "rosh",
     "rs",
+    "rustee",
     "script",
     "sed",
     "seq",
@@ -219,6 +220,7 @@ rm = ["dep:cmd-rm"]
 rmdir = ["dep:cmd-rmdir"]
 rosh = ["dep:cmd-rosh"]
 rs = ["dep:cmd-rs"]
+rustee = ["dep:cmd-rustee"]
 script = ["dep:cmd-script"]
 sed = ["dep:cmd-sed"]
 seq = ["dep:cmd-seq"]
@@ -344,6 +346,7 @@ cmd-rm = { path = "../cmd-rm", optional = true }
 cmd-rmdir = { path = "../cmd-rmdir", optional = true }
 cmd-rosh = { path = "../cmd-rosh", optional = true }
 cmd-rs = { path = "../cmd-rs", optional = true }
+cmd-rustee = { path = "../cmd-rustee", optional = true }
 cmd-script = { path = "../cmd-script", optional = true }
 cmd-sed = { path = "../cmd-sed", optional = true }
 cmd-seq = { path = "../cmd-seq", optional = true }
