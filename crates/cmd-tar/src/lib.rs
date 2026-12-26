@@ -1,17 +1,9 @@
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, BufReader, Cursor, Read, Write};
+use std::io::{self, Cursor, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
-use bzip2::Compression as BzCompression;
-use bzip2::read::MultiBzDecoder;
-use bzip2::write::BzEncoder;
-use flate2::Compression as GzCompression;
-use flate2::read::MultiGzDecoder;
-use flate2::write::GzEncoder;
-use ruzstd::decoding::StreamingDecoder as ZstdDecoder;
-use ruzstd::encoding::{CompressionLevel as ZstdLevel, compress as zstd_compress};
 use tar::{Archive, Builder};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,60 +87,45 @@ fn decompress_to_vec(raw: Vec<u8>, comp: Compression) -> Result<Vec<u8>, String>
     } else {
         comp
     };
+    let mut out = Vec::new();
     match actual {
-        Compression::None | Compression::Auto => Ok(raw),
+        Compression::None | Compression::Auto => return Ok(raw),
         Compression::Gzip => {
-            let mut dec = MultiGzDecoder::new(Cursor::new(raw));
-            let mut out = Vec::new();
-            dec.read_to_end(&mut out).map_err(|e| e.to_string())?;
-            Ok(out)
+            cmd_gzip::decompress_stream(Cursor::new(raw), &mut out).map_err(|e| e.to_string())?;
         }
         Compression::Bzip2 => {
-            let mut dec = MultiBzDecoder::new(Cursor::new(raw));
-            let mut out = Vec::new();
-            dec.read_to_end(&mut out).map_err(|e| e.to_string())?;
-            Ok(out)
+            cmd_bzip2::decompress_stream(Cursor::new(raw), &mut out).map_err(|e| e.to_string())?;
         }
         Compression::Xz => {
-            let mut br = BufReader::new(Cursor::new(raw));
-            let mut out = Vec::new();
-            lzma_rs::xz_decompress(&mut br, &mut out).map_err(|e| e.to_string())?;
-            Ok(out)
+            cmd_xz::decompress_stream(Cursor::new(raw), &mut out)?;
         }
         Compression::Zstd => {
-            let mut dec = ZstdDecoder::new(Cursor::new(raw)).map_err(|e| e.to_string())?;
-            let mut out = Vec::new();
-            dec.read_to_end(&mut out).map_err(|e| e.to_string())?;
-            Ok(out)
+            cmd_zstd::decompress_stream(Cursor::new(raw), &mut out)?;
         }
     }
+    Ok(out)
 }
 
 fn compress_from_slice(tar_bytes: &[u8], comp: Compression) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
     match comp {
-        Compression::None | Compression::Auto => Ok(tar_bytes.to_vec()),
+        Compression::None | Compression::Auto => return Ok(tar_bytes.to_vec()),
         Compression::Gzip => {
-            let mut enc = GzEncoder::new(Vec::new(), GzCompression::default());
-            enc.write_all(tar_bytes).map_err(|e| e.to_string())?;
-            enc.finish().map_err(|e| e.to_string())
+            cmd_gzip::compress_stream(Cursor::new(tar_bytes), &mut out, 6)
+                .map_err(|e| e.to_string())?;
         }
         Compression::Bzip2 => {
-            let mut enc = BzEncoder::new(Vec::new(), BzCompression::default());
-            enc.write_all(tar_bytes).map_err(|e| e.to_string())?;
-            enc.finish().map_err(|e| e.to_string())
+            cmd_bzip2::compress_stream(Cursor::new(tar_bytes), &mut out, 6)
+                .map_err(|e| e.to_string())?;
         }
         Compression::Xz => {
-            let mut br = BufReader::new(Cursor::new(tar_bytes));
-            let mut out = Vec::new();
-            lzma_rs::xz_compress(&mut br, &mut out).map_err(|e| e.to_string())?;
-            Ok(out)
+            cmd_xz::compress_stream(Cursor::new(tar_bytes), &mut out)?;
         }
         Compression::Zstd => {
-            let mut out = Vec::new();
-            zstd_compress(Cursor::new(tar_bytes), &mut out, ZstdLevel::Fastest);
-            Ok(out)
+            cmd_zstd::compress_stream(Cursor::new(tar_bytes), &mut out)?;
         }
     }
+    Ok(out)
 }
 
 fn strip_leading_components(path: &Path, count: usize) -> Option<PathBuf> {

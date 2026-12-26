@@ -32,12 +32,12 @@ fn usage() -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn compress_stream<R: io::Read, W: Write>(r: R, w: W) -> Result<(), String> {
+pub fn compress_stream<R: io::Read, W: Write>(r: R, w: W) -> Result<(), String> {
     compress(r, w, CompressionLevel::Fastest);
     Ok(())
 }
 
-fn decompress_stream<R: io::Read, W: Write>(r: R, mut w: W) -> Result<(), String> {
+pub fn decompress_stream<R: io::Read, W: Write>(r: R, mut w: W) -> Result<(), String> {
     let mut dec = StreamingDecoder::new(r).map_err(|e| e.to_string())?;
     io::copy(&mut dec, &mut w).map_err(|e| e.to_string())?;
     Ok(())
