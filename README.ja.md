@@ -106,6 +106,14 @@ ps --tree
 - [docs/rosh-spec.md](docs/rosh-spec.md) — `rosh` シェル仕様書
 - [docs/rustee-spec.md](docs/rustee-spec.md) — `rustee` 軽量コンソールエディタ仕様書（構想）
 
+## 今後のロードマップ
+
+- **`rustee`** — FreeBSD `ee` のエッセンスを取り入れた超軽量コンソールテキストエディタ（Markdown プレビュー付き）
+- **Linux / macOS 対応** — Linux（`musl` 静的リンク含む）・macOS でのビルド＆テスト対応
+- **Windows 対応** — ポータブル層を中心とした Windows ネイティブ対応
+- **さらなる互換性チェック** — FreeBSD ATF/Kyua テストや実運用を通じたエッジケースの検証・改善
+- **カテゴリ別分割ビルド & 独自拡張** — ジャンル別 Feature グループ（`robust-text`, `robust-archive` 等）や便利な拡張機能の追加
+
 ## ライセンス
 
 [BSD-2-Clause](https://opensource.org/license/bsd-2-clause)
