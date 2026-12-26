@@ -3,38 +3,7 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use robust_core::CmdResult;
-
-const SIGNALS: &[(i32, &str)] = &[
-    (libc::SIGHUP, "HUP"),
-    (libc::SIGINT, "INT"),
-    (libc::SIGQUIT, "QUIT"),
-    (libc::SIGILL, "ILL"),
-    (libc::SIGTRAP, "TRAP"),
-    (libc::SIGABRT, "ABRT"),
-    (libc::SIGFPE, "FPE"),
-    (libc::SIGKILL, "KILL"),
-    (libc::SIGBUS, "BUS"),
-    (libc::SIGSEGV, "SEGV"),
-    (libc::SIGSYS, "SYS"),
-    (libc::SIGPIPE, "PIPE"),
-    (libc::SIGALRM, "ALRM"),
-    (libc::SIGTERM, "TERM"),
-    (libc::SIGURG, "URG"),
-    (libc::SIGSTOP, "STOP"),
-    (libc::SIGTSTP, "TSTP"),
-    (libc::SIGCONT, "CONT"),
-    (libc::SIGCHLD, "CHLD"),
-    (libc::SIGTTIN, "TTIN"),
-    (libc::SIGTTOU, "TTOU"),
-    (libc::SIGIO, "IO"),
-    (libc::SIGXCPU, "XCPU"),
-    (libc::SIGXFSZ, "XFSZ"),
-    (libc::SIGVTALRM, "VTALRM"),
-    (libc::SIGPROF, "PROF"),
-    (libc::SIGWINCH, "WINCH"),
-    (libc::SIGUSR1, "USR1"),
-    (libc::SIGUSR2, "USR2"),
-];
+use robust_core::signal::{SIGNALS, parse_signal as core_parse_signal, signal_name as sig_to_name};
 
 fn usage() -> ExitCode {
     eprintln!("usage: kill [-s signal_name] pid ...");
@@ -62,38 +31,18 @@ fn nosig(name: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
-fn sig_to_name(num: i32) -> Option<&'static str> {
-    if num == 0 {
-        return Some("EXIT");
-    }
-    SIGNALS
-        .iter()
-        .find(|&&(n, _)| n == num)
-        .map(|&(_, name)| name)
-}
-
 fn parse_signal(spec: &str) -> Option<i32> {
     if spec == "0" {
         return Some(0);
     }
     if let Ok(n) = spec.parse::<i32>() {
-        if n > 0 && SIGNALS.iter().any(|&(s, _)| s == n) {
-            return Some(n);
-        }
-        return None;
+        return if n > 0 && SIGNALS.iter().any(|&(s, _)| s == n) {
+            Some(n)
+        } else {
+            None
+        };
     }
-    let upper = spec.to_ascii_uppercase();
-    let trimmed = upper.strip_prefix("SIG").unwrap_or(&upper);
-    if trimmed == "IOT" {
-        return Some(libc::SIGABRT);
-    }
-    if trimmed == "CLD" {
-        return Some(libc::SIGCHLD);
-    }
-    SIGNALS
-        .iter()
-        .find(|&&(_, name)| name == trimmed)
-        .map(|&(n, _)| n)
+    core_parse_signal(spec)
 }
 
 pub fn run(args: &[OsString]) -> CmdResult {

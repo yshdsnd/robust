@@ -4,15 +4,8 @@ use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+use robust_core::color::ColorMode;
 use robust_core::{CmdResult, os_str_bytes, stdout_is_tty};
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-enum ColorMode {
-    #[default]
-    Never,
-    Auto,
-    Always,
-}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Options {

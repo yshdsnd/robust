@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
+use robust_core::color::ColorMode;
 use robust_core::{enter_sandbox, stdout_is_tty};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,13 +25,6 @@ enum FollowMode {
     None,
     Descriptor, // -f
     Name,       // -F
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ColorMode {
-    Never,
-    Auto,
-    Always,
 }
 
 fn usage() -> ExitCode {

@@ -7,6 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use robust_core::CmdResult;
+use robust_core::signal::{SIGNALS, parse_signal as core_parse_signal, signal_name};
 
 const EXIT_TIMEOUT: u8 = 124;
 const EXIT_INVALID: u8 = 125;
@@ -18,38 +19,6 @@ static RECEIVED_SIG: AtomicI32 = AtomicI32::new(0);
 extern "C" fn handle_signal(sig: libc::c_int) {
     RECEIVED_SIG.store(sig, Ordering::SeqCst);
 }
-
-const SIGNALS: &[(i32, &str)] = &[
-    (libc::SIGHUP, "HUP"),
-    (libc::SIGINT, "INT"),
-    (libc::SIGQUIT, "QUIT"),
-    (libc::SIGILL, "ILL"),
-    (libc::SIGTRAP, "TRAP"),
-    (libc::SIGABRT, "ABRT"),
-    (libc::SIGFPE, "FPE"),
-    (libc::SIGKILL, "KILL"),
-    (libc::SIGBUS, "BUS"),
-    (libc::SIGSEGV, "SEGV"),
-    (libc::SIGSYS, "SYS"),
-    (libc::SIGPIPE, "PIPE"),
-    (libc::SIGALRM, "ALRM"),
-    (libc::SIGTERM, "TERM"),
-    (libc::SIGURG, "URG"),
-    (libc::SIGSTOP, "STOP"),
-    (libc::SIGTSTP, "TSTP"),
-    (libc::SIGCONT, "CONT"),
-    (libc::SIGCHLD, "CHLD"),
-    (libc::SIGTTIN, "TTIN"),
-    (libc::SIGTTOU, "TTOU"),
-    (libc::SIGIO, "IO"),
-    (libc::SIGXCPU, "XCPU"),
-    (libc::SIGXFSZ, "XFSZ"),
-    (libc::SIGVTALRM, "VTALRM"),
-    (libc::SIGPROF, "PROF"),
-    (libc::SIGWINCH, "WINCH"),
-    (libc::SIGUSR1, "USR1"),
-    (libc::SIGUSR2, "USR2"),
-];
 
 fn usage() -> ExitCode {
     eprintln!(
@@ -92,25 +61,17 @@ fn parse_duration(s: &str) -> Result<Duration, String> {
 
 fn parse_signal(spec: &str) -> Option<i32> {
     if let Ok(n) = spec.parse::<i32>() {
-        if n > 0 && SIGNALS.iter().any(|&(s, _)| s == n) {
-            return Some(n);
-        }
-        return None;
+        return if n > 0 && SIGNALS.iter().any(|&(s, _)| s == n) {
+            Some(n)
+        } else {
+            None
+        };
     }
-    let upper = spec.to_ascii_uppercase();
-    let trimmed = upper.strip_prefix("SIG").unwrap_or(&upper);
-    SIGNALS
-        .iter()
-        .find(|&&(_, name)| name == trimmed)
-        .map(|&(n, _)| n)
+    core_parse_signal(spec).filter(|&s| s > 0)
 }
 
 fn sig_name(sig: i32) -> &'static str {
-    SIGNALS
-        .iter()
-        .find(|&&(n, _)| n == sig)
-        .map(|&(_, name)| name)
-        .unwrap_or("UNKNOWN")
+    signal_name(sig).unwrap_or("UNKNOWN")
 }
 
 struct Options {

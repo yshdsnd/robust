@@ -75,62 +75,12 @@ fn usage() -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn bre_to_ere(pat: &str) -> String {
-    let chars: Vec<char> = pat.chars().collect();
-    let mut out = String::with_capacity(pat.len() + 8);
-    let mut i = 0;
-    let mut in_bracket = false;
-
-    while i < chars.len() {
-        let c = chars[i];
-        if in_bracket {
-            out.push(c);
-            if c == '\\' && i + 1 < chars.len() {
-                i += 1;
-                out.push(chars[i]);
-            } else if c == ']' {
-                in_bracket = false;
-            }
-            i += 1;
-            continue;
-        }
-        match c {
-            '[' => {
-                in_bracket = true;
-                out.push('[');
-                if i + 1 < chars.len() && chars[i + 1] == '^' {
-                    i += 1;
-                    out.push('^');
-                }
-                if i + 1 < chars.len() && chars[i + 1] == ']' {
-                    i += 1;
-                    out.push(']');
-                }
-            }
-            '\\' if i + 1 < chars.len() => {
-                let next = chars[i + 1];
-                match next {
-                    '(' | ')' | '{' | '}' | '+' | '?' | '|' => out.push(next),
-                    _ => {
-                        out.push('\\');
-                        out.push(next);
-                    }
-                }
-                i += 1;
-            }
-            '(' | ')' | '{' | '}' | '+' | '?' | '|' => {
-                out.push('\\');
-                out.push(c);
-            }
-            _ => out.push(c),
-        }
-        i += 1;
-    }
-    out
-}
-
 fn compile_regex(pat: &str, ere: bool, ignore_case: bool) -> Result<Regex, String> {
-    let p = if ere { pat.to_string() } else { bre_to_ere(pat) };
+    let p = if ere {
+        pat.to_string()
+    } else {
+        robust_core::bre_to_ere(pat)
+    };
     RegexBuilder::new(&p)
         .case_insensitive(ignore_case)
         .build()

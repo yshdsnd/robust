@@ -47,25 +47,7 @@ impl Drop for TermRawGuard {
 }
 
 fn char_width(c: char) -> usize {
-    let u = c as u32;
-    if c.is_control() || (0x0300..=0x036F).contains(&u) || (0xFE00..=0xFE0F).contains(&u) {
-        return 0;
-    }
-    if (0x1100..=0x115F).contains(&u)
-        || (0x2E80..=0x303E).contains(&u)
-        || (0x3040..=0xA4CF).contains(&u)
-        || (0xAC00..=0xD7A3).contains(&u)
-        || (0xF900..=0xFAFF).contains(&u)
-        || (0xFE10..=0xFE19).contains(&u)
-        || (0xFE30..=0xFE6F).contains(&u)
-        || (0xFF00..=0xFF60).contains(&u)
-        || (0xFFE0..=0xFFE6).contains(&u)
-        || (0x1F300..=0x1FAFF).contains(&u)
-    {
-        2
-    } else {
-        1
-    }
+    robust_core::char_display_width(c)
 }
 
 fn str_width(s: &str) -> usize {

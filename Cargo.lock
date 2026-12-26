@@ -424,6 +424,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "regex",
+ "robust-core",
 ]
 
 [[package]]
@@ -677,6 +678,7 @@ name = "cmd-rosh"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "robust-core",
 ]
 
 [[package]]
