@@ -107,7 +107,7 @@ fn run_bsd(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
                     break;
                 }
                 other => {
-                    eprintln!("md5: illegal option -- {other}");
+                    eprintln!("{prog}: illegal option -- {other}");
                     eprintln!("usage: {prog} [-pqr] [-c string] [-s string] [file ...]");
                     return ExitCode::FAILURE;
                 }
@@ -292,7 +292,7 @@ fn run_sum_mode(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
                 'z' => zero = true,
                 'b' | 't' | 'w' => {}
                 other => {
-                    eprintln!("md5: illegal option -- {other}");
+                    eprintln!("{prog}: illegal option -- {other}");
                     eprintln!("usage: {prog} [-bctwz] [file ...]");
                     return ExitCode::FAILURE;
                 }

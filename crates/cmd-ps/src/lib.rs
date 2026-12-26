@@ -326,7 +326,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     'd' => tree = true,
                     'm' => sort_rss = true,
                     'r' => sort_cpu = true,
-                    'w' | 'H' | 'S' => {}
+                    'w' | 'H' | 'h' | 'S' => {}
                     'o' | 'p' | 'U' | 'J' => {
                         let opt = chars[j];
                         let val = if j + 1 < chars.len() {

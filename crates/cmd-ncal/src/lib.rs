@@ -235,6 +235,7 @@ fn next_ym(year: i32, month: u32) -> (i32, u32) {
 fn run_common(args: &[OsString], default_cal: bool) -> ExitCode {
     init_locale_time();
 
+    let prog = if default_cal { "cal" } else { "ncal" };
     let mut cal_mode = default_cal;
     let mut three_months = false;
     let mut whole_year = false;
@@ -255,8 +256,8 @@ fn run_common(args: &[OsString], default_cal: bool) -> ExitCode {
                     b'y' => whole_year = true,
                     b'w' | b'h' => {}
                     other => {
-                        eprintln!("ncal: illegal option -- {}", other as char);
-                        return usage(default_cal)
+                        eprintln!("{prog}: illegal option -- {}", other as char);
+                        return usage(default_cal);
                     }
                 }
             }

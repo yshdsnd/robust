@@ -165,7 +165,7 @@ pub fn run_base64(args: &[OsString]) -> CmdResult {
         if !s.starts_with('-') || s == "-" {
             break;
         }
-        if s == "-h" || s == "--help" {
+        if s == "--help" {
             println!("usage: base64 [-w col | --wrap=col] [-d | --decode] [FILE]");
             println!("       base64 --help");
             println!("       base64 --version");
@@ -257,6 +257,7 @@ pub fn run_base64(args: &[OsString]) -> CmdResult {
 }
 
 pub fn run_uuencode(args: &[OsString], default_b64: bool) -> CmdResult {
+    let prog = if default_b64 { "b64encode" } else { "uuencode" };
     let mut base64_mode = default_b64;
     let mut output_file: Option<OsString> = None;
     let mut i = 0;
@@ -280,7 +281,7 @@ pub fn run_uuencode(args: &[OsString], default_b64: bool) -> CmdResult {
             }
             output_file = Some(args[i].clone());
         } else {
-            eprintln!("uuencode: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
+            eprintln!("{prog}: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
             eprintln!("usage: uuencode [-m] [-o output_file] [file] name");
             return ExitCode::FAILURE;
         }
@@ -340,7 +341,8 @@ pub fn run_uuencode(args: &[OsString], default_b64: bool) -> CmdResult {
     ExitCode::SUCCESS
 }
 
-pub fn run_uudecode(args: &[OsString], _default_b64: bool) -> CmdResult {
+pub fn run_uudecode(args: &[OsString], default_b64: bool) -> CmdResult {
+    let prog = if default_b64 { "b64decode" } else { "uudecode" };
     let mut to_stdout = false;
     let mut output_file: Option<OsString> = None;
     let mut i = 0;
@@ -368,7 +370,7 @@ pub fn run_uudecode(args: &[OsString], _default_b64: bool) -> CmdResult {
                     break;
                 }
                 other => {
-                    eprintln!("bintrans: illegal option -- {other}");
+                    eprintln!("{prog}: illegal option -- {other}");
                     eprintln!("usage: uudecode [-cimprs] [file ...]");
                     return ExitCode::FAILURE;
                 }

@@ -53,6 +53,10 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
         while idx < chars.len() {
             match chars[idx] {
                 'c' => center = true,
+                'h' => {
+                    println!("usage: fmt [-cmnps] [-d chars] [-l num] [-t num] [goal [maximum] | -width] [file ...]");
+                    return Err(ExitCode::SUCCESS);
+                }
                 'm' | 'p' => {}
                 'n' => format_dot = true,
                 's' => split_only = true,

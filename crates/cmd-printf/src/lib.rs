@@ -459,8 +459,18 @@ pub fn format_printf<W: Write>(fmt: &str, args: &[String], out: &mut W) -> io::R
 
 pub fn run(args: &[OsString]) -> CmdResult {
     let mut start = 0;
-    if args.first().and_then(|s| s.to_str()) == Some("--") {
-        start = 1;
+    if let Some(first) = args.first() {
+        let s = first.to_string_lossy();
+        if s == "--" {
+            start = 1;
+        } else if s.starts_with('-') && s.len() > 1 {
+            eprintln!(
+                "printf: illegal option -- {}",
+                s.chars().nth(1).unwrap_or('?')
+            );
+            eprintln!("usage: printf format [arguments ...]");
+            return ExitCode::FAILURE;
+        }
     }
 
     if start >= args.len() {

@@ -31,10 +31,6 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 i += 1;
                 continue;
             }
-            if s == "--help" || s == "-h" {
-                print_usage();
-                return ExitCode::SUCCESS;
-            }
             let bytes = s.as_bytes();
             let j = 1;
             if j < bytes.len() {
@@ -87,7 +83,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     other => {
                         eprintln!("awk: illegal option -- {}", other as char);
                         print_usage();
-                        return ExitCode::FAILURE;
+                        return ExitCode::from(2);
                     }
                 }
             }
