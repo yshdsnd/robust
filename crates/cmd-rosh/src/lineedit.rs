@@ -148,24 +148,65 @@ fn word_right(s: &str, mut idx: usize) -> usize {
     idx
 }
 
-/// Build the interactive prompt string (supports NO_COLOR and status indicator).
-pub fn render_prompt(sh: &Shell) -> String {
-    if let Some(ps1) = sh.get_var("PS1") {
-        if ps1 != "rosh$ " || sh.posix_sh_mode {
-            return ps1;
+fn expand_ps1(raw: &str, sh: &Shell, user: &str, full_host: &str, short_host: &str, cwd: &str, sigil: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 16);
+    let chars: Vec<char> = raw.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '\\' && i + 1 < chars.len() {
+            match chars[i + 1] {
+                'u' => out.push_str(user),
+                'h' => out.push_str(short_host),
+                'H' => out.push_str(full_host),
+                'w' => out.push_str(cwd),
+                'W' => {
+                    let base = if cwd == "/" || cwd == "~" {
+                        cwd
+                    } else {
+                        cwd.rsplit('/').next().unwrap_or(cwd)
+                    };
+                    out.push_str(base);
+                }
+                '$' => out.push_str(sigil),
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                'e' => out.push('\x1b'),
+                '\\' => out.push('\\'),
+                '[' | ']' => {} // non-printing delimiter markers (bash/FreeBSD sh)
+                other => {
+                    out.push('\\');
+                    out.push(other);
+                }
+            }
+            i += 2;
+        } else {
+            out.push(chars[i]);
+            i += 1;
         }
     }
-    let user = sh.get_var("USER").unwrap_or_else(|| "user".to_string());
-    let host = {
+    let _ = sh;
+    out
+}
+
+/// Build the interactive prompt string (supports PS1 escapes, NO_COLOR, and status indicator).
+pub fn render_prompt(sh: &Shell) -> String {
+    let user = sh.get_var("USER").unwrap_or_else(|| {
+        if unsafe { libc::geteuid() } == 0 {
+            "root".to_string()
+        } else {
+            "user".to_string()
+        }
+    });
+    let full_host = {
         let mut buf = [0u8; 64];
         if unsafe { libc::gethostname(buf.as_mut_ptr() as *mut libc::c_char, buf.len()) } == 0 {
             let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-            let full = String::from_utf8_lossy(&buf[..end]);
-            full.split('.').next().unwrap_or("host").to_string()
+            String::from_utf8_lossy(&buf[..end]).into_owned()
         } else {
             "host".to_string()
         }
     };
+    let short_host = full_host.split('.').next().unwrap_or("host").to_string();
     let cwd = env::current_dir()
         .map(|p| {
             let s = p.to_string_lossy().into_owned();
@@ -177,13 +218,19 @@ pub fn render_prompt(sh: &Shell) -> String {
             s
         })
         .unwrap_or_else(|_| "?".to_string());
-    let no_color = sh.get_var("NO_COLOR").is_some();
     let sigil = if unsafe { libc::geteuid() } == 0 { "#" } else { "$" };
+
+    if let Some(ps1) = sh.get_var("PS1") {
+        if ps1 != "rosh$ " || sh.posix_sh_mode {
+            return expand_ps1(&ps1, sh, &user, &full_host, &short_host, &cwd, sigil);
+        }
+    }
+    let no_color = sh.get_var("NO_COLOR").is_some();
     if no_color {
-        format!("{user}@{host}:{cwd}{sigil} ")
+        format!("{user}@{short_host}:{cwd}{sigil} ")
     } else {
         let sig_color = if sh.last_status == 0 { "1;32" } else { "1;31" };
-        format!("\x1b[1;36m{user}@{host}\x1b[0m:\x1b[33m{cwd}\x1b[0m\x1b[{sig_color}m{sigil}\x1b[0m ")
+        format!("\x1b[1;36m{user}@{short_host}\x1b[0m:\x1b[33m{cwd}\x1b[0m\x1b[{sig_color}m{sigil}\x1b[0m ")
     }
 }
 
