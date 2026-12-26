@@ -40,19 +40,24 @@ if [ ! -x "$ROBUST_BIN" ]; then
     exit 1
 fi
 
-if iocage get mountpoint "$DST_JAIL" >/dev/null 2>&1; then
+find_jail_root() {
+    zfs list -H -o mountpoint 2>/dev/null | awk -v j="$1" '
+        $0 ~ ("/iocage/jails/" j "/root$") { print; exit }
+    '
+}
+
+if [ -n "$(find_jail_root "$DST_JAIL")" ]; then
     echo "error: destination jail '$DST_JAIL' already exists." >&2
-    echo "hint: remove it first with 'iocage stop $DST_JAIL; iocage destroy -f $DST_JAIL'" >&2
+    echo "hint: remove it first with 'sudo iocage stop $DST_JAIL; sudo iocage destroy -f $DST_JAIL'" >&2
     exit 1
 fi
 
 echo "==> Cloning iocage jail '$SRC_JAIL' -> '$DST_JAIL' ..."
 iocage clone "$SRC_JAIL" -n "$DST_JAIL"
 
-MNT=$(iocage get mountpoint "$DST_JAIL")
-ROOT="$MNT/root"
+ROOT=$(find_jail_root "$DST_JAIL")
 
-if [ -z "$MNT" ] || [ ! -d "$ROOT/bin" ] || [ ! -e "$ROOT/bin/sh" ]; then
+if [ -z "$ROOT" ] || [ ! -d "$ROOT/bin" ] || [ ! -e "$ROOT/bin/sh" ]; then
     echo "error: invalid jail rootfs: $ROOT" >&2
     exit 1
 fi
