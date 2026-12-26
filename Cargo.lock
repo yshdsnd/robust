@@ -706,6 +706,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmd-rowatch"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "robust-core",
+]
+
+[[package]]
 name = "cmd-rs"
 version = "0.2.0"
 dependencies = [
@@ -961,14 +969,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cmd-watch"
-version = "0.2.0"
-dependencies = [
- "libc",
- "robust-core",
-]
-
-[[package]]
 name = "cmd-wc"
 version = "0.2.0"
 dependencies = [
@@ -1176,7 +1176,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "robust-cli"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "cmd-awk",
  "cmd-basename",
@@ -1266,6 +1266,7 @@ dependencies = [
  "cmd-rm",
  "cmd-rmdir",
  "cmd-rosh",
+ "cmd-rowatch",
  "cmd-rs",
  "cmd-rustee",
  "cmd-script",
@@ -1299,7 +1300,6 @@ dependencies = [
  "cmd-uptime",
  "cmd-uuidgen",
  "cmd-vis",
- "cmd-watch",
  "cmd-wc",
  "cmd-which",
  "cmd-xargs",

@@ -300,6 +300,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("rmdir", "file", false, &[]),
     #[cfg(feature = "rosh")]
     applet("rosh", "misc", false, &["--help", "--version"]),
+    #[cfg(feature = "rowatch")]
+    applet("rowatch", "process", false, &["--help"]),
     #[cfg(feature = "rs")]
     applet("rs", "text", true, &[]),
     #[cfg(feature = "rustee")]
@@ -407,8 +409,6 @@ const APPLETS: &[AppletInfo] = &[
     applet("uuidgen", "misc", false, &[]),
     #[cfg(feature = "vis")]
     applet("vis", "encode", true, &[]),
-    #[cfg(feature = "watch")]
-    applet("watch", "process", false, &[]),
     #[cfg(feature = "wc")]
     applet("wc", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "which")]
@@ -679,6 +679,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "sh" => Some(run_rosh(args, true, false)),
         #[cfg(feature = "rosh")]
         "-sh" => Some(run_rosh(args, true, true)),
+        #[cfg(feature = "rowatch")]
+        "rowatch" => Some(cmd_rowatch::run(args)),
         #[cfg(feature = "rs")]
         "rs" => Some(cmd_rs::run(args)),
         #[cfg(feature = "rustee")]
@@ -781,8 +783,6 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "uuidgen" => Some(cmd_uuidgen::run(args)),
         #[cfg(feature = "vis")]
         "vis" => Some(cmd_vis::run_vis(args)),
-        #[cfg(feature = "watch")]
-        "watch" => Some(cmd_watch::run(args)),
         #[cfg(feature = "wc")]
         "wc" => Some(cmd_wc::run(args)),
         #[cfg(feature = "which")]

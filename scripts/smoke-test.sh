@@ -254,7 +254,7 @@ assert_ok "clear" clear
 assert_contains "uptime" "$(uptime)" "load averages:"
 assert_contains "uptime --json" "$(uptime --json)" '"load_averages"'
 assert_eq "envsubst" "$(FOO=bar BAZ=qux sh -c 'printf "\$FOO-\${BAZ}" | envsubst')" "bar-qux"
-assert_contains "watch --help" "$(watch --help)" "--interval"
+assert_contains "rowatch --help" "$(rowatch --help)" "--interval"
 assert_contains "unzip --help" "$(unzip --help)" "Shift_JIS"
 assert_eq "rosh alias" "$(rosh -c 'alias g="echo OK"; g')" "OK"
 assert_eq "rosh =cmd" "$(rosh -c 'p==sh; [ -x "$p" ] && echo FOUND')" "FOUND"

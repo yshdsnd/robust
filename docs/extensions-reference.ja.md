@@ -63,7 +63,7 @@ ROBUST の全アプレットは、デフォルト動作では FreeBSD 本家コ�
 | `realpath` | `--relative-to=<dir>` | 指定ディレクトリからの相対パスを計算して出力します（`realpath --relative-to=/etc /var/log/messages`）。 |
 | `sleep` | `--until <HH:MM\|ISO8601>` | 指定時刻までスリープします（例: `sleep --until 08:30`, `sleep --until 2026-12-26T15:00:00`）。 |
 | `unzip` | `-O`, `--encoding <enc>` | Windows で作成された非 UTF-8（Shift_JIS / CP932）の日本語ファイル名を自動的に UTF-8 へ変換して一覧表示・展開します（`-O` で任意の文字コード指定も可能）。Zip Slip 防御を標準搭載。 |
-| `watch` | `-n`, `-d`, `-t`, `-e`, `-g`, `-x` | コマンドを定期実行しチラつきなく画面更新します（`-d` で前回出力との差分ハイライト）。 |
+| `rowatch` | `-n`, `-d`, `-t`, `-e`, `-g`, `-x` | Linux `procps` の `watch(1)` インスパイアの ROBUST オリジナルコマンド（FreeBSD 標準 `/usr/sbin/watch` (`watch(8)`) との名前衝突を避けるため `rowatch` と命名）。コマンドを定期実行しチラつきなく画面更新します（`-d` で前回出力との差分ハイライト）。 |
 | `envsubst` | `-v`, `--variables` | 標準入力の `$VAR` / `${VAR}` を環境変数で展開します（展開対象変数のフィルタ指定・一覧抽出に対応）。 |
 | `clear` | `-x` | 端末画面をクリアします（`-x` でスクロールバック履歴を保持）。 |
 
