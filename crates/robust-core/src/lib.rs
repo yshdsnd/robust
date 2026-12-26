@@ -5,8 +5,11 @@ use std::process::ExitCode;
 
 pub mod color;
 pub mod glob;
+pub mod human;
+pub mod mode;
 pub mod proc;
 pub mod signal;
+pub mod user;
 
 /// 各コマンドが実装する共通の戻り値型
 pub type CmdResult = ExitCode;

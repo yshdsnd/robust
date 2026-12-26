@@ -1,26 +1,14 @@
-use std::ffi::{CString, OsString};
+use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::process::ExitCode;
 
 use regex::RegexBuilder;
 use robust_core::proc::{SIGNAL_NAMES, list_processes, parse_signal};
+use robust_core::user::resolve_uid;
 
 fn usage() -> ExitCode {
     eprintln!("usage: killall [-delmsvI] [-u user] [-j jid] [-SIGNAL] procname ...");
     ExitCode::FAILURE
-}
-
-fn resolve_uid(spec: &str) -> Result<u32, String> {
-    if let Ok(u) = spec.parse::<u32>() {
-        return Ok(u);
-    }
-    let c = CString::new(spec).map_err(|_| format!("invalid user: {spec}"))?;
-    let pw = unsafe { libc::getpwnam(c.as_ptr()) };
-    if pw.is_null() {
-        Err(format!("unknown user: {spec}"))
-    } else {
-        Ok(unsafe { (*pw).pw_uid })
-    }
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {

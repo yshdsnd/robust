@@ -46,89 +46,10 @@ fn c_path(p: &Path) -> io::Result<CString> {
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL byte"))
 }
 
-fn resolve_uid(spec: &str) -> Result<u32, String> {
-    if let Ok(uid) = spec.parse::<u32>() {
-        return Ok(uid);
-    }
-    let c = CString::new(spec).map_err(|_| format!("invalid user: {spec}"))?;
-    let pw = unsafe { libc::getpwnam(c.as_ptr()) };
-    if pw.is_null() {
-        Err(format!("unknown user: {spec}"))
-    } else {
-        Ok(unsafe { (*pw).pw_uid })
-    }
-}
-
-fn resolve_gid(spec: &str) -> Result<u32, String> {
-    if let Ok(gid) = spec.parse::<u32>() {
-        return Ok(gid);
-    }
-    let c = CString::new(spec).map_err(|_| format!("invalid group: {spec}"))?;
-    let gr = unsafe { libc::getgrnam(c.as_ptr()) };
-    if gr.is_null() {
-        Err(format!("unknown group: {spec}"))
-    } else {
-        Ok(unsafe { (*gr).gr_gid })
-    }
-}
+use robust_core::user::{resolve_gid, resolve_uid};
 
 fn parse_mode(spec: &str) -> Result<u32, String> {
-    if spec.bytes().all(|b| matches!(b, b'0'..=b'7')) && !spec.is_empty() {
-        return u32::from_str_radix(spec, 8).map_err(|_| format!("invalid file mode: {spec}"));
-    }
-    // Simple symbolic mode parser (u/g/o/a +/-/= r/w/x/s/t)
-    let mut mode = 0u32;
-    for clause in spec.split(',') {
-        let mut who = 0u32;
-        let bytes = clause.as_bytes();
-        let mut i = 0;
-        while i < bytes.len() {
-            match bytes[i] {
-                b'u' => who |= 0o4700,
-                b'g' => who |= 0o2070,
-                b'o' => who |= 0o1007,
-                b'a' => who |= 0o7777,
-                _ => break,
-            }
-            i += 1;
-        }
-        if who == 0 {
-            who = 0o7777;
-        }
-        if i >= bytes.len() {
-            return Err(format!("invalid file mode: {spec}"));
-        }
-        while i < bytes.len() {
-            let op = bytes[i];
-            if !matches!(op, b'+' | b'-' | b'=') {
-                return Err(format!("invalid file mode: {spec}"));
-            }
-            i += 1;
-            let mut perm = 0u32;
-            while i < bytes.len() && !matches!(bytes[i], b'+' | b'-' | b'=') {
-                match bytes[i] {
-                    b'r' => perm |= 0o0444,
-                    b'w' => perm |= 0o0222,
-                    b'x' | b'X' => perm |= 0o0111,
-                    b's' => perm |= 0o6000,
-                    b't' => perm |= 0o1000,
-                    other => {
-                        eprintln!("install: illegal option -- {}", other as char);
-                        return Err(format!("invalid file mode: {spec}"))
-                    }
-                }
-                i += 1;
-            }
-            let masked = perm & who;
-            match op {
-                b'+' => mode |= masked,
-                b'-' => mode &= !masked,
-                b'=' => mode = (mode & !who) | masked,
-                _ => unreachable!(),
-            }
-        }
-    }
-    Ok(mode)
+    robust_core::mode::parse_mode(spec, 0)
 }
 
 #[cfg(target_os = "freebsd")]

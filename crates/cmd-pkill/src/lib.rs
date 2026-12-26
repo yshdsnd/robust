@@ -1,11 +1,12 @@
 use std::collections::HashSet;
-use std::ffi::{CString, OsString};
+use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::process::ExitCode;
 
 use regex::RegexBuilder;
 use robust_core::json_quote;
 use robust_core::proc::{ProcInfo, list_processes, parse_signal};
+use robust_core::user::{resolve_gid_list, resolve_uid_list};
 
 fn usage(is_pgrep: bool) -> ExitCode {
     if is_pgrep {
@@ -22,40 +23,6 @@ fn print_help_pgrep() {
     println!("ROBUST extensions:");
     println!("  --json    Output matching processes as JSON");
     println!("  --help    Display this help message");
-}
-
-fn resolve_uid_list(spec: &str) -> Result<HashSet<u32>, String> {
-    let mut set = HashSet::new();
-    for tok in spec.split(',') {
-        if let Ok(u) = tok.parse::<u32>() {
-            set.insert(u);
-        } else {
-            let c = CString::new(tok).map_err(|_| format!("invalid user: {tok}"))?;
-            let pw = unsafe { libc::getpwnam(c.as_ptr()) };
-            if pw.is_null() {
-                return Err(format!("unknown user: {tok}"));
-            }
-            set.insert(unsafe { (*pw).pw_uid });
-        }
-    }
-    Ok(set)
-}
-
-fn resolve_gid_list(spec: &str) -> Result<HashSet<u32>, String> {
-    let mut set = HashSet::new();
-    for tok in spec.split(',') {
-        if let Ok(g) = tok.parse::<u32>() {
-            set.insert(g);
-        } else {
-            let c = CString::new(tok).map_err(|_| format!("invalid group: {tok}"))?;
-            let gr = unsafe { libc::getgrnam(c.as_ptr()) };
-            if gr.is_null() {
-                return Err(format!("unknown group: {tok}"));
-            }
-            set.insert(unsafe { (*gr).gr_gid });
-        }
-    }
-    Ok(set)
 }
 
 fn parse_i32_list(spec: &str) -> Result<HashSet<i32>, String> {

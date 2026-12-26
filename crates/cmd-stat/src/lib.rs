@@ -1,4 +1,4 @@
-use std::ffi::{CStr, CString, OsString};
+use std::ffi::{CString, OsString};
 use std::fs::{self, Metadata};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
@@ -55,64 +55,8 @@ fn get_birthtime(meta: &Metadata) -> i64 {
     meta.ctime()
 }
 
-fn uid_name(uid: u32) -> String {
-    unsafe {
-        let pw = libc::getpwuid(uid as libc::uid_t);
-        if !pw.is_null() && !(*pw).pw_name.is_null() {
-            return CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned();
-        }
-    }
-    uid.to_string()
-}
-
-fn gid_name(gid: u32) -> String {
-    unsafe {
-        let gr = libc::getgrgid(gid as libc::gid_t);
-        if !gr.is_null() && !(*gr).gr_name.is_null() {
-            return CStr::from_ptr((*gr).gr_name).to_string_lossy().into_owned();
-        }
-    }
-    gid.to_string()
-}
-
-fn format_mode_str(mode: u32) -> String {
-    let ft = match mode & (libc::S_IFMT as u32) {
-        x if x == libc::S_IFDIR as u32 => 'd',
-        x if x == libc::S_IFLNK as u32 => 'l',
-        x if x == libc::S_IFCHR as u32 => 'c',
-        x if x == libc::S_IFBLK as u32 => 'b',
-        x if x == libc::S_IFIFO as u32 => 'p',
-        x if x == libc::S_IFSOCK as u32 => 's',
-        _ => '-',
-    };
-    let mut s = String::with_capacity(10);
-    s.push(ft);
-    s.push(if mode & 0o400 != 0 { 'r' } else { '-' });
-    s.push(if mode & 0o200 != 0 { 'w' } else { '-' });
-    s.push(match (mode & 0o100 != 0, mode & 0o4000 != 0) {
-        (true, true) => 's',
-        (false, true) => 'S',
-        (true, false) => 'x',
-        (false, false) => '-',
-    });
-    s.push(if mode & 0o040 != 0 { 'r' } else { '-' });
-    s.push(if mode & 0o020 != 0 { 'w' } else { '-' });
-    s.push(match (mode & 0o010 != 0, mode & 0o2000 != 0) {
-        (true, true) => 's',
-        (false, true) => 'S',
-        (true, false) => 'x',
-        (false, false) => '-',
-    });
-    s.push(if mode & 0o004 != 0 { 'r' } else { '-' });
-    s.push(if mode & 0o002 != 0 { 'w' } else { '-' });
-    s.push(match (mode & 0o001 != 0, mode & 0o1000 != 0) {
-        (true, true) => 't',
-        (false, true) => 'T',
-        (true, false) => 'x',
-        (false, false) => '-',
-    });
-    s
-}
+use robust_core::mode::format_mode_str;
+use robust_core::user::{gid_name, uid_name};
 
 fn filetype_name(meta: &Metadata) -> &'static str {
     let ft = meta.file_type();
