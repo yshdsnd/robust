@@ -24,13 +24,13 @@ ROBUST の全アプレットは、デフォルト動作では FreeBSD 本家コ�
 
 ## 2. 構造化 JSON 出力（`--json`）
 
-外部依存ゼロの軽量シリアライザにより、**33 アプレット**が `--json` 構造化出力に対応しています。
+外部依存ゼロの軽量シリアライザにより、**34 アプレット**が `--json` 構造化出力に対応しています。
 
 | コマンド | 内容・使用例 |
 | :--- | :--- |
 | `ls`, `stat`, `du`, `df`, `find` | ディレクトリ一覧・メタデータ・ディスク使用量・マウント情報・検索結果（`ls -la --json`, `df -h --json`, `find /etc -name '*.conf' --json`） |
 | `ps`, `pgrep`, `printenv` | プロセス一覧・一致 PID・環境変数（`ps aux --json`, `pgrep -l sshd --json`, `printenv --json`） |
-| `uname`, `hostname`, `nproc`, `id`, `date` | カーネル・ホスト名・CPU 数・ユーザー/グループ・日時情報（`uname -a --json`, `id --json`, `date --json`） |
+| `uname`, `uptime`, `hostname`, `nproc`, `id`, `date` | カーネル・稼働時間/ロードアベレージ・ホスト名・CPU 数・ユーザー/グループ・日時情報（`uname -a --json`, `uptime --json`, `id --json`, `date --json`） |
 | `wc`, `uniq`, `grep`, `egrep`, `fgrep`, `diff`, `tsort` | 行/語/バイト数・出現回数・検索マッチ・差分ハンク・トポロジカルソート結果と循環検出（`wc --json *.rs`, `grep --json TODO src/`, `diff -u --json a b`） |
 | `md5`, `md5sum`, `sha1`, `sha1sum`, `sha224`, `sha224sum`, `sha256`, `sha256sum`, `sha384`, `sha384sum`, `sha512`, `sha512sum` | ハッシュ計算結果の JSON 配列出力（`sha256 --json file.tar.gz`） |
 | `which` | コマンド検索結果の JSON 出力（`which --json ls sed`） |
@@ -62,6 +62,10 @@ ROBUST の全アプレットは、デフォルト動作では FreeBSD 本家コ�
 | `which` | `--resolve`, `--json` | シンボリックリンクを解決した実体パスを併記します（`which --resolve ls`）。 |
 | `realpath` | `--relative-to=<dir>` | 指定ディレクトリからの相対パスを計算して出力します（`realpath --relative-to=/etc /var/log/messages`）。 |
 | `sleep` | `--until <HH:MM\|ISO8601>` | 指定時刻までスリープします（例: `sleep --until 08:30`, `sleep --until 2026-12-26T15:00:00`）。 |
+| `unzip` | `-O`, `--encoding <enc>` | Windows で作成された非 UTF-8（Shift_JIS / CP932）の日本語ファイル名を自動的に UTF-8 へ変換して一覧表示・展開します（`-O` で任意の文字コード指定も可能）。Zip Slip 防御を標準搭載。 |
+| `watch` | `-n`, `-d`, `-t`, `-e`, `-g`, `-x` | コマンドを定期実行しチラつきなく画面更新します（`-d` で前回出力との差分ハイライト）。 |
+| `envsubst` | `-v`, `--variables` | 標準入力の `$VAR` / `${VAR}` を環境変数で展開します（展開対象変数のフィルタ指定・一覧抽出に対応）。 |
+| `clear` | `-x` | 端末画面をクリアします（`-x` でスクロールバック履歴を保持）。 |
 
 > ※ `ls`、`grep`/`egrep`/`fgrep`、`diff` の `--color` は FreeBSD 本家の標準オプションとしてサポートしています。
 

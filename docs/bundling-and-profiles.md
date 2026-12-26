@@ -1,6 +1,6 @@
 # ROBUST ジャンル別ビルド・カスタムビルド・単一バイナリバンドルガイド
 
-ROBUST は全 166 アプレットを含むフルバイナリだけでなく、**ジャンル別バイナリ**、**チェックボックスで選んだ最小カスタムバイナリ**、そして **シェルスクリプト + `rosh` + `bsddialog` + 必要コマンドを 1 ファイルに焼き込んだスタンドアロン実行バイナリ** を作成できます。
+ROBUST は全 171 アプレットを含むフルバイナリだけでなく、**ジャンル別バイナリ**、**チェックボックスで選んだ最小カスタムバイナリ**、そして **シェルスクリプト + `rosh` + `bsddialog` + 必要コマンドを 1 ファイルに焼き込んだスタンドアロン実行バイナリ** を作成できます。
 
 ---
 
@@ -28,12 +28,12 @@ sh scripts/robust-builder.sh
 | プロファイル | Cargo Feature | 主な収録コマンド |
 | :--- | :--- | :--- |
 | `core` | `profile-core` | `rosh`, `ls`, `cp`, `mv`, `rm`, `cat`, `ps`, `kill`, `env`, `uname`, `id` 等 |
-| `text` | `profile-text` | `awk`, `sed`, `grep`, `diff`, `patch`, `sort`, `uniq`, `wc`, `less`, `cut`, `tr` 等 |
+| `text` | `profile-text` | `awk`, `sed`, `grep`, `diff`, `patch`, `sort`, `uniq`, `wc`, `less`, `cut`, `tr`, `envsubst` 等 |
 | `file` | `profile-file` | `ls`, `cp`, `mv`, `rm`, `find`, `stat`, `du`, `df`, `dd`, `chmod`, `chown` 等 |
-| `archive` | `profile-archive` | `tar`, `gzip`, `bzip2`, `xz`, `zstd`, `compress` |
-| `process` | `profile-process` | `ps`, `pkill`, `kill`, `env`, `nice`, `timeout`, `xargs`, `date`, `getent` 等 |
+| `archive` | `profile-archive` | `tar`, `unzip`, `gzip`, `bzip2`, `xz`, `zstd`, `compress` |
+| `process` | `profile-process` | `ps`, `pkill`, `kill`, `env`, `nice`, `timeout`, `watch`, `uptime`, `xargs`, `date`, `getent` 等 |
 | `hash-encode` | `profile-hash-encode` | `md5`/`sha*`, `cksum`, `base64`/`bintrans`, `hexdump`/`od`, `vis` |
-| `tui` | `profile-tui` | `rosh`, `bsddialog`/`dialog`, `rustee`, `less` |
+| `tui` | `profile-tui` | `rosh`, `bsddialog`/`dialog`, `clear`, `rustee`, `less`, `watch` |
 
 CLI からのビルド例：
 ```sh

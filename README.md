@@ -6,7 +6,7 @@
 
 A Pure-Rust, FreeBSD-compatible userland toolkit packaged as a single multicall binary (or individual standalone binaries), built for minimal FreeBSD Jails, rescue environments, and lightweight containers.
 
-> **166 applets** implemented in Pure Rust (zero C/FFI build dependencies) — including **`rosh`** (a POSIX-compatible shell with zero-config completion), **`rustee`** (a minimal console text editor with Markdown preview), **`bsddialog`/`dialog`** (a Pure-Rust TUI dialog utility), **48 commands with opt-in ROBUST extensions**, and **77 Capsicum-sandboxed commands** on FreeBSD. Tested with full FreeBSD 15.2 Jail boot (`/etc/rc`, `service`, `dbus`, `avahi-daemon`, SSH login) and automated FreeBSD 15 VM + Jail CI.
+> **171 applets** implemented in Pure Rust (zero C/FFI build dependencies) — including **`rosh`** (a POSIX-compatible shell with zero-config completion), **`rustee`** (a minimal console text editor with Markdown preview), **`bsddialog`/`dialog`** (a Pure-Rust TUI dialog utility), **`unzip`** (with automatic Windows Shift_JIS filename decoding), **50 commands with opt-in ROBUST extensions**, and **79 Capsicum-sandboxed commands** on FreeBSD. Tested with full FreeBSD 15.2 Jail boot (`/etc/rc`, `service`, `dbus`, `avahi-daemon`, SSH login) and automated FreeBSD 15 VM + Jail CI.
 
 ## Highlights
 
@@ -19,7 +19,7 @@ A Pure-Rust, FreeBSD-compatible userland toolkit packaged as a single multicall 
 - **Opt-In Modern Extensions**
   Structured `--json` output, East Asian Width `--unicode` handling, `ps --tree`, `less --md` Pure-Rust Markdown viewer, and `rosh` interactive enhancements — all opt-in via long options so POSIX/BSD scripts are never broken.
 - **FreeBSD Capsicum Sandboxing**
-  On FreeBSD (`#[cfg(target_os = "freebsd")]`), 77 eligible applets automatically enter capability mode (`cap_enter(2)`).
+  On FreeBSD (`#[cfg(target_os = "freebsd")]`), 79 eligible applets automatically enter capability mode (`cap_enter(2)`).
 - **Pure Rust & Easy Cross-Compilation**
   Zero C compiler dependencies make cross-compiling (e.g., `x86_64-unknown-freebsd` → `aarch64-unknown-freebsd` for Raspberry Pi) straightforward.
 
@@ -28,7 +28,7 @@ A Pure-Rust, FreeBSD-compatible userland toolkit packaged as a single multicall 
 ### Build
 
 ```sh
-# 1. Full multicall binary (all 166 applets)
+# 1. Full multicall binary (all 171 applets)
 cargo build --release -p robust-cli
 
 # 2. Genre-based or interactive TUI custom build (uses ROBUST's own bsddialog)
@@ -88,16 +88,16 @@ ls -l
 ps --tree
 ```
 
-## Included Applets (166 Total)
+## Included Applets (171 Total)
 
 | Category | Examples |
 | :--- | :--- |
-| **Shell & TUI** | `rosh` (`sh`, `-sh`, `-rosh` for POSIX / login shell), `rustee` (minimal console editor with Markdown preview), `bsddialog`/`dialog` (FreeBSD-compatible TUI dialogs), `less`/`more` (with `--md` Markdown viewer) |
+| **Shell & TUI** | `rosh` (`sh`, `-sh`, `-rosh` for POSIX / login shell), `rustee` (minimal console editor with Markdown preview), `bsddialog`/`dialog` (FreeBSD-compatible TUI dialogs), `less`/`more` (with `--md` Markdown viewer), `watch`, `clear` |
 | **File & Disk** | `ls`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `ln`, `link`, `unlink`, `chmod`, `chown`, `chgrp`, `chflags`, `touch`, `truncate`, `mktemp`, `install`, `stat`, `readlink`, `du`, `df`, `find`, `dd`, `mkfifo`, `mknod`, `pax` |
-| **Text & Stream** | `cat`, `head`, `tail`, `wc`, `grep`/`egrep`/`fgrep`, `sed`, `awk`, `diff`, `patch`, `sort`, `uniq`, `cut`, `paste`, `join`, `comm`, `tr`, `expand`, `unexpand`, `fold`, `fmt`, `col`, `colrm`, `rev`, `rs`, `nl`, `split`, `strings`, `tsort`, `look`, `vis`, `unvis`, `less`/`more` |
-| **Archives & Compression** | `tar`, `gzip`/`gunzip`/`zcat`, `bzip2`/`bunzip2`/`bzcat`, `xz`/`unxz`/`xzcat`, `zstd`/`unzstd`/`zstdcat`, `compress`/`uncompress` |
+| **Text & Stream** | `cat`, `head`, `tail`, `wc`, `grep`/`egrep`/`fgrep`, `sed`, `awk`, `diff`, `patch`, `sort`, `uniq`, `cut`, `paste`, `join`, `comm`, `tr`, `expand`, `unexpand`, `fold`, `fmt`, `col`, `colrm`, `rev`, `rs`, `nl`, `split`, `strings`, `tsort`, `look`, `vis`, `unvis`, `envsubst`, `less`/`more` |
+| **Archives & Compression** | `tar`, `unzip` (with automatic Windows Shift_JIS/CP932 UTF-8 decoding), `gzip`/`gunzip`/`zcat`, `bzip2`/`bunzip2`/`bzcat`, `xz`/`unxz`/`xzcat`, `zstd`/`unzstd`/`zstdcat`, `compress`/`uncompress` |
 | **Encoding & Hashing** | `base64`, `uuencode`, `uudecode`, `b64encode`, `b64decode`, `bintrans`, `md5`/`md5sum`, `sha1`/`sha1sum`, `sha224`/`sha224sum`, `sha256`/`sha256sum`, `sha384`/`sha384sum`, `sha512`/`sha512sum`, `cksum`, `sum`, `hexdump`/`hd`, `od` |
-| **Process & System** | `ps`, `pgrep`, `pkill`, `kill`, `env`, `printenv`, `nice`, `nohup`, `timeout`, `time`, `sleep`, `xargs`, `id`, `whoami`, `groups`, `logname`, `uname`, `hostname`, `domainname`, `nproc`, `date`, `stty`, `logger`, `script`, `nc`, `nologin` |
+| **Process & System** | `ps`, `pgrep`, `pkill`, `kill`, `env`, `printenv`, `nice`, `nohup`, `timeout`, `time`, `sleep`, `watch`, `xargs`, `id`, `whoami`, `groups`, `logname`, `uname`, `uptime`, `hostname`, `domainname`, `nproc`, `date`, `stty`, `clear`, `logger`, `script`, `nc`, `nologin` |
 | **Path & Utilities** | `pwd`, `realpath`, `basename`, `dirname`, `which`, `test`/`[`, `expr`, `bc`, `dc`, `factor`, `seq`, `printf`, `echo`, `yes`, `true`, `false`, `tee`, `cmp`, `cal`, `ncal`, `getopt` |
 
 Run `robust --list --long` for the complete list with categories, Capsicum status, and extensions.
@@ -105,7 +105,7 @@ Run `robust --list --long` for the complete list with categories, Capsicum statu
 ## Documentation
 
 ### User Documentation
-- [Extension, `rosh`, `rustee` & `bsddialog` Reference (English)](docs/extensions-reference.md) — Complete guide to `robust` CLI flags, all 48 extended commands, `less --md`, `rosh`, `rustee`, and `bsddialog`
+- [Extension, `rosh`, `rustee` & `bsddialog` Reference (English)](docs/extensions-reference.md) — Complete guide to `robust` CLI flags, all 50 extended commands, `less --md`, `rosh`, `rustee`, and `bsddialog`
 - [拡張コマンド & `rosh` / `rustee` / `bsddialog` リファレンス (日本語)](docs/extensions-reference.ja.md)
 - [Genre Profiles, TUI Builder & Script Bundling Guide (日本語)](docs/bundling-and-profiles.md) — Category builds, custom checklist builds, compile-time script embedding, and distribution packaging
 - [Versioning Policy](docs/versioning.md) — Per-crate & driver versioning rules (`robust --list --version`)
@@ -123,7 +123,7 @@ Run `robust --list --long` for the complete list with categories, Capsicum statu
 - **Linux & macOS support** — Cross-platform builds (including static `musl` on Linux) and CI testing
 - **Windows support** — Portable subset build for Windows environments
 - **Deeper compatibility testing** — FreeBSD ATF/Kyua test verification and edge-case refinement
-- **Additional opt-in extensions & utilities** — Useful extensions and lightweight utilities (e.g. `tree`, `jq`-lite, `watch`, `sponge`) as needed
+- **Additional opt-in extensions & utilities** — Useful extensions and lightweight utilities (e.g. `tree`, `jq`-lite, `sponge`) as needed
 
 ## License
 

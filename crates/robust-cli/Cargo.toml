@@ -1,6 +1,6 @@
 [package]
 name = "robust-cli"
-version = "0.5.0"
+version = "0.6.0"
 edition.workspace = true
 license.workspace = true
 
@@ -21,6 +21,7 @@ default = [
     "chmod",
     "chown",
     "cksum",
+    "clear",
     "cmp",
     "col",
     "colrm",
@@ -40,6 +41,7 @@ default = [
     "du",
     "echo",
     "env",
+    "envsubst",
     "expand",
     "expr",
     "factor",
@@ -125,8 +127,11 @@ default = [
     "uname",
     "unexpand",
     "uniq",
+    "unzip",
+    "uptime",
     "uuidgen",
     "vis",
+    "watch",
     "wc",
     "which",
     "xargs",
@@ -146,6 +151,7 @@ chflags = ["dep:cmd-chflags"]
 chmod = ["dep:cmd-chmod"]
 chown = ["dep:cmd-chown"]
 cksum = ["dep:cmd-cksum"]
+clear = ["dep:cmd-clear"]
 cmp = ["dep:cmd-cmp"]
 col = ["dep:cmd-col"]
 colrm = ["dep:cmd-colrm"]
@@ -165,6 +171,7 @@ domainname = ["dep:cmd-domainname"]
 du = ["dep:cmd-du"]
 echo = ["dep:cmd-echo"]
 env = ["dep:cmd-env"]
+envsubst = ["dep:cmd-envsubst"]
 expand = ["dep:cmd-expand"]
 expr = ["dep:cmd-expr"]
 factor = ["dep:cmd-factor"]
@@ -250,8 +257,11 @@ tty = ["dep:cmd-tty"]
 uname = ["dep:cmd-uname"]
 unexpand = ["dep:cmd-unexpand"]
 uniq = ["dep:cmd-uniq"]
+unzip = ["dep:cmd-unzip"]
+uptime = ["dep:cmd-uptime"]
 uuidgen = ["dep:cmd-uuidgen"]
 vis = ["dep:cmd-vis"]
+watch = ["dep:cmd-watch"]
 wc = ["dep:cmd-wc"]
 which = ["dep:cmd-which"]
 xargs = ["dep:cmd-xargs"]
@@ -269,7 +279,7 @@ profile-core = [
 ]
 profile-text = [
     "awk", "cat", "col", "colrm", "column", "comm", "csplit", "cut",
-    "diff", "expand", "fmt", "fold", "grep", "head", "join", "less",
+    "diff", "envsubst", "expand", "fmt", "fold", "grep", "head", "join", "less",
     "look", "nl", "paste", "patch", "pr", "rev", "rs", "sed", "sort",
     "split", "strings", "tail", "tee", "tr", "ts", "tsort", "unexpand",
     "uniq", "wc",
@@ -281,20 +291,20 @@ profile-file = [
     "sync", "touch", "truncate", "which", "xinstall",
 ]
 profile-archive = [
-    "bzip2", "compress", "gzip", "tar", "xz", "zstd",
+    "bzip2", "compress", "gzip", "tar", "unzip", "xz", "zstd",
 ]
 profile-process = [
     "date", "domainname", "env", "getconf", "getent", "hostname", "id",
     "kill", "killall", "lockf", "logger", "logname", "nice", "nohup",
     "nologin", "nproc", "pkill", "printenv", "ps", "pwait", "renice",
     "script", "sleep", "stty", "tabs", "time", "timeout", "tty", "uname",
-    "xargs",
+    "uptime", "watch", "xargs",
 ]
 profile-hash-encode = [
     "bintrans", "cksum", "hexdump", "md5", "vis",
 ]
 profile-tui = [
-    "rosh", "bsddialog", "rustee", "less",
+    "rosh", "bsddialog", "clear", "rustee", "less", "watch",
 ]
 
 [dependencies]
@@ -311,6 +321,7 @@ cmd-chflags = { path = "../cmd-chflags", optional = true }
 cmd-chmod = { path = "../cmd-chmod", optional = true }
 cmd-chown = { path = "../cmd-chown", optional = true }
 cmd-cksum = { path = "../cmd-cksum", optional = true }
+cmd-clear = { path = "../cmd-clear", optional = true }
 cmd-cmp = { path = "../cmd-cmp", optional = true }
 cmd-col = { path = "../cmd-col", optional = true }
 cmd-colrm = { path = "../cmd-colrm", optional = true }
@@ -330,6 +341,7 @@ cmd-domainname = { path = "../cmd-domainname", optional = true }
 cmd-du = { path = "../cmd-du", optional = true }
 cmd-echo = { path = "../cmd-echo", optional = true }
 cmd-env = { path = "../cmd-env", optional = true }
+cmd-envsubst = { path = "../cmd-envsubst", optional = true }
 cmd-expand = { path = "../cmd-expand", optional = true }
 cmd-expr = { path = "../cmd-expr", optional = true }
 cmd-factor = { path = "../cmd-factor", optional = true }
@@ -415,8 +427,11 @@ cmd-tty = { path = "../cmd-tty", optional = true }
 cmd-uname = { path = "../cmd-uname", optional = true }
 cmd-unexpand = { path = "../cmd-unexpand", optional = true }
 cmd-uniq = { path = "../cmd-uniq", optional = true }
+cmd-unzip = { path = "../cmd-unzip", optional = true }
+cmd-uptime = { path = "../cmd-uptime", optional = true }
 cmd-uuidgen = { path = "../cmd-uuidgen", optional = true }
 cmd-vis = { path = "../cmd-vis", optional = true }
+cmd-watch = { path = "../cmd-watch", optional = true }
 cmd-wc = { path = "../cmd-wc", optional = true }
 cmd-which = { path = "../cmd-which", optional = true }
 cmd-xargs = { path = "../cmd-xargs", optional = true }

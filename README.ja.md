@@ -6,7 +6,7 @@
 
 FreeBSD ユーザーランドの基本コマンドを Pure Rust で実装した、極小 Jail・レスキュー環境・最小コンテナ向けの BSD 互換ワンバイナリツールキットです。
 
-> **全 166 アプレット**を Pure Rust（C コンパイラ・外部 FFI ビルド依存ゼロ）で実装。ゼロ設定補完付き POSIX 互換シェル **`rosh`**、Markdown プレビュー付き軽量コンソールエディタ **`rustee`**、FreeBSD 互換 TUI ダイアログ **`bsddialog`/`dialog`**、オプトインの **ROBUST 独自拡張を備えた 48 コマンド**、FreeBSD 上で **Capsicum サンドボックス対応の 77 コマンド**を含みます。FreeBSD 15.2 Jail のフル置き換え起動（`/etc/rc`、`service`、`dbus`、`avahi-daemon`、SSH ログイン）および GitHub Actions FreeBSD 15 VM + Jail CI で自動検証済みです。
+> **全 171 アプレット**を Pure Rust（C コンパイラ・外部 FFI ビルド依存ゼロ）で実装。ゼロ設定補完付き POSIX 互換シェル **`rosh`**、Markdown プレビュー付き軽量コンソールエディタ **`rustee`**、FreeBSD 互換 TUI ダイアログ **`bsddialog`/`dialog`**、Windows Shift_JIS 自動 UTF-8 変換対応 **`unzip`**、オプトインの **ROBUST 独自拡張を備えた 50 コマンド**、FreeBSD 上で **Capsicum サンドボックス対応の 79 コマンド**を含みます。FreeBSD 15.2 Jail のフル置き換え起動（`/etc/rc`、`service`、`dbus`、`avahi-daemon`、SSH ログイン）および GitHub Actions FreeBSD 15 VM + Jail CI で自動検証済みです。
 
 ## 主な特徴
 
@@ -19,7 +19,7 @@ FreeBSD ユーザーランドの基本コマンドを Pure Rust で実装した�
 - **オプトインのモダンな独自拡張**
   `--json` 構造化出力、East Asian Width 対応 `--unicode`、`ps --tree`、`less --md` Markdown ビューア、`rosh` の対話拡張（`=cmd` 展開・ゼロ設定 Tab 補完など）をロングオプションで提供し、既存の BSD/POSIX スクリプトを壊しません。
 - **FreeBSD Capsicum サンドボックス連携**
-  FreeBSD 上では `#[cfg(target_os = "freebsd")]` を通じて、対象 77 アプレットが自動的に `cap_enter(2)` によるサンドボックス化を適用します。
+  FreeBSD 上では `#[cfg(target_os = "freebsd")]` を通じて、対象 79 アプレットが自動的に `cap_enter(2)` によるサンドボックス化を適用します。
 - **Pure Rust による簡単なクロスビルド**
   C 依存を持たないため、`x86_64-unknown-freebsd` から `aarch64-unknown-freebsd`（Raspberry Pi 等）へのクロスビルドも容易です。
 
@@ -28,7 +28,7 @@ FreeBSD ユーザーランドの基本コマンドを Pure Rust で実装した�
 ### ビルド
 
 ```sh
-# 1. マルチコールバイナリ（全 166 アプレット入り）
+# 1. マルチコールバイナリ（全 171 アプレット入り）
 cargo build --release -p robust-cli
 
 # 2. 対話型 TUI ビルダー（ROBUST 自身の bsddialog でジャンル別・カスタム選択・配布パッケージ生成）
@@ -88,16 +88,16 @@ ls -l
 ps --tree
 ```
 
-## 収録アプレット（全 166 コマンド）
+## 収録アプレット（全 171 コマンド）
 
 | カテゴリ | 主なコマンド |
 | :--- | :--- |
-| **シェル・TUI** | `rosh`（`sh`, `-sh`, `-rosh` での POSIX / ログインシェル起動対応）、`rustee`（Markdown プレビュー付き軽量エディタ）、`bsddialog`/`dialog`（FreeBSD 互換 TUI ダイアログ）、`less`/`more`（`--md` Markdown ビューア） |
+| **シェル・TUI** | `rosh`（`sh`, `-sh`, `-rosh` での POSIX / ログインシェル起動対応）、`rustee`（Markdown プレビュー付き軽量エディタ）、`bsddialog`/`dialog`（FreeBSD 互換 TUI ダイアログ）、`less`/`more`（`--md` Markdown ビューア）、`watch`、`clear` |
 | **ファイル・ディスク** | `ls`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `ln`, `link`, `unlink`, `chmod`, `chown`, `chgrp`, `chflags`, `touch`, `truncate`, `mktemp`, `install`, `stat`, `readlink`, `du`, `df`, `find`, `dd`, `mkfifo`, `mknod`, `pax` |
-| **テキスト・ストリーム** | `cat`, `head`, `tail`, `wc`, `grep`/`egrep`/`fgrep`, `sed`, `awk`, `diff`, `patch`, `sort`, `uniq`, `cut`, `paste`, `join`, `comm`, `tr`, `expand`, `unexpand`, `fold`, `fmt`, `col`, `colrm`, `rev`, `rs`, `nl`, `split`, `strings`, `tsort`, `look`, `vis`, `unvis`, `less`/`more` |
-| **アーカイブ・圧縮** | `tar`, `gzip`/`gunzip`/`zcat`, `bzip2`/`bunzip2`/`bzcat`, `xz`/`unxz`/`xzcat`, `zstd`/`unzstd`/`zstdcat`, `compress`/`uncompress` |
+| **テキスト・ストリーム** | `cat`, `head`, `tail`, `wc`, `grep`/`egrep`/`fgrep`, `sed`, `awk`, `diff`, `patch`, `sort`, `uniq`, `cut`, `paste`, `join`, `comm`, `tr`, `expand`, `unexpand`, `fold`, `fmt`, `col`, `colrm`, `rev`, `rs`, `nl`, `split`, `strings`, `tsort`, `look`, `vis`, `unvis`, `envsubst`, `less`/`more` |
+| **アーカイブ・圧縮** | `tar`, `unzip`（Windows Shift_JIS 自動 UTF-8 変換対応）, `gzip`/`gunzip`/`zcat`, `bzip2`/`bunzip2`/`bzcat`, `xz`/`unxz`/`xzcat`, `zstd`/`unzstd`/`zstdcat`, `compress`/`uncompress` |
 | **変換・ハッシュ** | `base64`, `uuencode`, `uudecode`, `b64encode`, `b64decode`, `bintrans`, `md5`/`md5sum`, `sha1`/`sha1sum`, `sha224`/`sha224sum`, `sha256`/`sha256sum`, `sha384`/`sha384sum`, `sha512`/`sha512sum`, `cksum`, `sum`, `hexdump`/`hd`, `od` |
-| **プロセス・システム** | `ps`, `pgrep`, `pkill`, `kill`, `env`, `printenv`, `nice`, `nohup`, `timeout`, `time`, `sleep`, `xargs`, `id`, `whoami`, `groups`, `logname`, `uname`, `hostname`, `domainname`, `nproc`, `date`, `stty`, `logger`, `script`, `nc`, `nologin` |
+| **プロセス・システム** | `ps`, `pgrep`, `pkill`, `kill`, `env`, `printenv`, `nice`, `nohup`, `timeout`, `time`, `sleep`, `watch`, `xargs`, `id`, `whoami`, `groups`, `logname`, `uname`, `uptime`, `hostname`, `domainname`, `nproc`, `date`, `stty`, `clear`, `logger`, `script`, `nc`, `nologin` |
 | **パス・ユーティリティ** | `pwd`, `realpath`, `basename`, `dirname`, `which`, `test`/`[`, `expr`, `bc`, `dc`, `factor`, `seq`, `printf`, `echo`, `yes`, `true`, `false`, `tee`, `cmp`, `cal`, `ncal`, `getopt` |
 
 全アプレットのカテゴリ・Capsicum 対応・独自拡張の有無は `robust --list --long` で確認できます。
@@ -105,7 +105,7 @@ ps --tree
 ## ドキュメント
 
 ### ユーザー向けドキュメント
-- [拡張コマンド & `rosh` / `rustee` / `bsddialog` リファレンス (日本語)](docs/extensions-reference.ja.md) — `robust` 本体オプション、全 48 拡張アプレット、`less --md`、`rosh`、`rustee`、`bsddialog` の使い方ガイド
+- [拡張コマンド & `rosh` / `rustee` / `bsddialog` リファレンス (日本語)](docs/extensions-reference.ja.md) — `robust` 本体オプション、全 50 拡張アプレット、`less --md`、`rosh`、`rustee`、`bsddialog` の使い方ガイド
 - [Extension, `rosh`, `rustee` & `bsddialog` Reference (English)](docs/extensions-reference.md)
 - [ジャンル別ビルド・TUI ビルダー・スクリプト埋め込みガイド](docs/bundling-and-profiles.md) — プロファイル別ビルド、チェックボックス選択、単一バイナリバンドル、配布パッケージ生成
 - [バージョニングポリシー](docs/versioning.md) — 本体・各コマンドごとのバージョン管理ルール（`robust --list --version`）
@@ -123,7 +123,7 @@ ps --tree
 - **Linux / macOS 対応** — Linux（`musl` 静的リンク含む）・macOS でのビルド＆テスト対応
 - **Windows 対応** — ポータブル層を中心とした Windows ネイティブ対応
 - **さらなる互換性チェック** — FreeBSD ATF/Kyua テストや実運用を通じたエッジケースの検証・改善
-- **便利な独自拡張・小物ツールの追加** — `tree`・軽量 `jq`・`watch`・`sponge` 等の追加検討
+- **便利な独自拡張・小物ツールの追加** — `tree`・軽量 `jq`・`sponge` 等の追加検討
 
 ## ライセンス
 
