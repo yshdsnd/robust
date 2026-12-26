@@ -46,7 +46,7 @@ rustee [+line] [-r | --readonly] [-n | --linenum] [-t <width>] [--help] [file]
 │  ~ │                                                                    │
 ├─────────────────────────────────────────────────────────────────────────┤
 │ [rustee] /etc/rc.conf [+] (LF, UTF-8)                  Ln 3/3, Col 15   │  ← ステータスバー（反転表示）
-│ Esc Menu ^S Save ^C Copy ^X Cut ^P Paste ^U Undo ^F Find ^R Repl ^G Goto│  ← ショートカットガイド（常時表示）
+│ Esc Menu ^S Save ^C Copy ^X Cut ^V Paste ^U Undo ^F Find ^R Repl ^P MD  │  ← ショートカットガイド（常時表示）
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -80,9 +80,9 @@ FreeBSD `ee` と `nano` / 一般的なエディタの直感的なショートカ
 | `Ctrl-Space` | 選択マーク開始/解除（Shift+方向キー非対応端末向けフォールバック） |
 | `Ctrl-C` | コピー（選択範囲があれば選択文字列、なければ現在行をコピー） |
 | `Ctrl-X`（`Ctrl-K`） | 切り取り（選択範囲があれば選択文字列、なければ現在行を切り取り） |
-| `Ctrl-P` / `Ctrl-V` | 貼り付け |
+| `Ctrl-V` | 貼り付け |
 | `Ctrl-U` | Undo（直前の編集を取り消し、複数段履歴保持。※`Ctrl-Z` はシェルサスペンド誤爆防止のため未割当） |
-| `Alt-M` / `F5` | Markdown プレビュー切替（`cmd-less` のレンダラを共有。`Esc` メニューからも実行可能。※`Ctrl-M` は端末仕様上 `Enter` と同一のため `Alt-M`/`F5` を割当） |
+| `Ctrl-P` / `F5` | Markdown プレビュー切替（`cmd-less` のレンダラを共有。`Esc` メニューからも実行可能） |
 
 ### 4.3 検索・置換
 | キー | 動作 |

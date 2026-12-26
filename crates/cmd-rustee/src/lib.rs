@@ -90,13 +90,13 @@ fn print_help() {
     println!("  Shift+Arrows      Select text (Shift+Home/End, or Ctrl-Space mark)");
     println!("  Ctrl-C            Copy selection (or current line)");
     println!("  Ctrl-X            Cut selection (or current line)");
-    println!("  Ctrl-P / Ctrl-V   Paste");
+    println!("  Ctrl-V            Paste");
     println!("  Ctrl-S            Save file");
     println!("  Ctrl-U            Undo");
     println!("  Ctrl-F / Ctrl-W   Find text      Ctrl-N  Find next");
     println!("  Ctrl-R            Find & replace (y/n/a/q)");
     println!("  Ctrl-G            Go to line number");
-    println!("  Alt-M / F5        Toggle Markdown preview (also in Esc menu)");
+    println!("  Ctrl-P / F5       Toggle Markdown preview (also in Esc menu)");
     println!("  Alt-N             Toggle line numbers    Ctrl-L  Redraw");
     println!("  Ctrl-A / Home     Line start     Ctrl-E / End  Line end");
 }
@@ -389,7 +389,7 @@ impl EditorUi {
             draw_status_bar(out, rows.saturating_sub(1), cols, &left, &right);
             let _ = write!(
                 out,
-                "\x1b[{rows};1H\x1b[2K Esc / q / Alt-M / F5: Back to Editor   Up/Down/PgUp/PgDn: Scroll\x1b[?2026l"
+                "\x1b[{rows};1H\x1b[2K ^P / Esc / q / F5: Back to Editor   Up/Down/PgUp/PgDn: Scroll\x1b[?2026l"
             );
             let _ = out.flush();
             return;
@@ -445,7 +445,7 @@ impl EditorUi {
         } else if !self.status_msg.is_empty() {
             let _ = write!(out, " {}", self.status_msg);
         } else {
-            let guide = " Esc Menu  ^S Save  ^C Copy  ^X Cut  ^P Paste  ^U Undo  ^F Find  ^R Repl  ^G Goto";
+            let guide = " Esc Menu  ^S Save  ^C Copy  ^X Cut  ^V Paste  ^U Undo  ^F Find  ^R Repl  ^P MD";
             let truncated: String = guide.chars().take(cols).collect();
             let _ = write!(out, "{truncated}");
         }
@@ -651,12 +651,12 @@ impl EditorUi {
             "  Ctrl-Space        Toggle selection mark (for terminals without Shift+Arrows)",
             "  Ctrl-C            Copy selection (or current line)",
             "  Ctrl-X            Cut selection (or current line)",
-            "  Ctrl-P / Ctrl-V   Paste",
+            "  Ctrl-V            Paste",
             "  Ctrl-S            Save file",
             "  Ctrl-U            Undo",
             "  Ctrl-F / Ctrl-W   Find text            Ctrl-N  Find next",
             "  Ctrl-R            Find & replace       Ctrl-G  Go to line",
-            "  Alt-M / F5        Markdown preview     Alt-N   Toggle line numbers",
+            "  Ctrl-P / F5       Markdown preview     Alt-N   Toggle line numbers",
             "  Ctrl-A / Home     Line start           Ctrl-E / End  Line end",
             "  Ctrl-L            Redraw screen",
             "",
@@ -923,7 +923,9 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
         if ui.preview_mode {
             match key {
-                Key::Alt('m') | Key::F5 | Key::Char('q') | Key::Esc => ui.preview_mode = false,
+                Key::Ctrl(b'p') | Key::Alt('m') | Key::F5 | Key::Char('q') | Key::Esc => {
+                    ui.preview_mode = false
+                }
                 Key::Up | Key::Char('k') => {
                     ui.preview_scroll = ui.preview_scroll.saturating_sub(1);
                 }
@@ -1012,7 +1014,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     ui.status_msg = "Read-only buffer".to_string();
                 }
             },
-            Key::Ctrl(b'p') | Key::Ctrl(b'v') => {
+            Key::Ctrl(b'v') => {
                 if !ui.buf.paste() {
                     ui.status_msg = if ui.buf.readonly {
                         "Read-only buffer".to_string()
@@ -1028,7 +1030,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     ui.status_msg = "Nothing to undo".to_string();
                 }
             }
-            Key::Alt('m') | Key::F5 => {
+            Key::Ctrl(b'p') | Key::Alt('m') | Key::F5 => {
                 ui.preview_mode = true;
                 ui.preview_scroll = 0;
             }
