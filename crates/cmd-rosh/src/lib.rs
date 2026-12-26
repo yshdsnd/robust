@@ -378,4 +378,26 @@ mod tests {
         let (out, rc) = eval_capture(prog);
         assert_eq!((out.as_str(), rc), ("MATCHED:0:hello:ab42:tail", 0));
     }
+
+    #[test]
+    fn case_fallthrough_set_o_and_char_class() {
+        let prog = r#"
+            out=""
+            case "inet6 fe80::1" in
+            inet6[[:space:]]*)
+                out="v6"
+                ;&
+            *)
+                out="${out}+tunnel"
+                ;;
+            esac
+            set -o noglob
+            g="$-"
+            set +o noglob
+            echo "$out:$g"
+        "#;
+        let (out, rc) = eval_capture(prog);
+        assert_eq!(rc, 0);
+        assert!(out.starts_with("v6+tunnel:") && out.contains('f'), "got {out}");
+    }
 }
