@@ -352,50 +352,7 @@ fn expand_dollar(
             }
             // Command substitution $( ... )
             *i += 1;
-            let start = *i;
-            let mut depth = 1usize;
-            while *i < n && depth > 0 {
-                match chars[*i] {
-                    '\\' if *i + 1 < n => *i += 2,
-                    '\'' => {
-                        *i += 1;
-                        while *i < n && chars[*i] != '\'' {
-                            *i += 1;
-                        }
-                        if *i < n {
-                            *i += 1;
-                        }
-                    }
-                    '"' => {
-                        *i += 1;
-                        while *i < n && chars[*i] != '"' {
-                            if chars[*i] == '\\' && *i + 1 < n {
-                                *i += 2;
-                            } else {
-                                *i += 1;
-                            }
-                        }
-                        if *i < n {
-                            *i += 1;
-                        }
-                    }
-                    '(' => {
-                        depth += 1;
-                        *i += 1;
-                    }
-                    ')' => {
-                        depth -= 1;
-                        if depth > 0 {
-                            *i += 1;
-                        }
-                    }
-                    _ => *i += 1,
-                }
-            }
-            let cmd: String = chars[start..*i].iter().collect();
-            if *i < n && chars[*i] == ')' {
-                *i += 1;
-            }
+            let cmd = crate::ast::scan_cmd_subst_body(chars, i)?;
             sh.capture_command(&cmd)
         }
         '{' => {
