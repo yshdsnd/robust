@@ -32,14 +32,14 @@ fn usage() -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn compress_stream<R: io::Read, W: Write>(mut r: R, w: W, level: u32) -> io::Result<()> {
+pub fn compress_stream<R: io::Read, W: Write>(mut r: R, w: W, level: u32) -> io::Result<()> {
     let mut enc = BzEncoder::new(w, Compression::new(level));
     io::copy(&mut r, &mut enc)?;
     enc.finish()?;
     Ok(())
 }
 
-fn decompress_stream<R: io::Read, W: Write>(r: R, mut w: W) -> io::Result<()> {
+pub fn decompress_stream<R: io::Read, W: Write>(r: R, mut w: W) -> io::Result<()> {
     let mut dec = MultiBzDecoder::new(r);
     io::copy(&mut dec, &mut w)?;
     Ok(())

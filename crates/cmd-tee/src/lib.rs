@@ -4,7 +4,8 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use robust_core::{CmdResult, os_str_bytes};
+use robust_core::CmdResult;
+use robust_core::opt::{Opt, OptParser};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Options {
@@ -15,32 +16,22 @@ struct Options {
 
 fn parse_args(args: &[OsString]) -> Result<Options, ()> {
     let mut opts = Options::default();
-    let mut i = 0;
+    let mut parser = OptParser::new(args);
 
-    while i < args.len() {
-        let bytes = os_str_bytes(&args[i]);
-        if bytes.as_ref() == b"--" {
-            i += 1;
-            break;
-        }
-        if bytes.len() > 1 && bytes[0] == b'-' {
-            for &ch in &bytes[1..] {
-                match ch {
-                    b'a' => opts.append = true,
-                    b'i' => opts.ignore_sigint = true,
-                    other => {
-                        eprintln!("tee: illegal option -- {}", other as char);
-                        return Err(())
-                    }
-                }
+    loop {
+        match parser.next_opt("ai") {
+            Ok(Some(Opt::Short('a', _))) => opts.append = true,
+            Ok(Some(Opt::Short('i', _))) => opts.ignore_sigint = true,
+            Ok(None) => break,
+            Ok(_) => return Err(()),
+            Err(e) => {
+                e.print_err("tee");
+                return Err(());
             }
-            i += 1;
-        } else {
-            break;
         }
     }
 
-    opts.files = args[i..].to_vec();
+    opts.files = parser.rest().to_vec();
     Ok(opts)
 }
 

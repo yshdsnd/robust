@@ -1,6 +1,5 @@
 use std::ffi::OsString;
-use std::fs::File;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -18,11 +17,7 @@ fn current_date_header() -> String {
 }
 
 fn read_lines(path: &PathBuf) -> io::Result<Vec<String>> {
-    let reader: Box<dyn BufRead> = if path.as_os_str() == "-" {
-        Box::new(BufReader::new(io::stdin()))
-    } else {
-        Box::new(BufReader::new(File::open(path)?))
-    };
+    let reader = robust_core::io_util::open_buf_input(path)?;
     let mut out = Vec::new();
     for line in reader.lines() {
         out.push(line?);

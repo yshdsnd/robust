@@ -34,12 +34,12 @@ fn usage() -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn compress_stream<R: io::Read, W: Write>(r: R, mut w: W) -> Result<(), String> {
+pub fn compress_stream<R: io::Read, W: Write>(r: R, mut w: W) -> Result<(), String> {
     let mut br = BufReader::new(r);
     lzma_rs::xz_compress(&mut br, &mut w).map_err(|e| e.to_string())
 }
 
-fn decompress_stream<R: io::Read, W: Write>(r: R, mut w: W) -> Result<(), String> {
+pub fn decompress_stream<R: io::Read, W: Write>(r: R, mut w: W) -> Result<(), String> {
     let mut br = BufReader::new(r);
     lzma_rs::xz_decompress(&mut br, &mut w).map_err(|e| e.to_string())
 }

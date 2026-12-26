@@ -785,10 +785,10 @@ dependencies = [
 name = "cmd-tar"
 version = "0.1.0"
 dependencies = [
- "bzip2",
- "flate2",
- "lzma-rs",
- "ruzstd",
+ "cmd-bzip2",
+ "cmd-gzip",
+ "cmd-xz",
+ "cmd-zstd",
  "tar",
 ]
 
