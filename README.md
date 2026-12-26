@@ -106,6 +106,14 @@ Run `robust --list --long` for the complete list with categories, Capsicum statu
 - [docs/rosh-spec.md](docs/rosh-spec.md) — `rosh` shell specification
 - [docs/rustee-spec.md](docs/rustee-spec.md) — `rustee` minimal console editor specification (planned)
 
+## Future Roadmap
+
+- **`rustee`** — Minimal Pure-Rust console text editor inspired by FreeBSD `ee` (with Markdown preview)
+- **Linux & macOS support** — Cross-platform builds (including static `musl` on Linux) and CI testing
+- **Windows support** — Portable subset build for Windows environments
+- **Deeper compatibility testing** — FreeBSD ATF/Kyua test verification and edge-case refinement
+- **Modular feature bundles & new extensions** — Category-based builds (`robust-text`, `robust-archive`, etc.) and additional opt-in extensions
+
 ## License
 
 [BSD-2-Clause](https://opensource.org/license/bsd-2-clause)

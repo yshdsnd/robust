@@ -198,3 +198,18 @@
 | ✅ | `less` (`more`) | G2 | `/usr/src/usr.bin/less` | - | `termios`+`/dev/tty`+ANSI ページャ・`-N`/`-S`/`-i`/`-I`/`-F`/`-X`/`-E`/`-p`/`+N`・対話スクロール＆`/?` 正規表現検索＆ハイライト・`more` 統合 |
 | ✅ | `script` | G2 | `/usr/src/usr.bin/script` | - | POSIX PTY (`posix_openpt`+`fork`+`poll`) 録画・`-a`/`-f`/`-k`/`-q`/`-t`・終了コード透過 |
 | ✅ | `nc` | G2 | `/usr/src/usr.bin/nc` | - | TCP/UDP/UNIX ソケット・`-l`/`-k`/`-u`/`-U`/`-z`（ポートレンジ対応）/`-w`/`-4`/`-6`/`-N`/`-v` |
+
+---
+
+## 今後の拡張・ロードマップ（Future Ideas）
+
+初期ロードマップ（全 121 コマンド＋`rosh`＝163 アプレット）および FreeBSD 15.2 Jail フル置き換え稼働の達成を受け、今後の発展テーマとして以下をリストアップしています。
+
+| 状態 | テーマ | 概要 |
+| :---: | :--- | :--- |
+| ⬜ | **`rustee`** | FreeBSD `ee` のエッセンスを取り入れた超軽量コンソールテキストエディタ（Pure Rust・UTF-8 全角対応・Markdown プレビュー）。詳細は [rustee-spec.md](rustee-spec.md)。 |
+| ⬜ | **Linux / macOS 対応** | Linux（`musl` 静的リンク含む）および macOS 上でのビルド・テスト整備と、FreeBSD 固有 API（`kinfo_proc`, `chflags`, Capsicum 等）のクロスプラットフォーム抽象化・feature 切り替え。 |
+| ⬜ | **Windows 対応** | ポータブル層（グループ 1）を中心とした Windows ネイティブ対応・UNIX 固有クレートの条件付き除外によるクロスプラットフォーム展開。 |
+| ⬜ | **さらなる互換性チェック** | FreeBSD ATF / Kyua テストスイートや実機 Jail 運用を通じたエッジケース検証・エラーメッセージや終了コードのさらなる厳密化。 |
+| ⬜ | **カテゴリ別分割ビルド** | `robust-text` / `robust-fileutils` / `robust-archive` などの Cargo Feature グループ定義と部分インストール対応。 |
+| ⬜ | **便利な独自拡張の追加** | `--parallel`（並列化）や日常運用の中で思いついた便利なロングオプション拡張の随時追加。 |
