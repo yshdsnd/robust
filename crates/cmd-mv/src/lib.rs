@@ -91,26 +91,9 @@ fn set_times(dst: &Path, meta: &Metadata, follow: bool) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "freebsd")]
 fn copy_flags(dst: &Path, meta: &Metadata, is_symlink: bool) {
-    use std::os::freebsd::fs::MetadataExt as FreeBsdMetadataExt;
-    let flags = meta.st_flags();
-    if flags == 0 {
-        return;
-    }
-    if let Ok(c) = c_path(dst) {
-        unsafe {
-            if is_symlink {
-                libc::lchflags(c.as_ptr(), flags as libc::c_ulong);
-            } else {
-                libc::chflags(c.as_ptr(), flags as libc::c_ulong);
-            }
-        }
-    }
+    let _ = robust_core::flags::copy_file_flags(dst, meta, is_symlink);
 }
-
-#[cfg(not(target_os = "freebsd"))]
-fn copy_flags(_dst: &Path, _meta: &Metadata, _is_symlink: bool) {}
 
 fn preserve_metadata(dst: &Path, src_meta: &Metadata, is_symlink: bool) {
     if let Ok(c) = c_path(dst) {

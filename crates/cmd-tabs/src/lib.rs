@@ -67,14 +67,7 @@ fn parse_tab_list(arg: &str) -> Result<Vec<usize>, String> {
 }
 
 fn tty_width() -> usize {
-    let mut ws: libc::winsize = unsafe { std::mem::zeroed() };
-    if unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) } != -1
-        && ws.ws_col > 0
-    {
-        ws.ws_col as usize
-    } else {
-        80
-    }
+    robust_core::term::stdout_cols(false, 80)
 }
 
 pub fn run(args: &[OsString]) -> CmdResult {

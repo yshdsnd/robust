@@ -58,21 +58,7 @@ fn format_start_time(sec: i64) -> String {
     if sec <= 0 {
         return "-".to_string();
     }
-    let t = sec as libc::time_t;
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
-        return "-".to_string();
-    }
-    let mut buf = [0u8; 32];
-    let n = unsafe {
-        libc::strftime(
-            buf.as_mut_ptr() as *mut libc::c_char,
-            buf.len(),
-            c"%H:%M".as_ptr(),
-            &tm,
-        )
-    };
-    String::from_utf8_lossy(&buf[..n]).into_owned()
+    robust_core::time::format_local(sec, "%H:%M").unwrap_or_else(|| "-".to_string())
 }
 
 fn default_col_meta(key: &str) -> Option<(&'static str, bool)> {

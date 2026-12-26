@@ -1,4 +1,4 @@
-use std::ffi::{CString, OsString};
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -13,22 +13,8 @@ fn usage() -> ExitCode {
 }
 
 fn current_date_header() -> String {
-    let now = unsafe { libc::time(std::ptr::null_mut()) };
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    unsafe {
-        libc::localtime_r(&now, &mut tm);
-    }
-    let c_fmt = CString::new("%b %e %H:%M %Y").unwrap();
-    let mut buf = [0u8; 128];
-    let n = unsafe {
-        libc::strftime(
-            buf.as_mut_ptr() as *mut libc::c_char,
-            buf.len(),
-            c_fmt.as_ptr(),
-            &tm,
-        )
-    };
-    String::from_utf8_lossy(&buf[..n]).into_owned()
+    let now = robust_core::time::now_epoch_secs();
+    robust_core::time::format_local(now, "%b %e %H:%M %Y").unwrap_or_default()
 }
 
 fn read_lines(path: &PathBuf) -> io::Result<Vec<String>> {
