@@ -286,6 +286,23 @@ pub fn run(args: &[OsString]) -> ExitCode {
             continue;
         }
 
+        // Positional numeric PID argument (e.g., `ps 8037`, `ps -u 1 2`)
+        if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) {
+            match s.parse::<i32>() {
+                Ok(pid) => {
+                    all_users = true;
+                    all_no_tty = true;
+                    pid_filter.get_or_insert_with(HashSet::new).insert(pid);
+                    i += 1;
+                    continue;
+                }
+                Err(_) => {
+                    eprintln!("ps: process id too large: {s}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+
         // BSD style options without leading '-' as first argument (e.g., `ps aux`, `ps ax`)
         let is_bsd_first = i == 0 && !s.starts_with('-') && !s.is_empty();
         if s.starts_with('-') || is_bsd_first {
@@ -332,7 +349,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                                 Ok(set) => {
                                     all_users = true;
                                     all_no_tty = true;
-                                    pid_filter = Some(set);
+                                    pid_filter.get_or_insert_with(HashSet::new).extend(set);
                                 }
                                 Err(e) => {
                                     eprintln!("ps: {e}");
@@ -526,7 +543,11 @@ pub fn run(args: &[OsString]) -> ExitCode {
         println!("{line}");
     }
 
-    ExitCode::SUCCESS
+    if rows.is_empty() {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }
 
 #[cfg(test)]
@@ -539,5 +560,13 @@ mod tests {
         assert_eq!(cols.len(), 2);
         assert_eq!(cols[0].header, "PROC");
         assert_eq!(cols[1].header, "");
+    }
+
+    #[test]
+    fn positional_pid_argument_works() {
+        let my_pid = std::process::id().to_string();
+        assert_eq!(run(&[OsString::from(&my_pid)]), ExitCode::SUCCESS);
+        // Non-existent PID should return exit code 1 (FreeBSD ps compatibility)
+        assert_eq!(run(&[OsString::from("99999999")]), ExitCode::FAILURE);
     }
 }
