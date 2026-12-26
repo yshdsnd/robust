@@ -10,8 +10,26 @@ use flate2::read::MultiGzDecoder;
 use flate2::write::GzEncoder;
 use robust_core::enter_sandbox;
 
+fn print_help() {
+    println!("usage: gzip [-123456789cdfhknNqtVv] [file ...]");
+    println!();
+    println!("  -c, --stdout      write on standard output, keep original files unchanged");
+    println!("  -d, --decompress  decompress");
+    println!("  -f, --force       force overwrite of output file");
+    println!("  -h, --help        give this help");
+    println!("  -k, --keep        keep (don't delete) input files");
+    println!("  -n, --no-name     do not save or restore the original name and timestamp");
+    println!("  -N, --name        save or restore the original name and timestamp");
+    println!("  -q, --quiet       suppress all warnings");
+    println!("  -t, --test        test compressed file integrity");
+    println!("  -v, --verbose     verbose mode");
+    println!("  -V, --version     display version number");
+    println!("  -1, --fast        compress faster");
+    println!("  -9, --best        compress better");
+}
+
 fn usage() -> ExitCode {
-    eprintln!("usage: gzip [-123456789cdfhktv] [file ...]");
+    eprintln!("usage: gzip [-123456789cdfhknNqtVv] [file ...]");
     ExitCode::FAILURE
 }
 
@@ -46,23 +64,61 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                 parsing = false;
                 continue;
             }
+            if b.starts_with(b"--") {
+                let s = arg.to_string_lossy();
+                match s.as_ref() {
+                    "--stdout" | "--to-stdout" => to_stdout = true,
+                    "--decompress" | "--uncompress" => decompress = true,
+                    "--force" => force = true,
+                    "--keep" => keep = true,
+                    "--test" => {
+                        test_only = true;
+                        decompress = true;
+                    }
+                    "--verbose" => verbose = true,
+                    "--quiet" | "--no-name" | "--name" => {}
+                    "--fast" => level = 1,
+                    "--best" => level = 9,
+                    "--help" => {
+                        print_help();
+                        return ExitCode::SUCCESS;
+                    }
+                    "--version" => {
+                        println!("gzip (ROBUST) {}", env!("CARGO_PKG_VERSION"));
+                        return ExitCode::SUCCESS;
+                    }
+                    other => {
+                        eprintln!("gzip: unrecognized option '{other}'");
+                        return usage();
+                    }
+                }
+                continue;
+            }
             if b.len() > 1 && b[0] == b'-' {
                 for &ch in &b[1..] {
                     match ch {
                         b'c' => to_stdout = true,
                         b'd' => decompress = true,
                         b'f' => force = true,
+                        b'h' => {
+                            print_help();
+                            return ExitCode::SUCCESS;
+                        }
                         b'k' => keep = true,
                         b't' => {
                             test_only = true;
                             decompress = true;
                         }
                         b'v' => verbose = true,
+                        b'V' => {
+                            println!("gzip (ROBUST) {}", env!("CARGO_PKG_VERSION"));
+                            return ExitCode::SUCCESS;
+                        }
                         b'q' | b'n' | b'N' => {}
                         b'1'..=b'9' => level = (ch - b'0') as u32,
                         other => {
                             eprintln!("gzip: illegal option -- {}", other as char);
-                            return usage()
+                            return usage();
                         }
                     }
                 }

@@ -7,8 +7,30 @@ use std::process::ExitCode;
 
 use robust_core::enter_sandbox;
 
+fn print_help() {
+    println!("Usage: xz [OPTION]... [FILE]...");
+    println!("Compress or decompress FILEs in the .xz format.");
+    println!();
+    println!("  -z, --compress      force compression");
+    println!("  -d, --decompress    force decompression");
+    println!("  -t, --test          test compressed file integrity");
+    println!("  -k, --keep          keep (don't delete) input files");
+    println!("  -f, --force         force overwrite of output file");
+    println!("  -c, --stdout        write to standard output and don't delete input files");
+    println!("  -0 ... -9           compression preset; default is 6");
+    println!("  -e, --extreme       try to improve compression ratio");
+    println!("  -T, --threads=NUM   use at most NUM threads (accepted for compatibility)");
+    println!("  -q, --quiet         suppress warnings");
+    println!("  -v, --verbose       be verbose");
+    println!("  -h, --help          display this short help and exit");
+    println!("  -H, --long-help     display the help and exit");
+    println!("  -V, --version       display the version number and exit");
+    println!();
+    println!("With no FILE, or when FILE is -, read standard input.");
+}
+
 fn usage() -> ExitCode {
-    eprintln!("usage: xz [-0123456789cdfkqtvy] [file ...]");
+    eprintln!("Try 'xz --help' for more information.");
     ExitCode::FAILURE
 }
 
@@ -29,21 +51,66 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
     let mut keep = false;
     let mut test_only = false;
     let mut verbose = false;
+    let mut quiet = false;
     let mut files: Vec<PathBuf> = Vec::new();
 
+    let mut i = 0;
     let mut parsing = true;
-    for arg in args {
+    while i < args.len() {
+        let arg = &args[i];
         if parsing {
             let b = arg.as_bytes();
             if b == b"--" {
                 parsing = false;
+                i += 1;
+                continue;
+            }
+            if b.starts_with(b"--") {
+                let s = arg.to_string_lossy();
+                match s.as_ref() {
+                    "--compress" => decompress = false,
+                    "--decompress" | "--uncompress" => decompress = true,
+                    "--test" => {
+                        test_only = true;
+                        decompress = true;
+                    }
+                    "--keep" => keep = true,
+                    "--force" => force = true,
+                    "--stdout" | "--to-stdout" => to_stdout = true,
+                    "--extreme" => {}
+                    "--quiet" => quiet = true,
+                    "--verbose" => verbose = true,
+                    "--help" | "--long-help" => {
+                        print_help();
+                        return ExitCode::SUCCESS;
+                    }
+                    "--version" => {
+                        println!("xz (ROBUST) {}", env!("CARGO_PKG_VERSION"));
+                        return ExitCode::SUCCESS;
+                    }
+                    "--threads" => {
+                        i += 1;
+                        if i >= args.len() {
+                            eprintln!("xz: option '--threads' requires an argument");
+                            return usage();
+                        }
+                    }
+                    other if other.starts_with("--threads=") => {}
+                    other => {
+                        eprintln!("xz: unrecognized option '{other}'");
+                        return usage();
+                    }
+                }
+                i += 1;
                 continue;
             }
             if b.len() > 1 && b[0] == b'-' {
-                for &ch in &b[1..] {
-                    match ch {
+                let mut j = 1;
+                while j < b.len() {
+                    match b[j] {
                         b'c' => to_stdout = true,
                         b'd' => decompress = true,
+                        b'z' => decompress = false,
                         b'f' => force = true,
                         b'k' => keep = true,
                         b't' => {
@@ -51,18 +118,41 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                             decompress = true;
                         }
                         b'v' => verbose = true,
-                        b'q' | b'z' | b'e' | b'0'..=b'9' => {}
+                        b'q' => quiet = true,
+                        b'h' | b'H' => {
+                            print_help();
+                            return ExitCode::SUCCESS;
+                        }
+                        b'V' => {
+                            println!("xz (ROBUST) {}", env!("CARGO_PKG_VERSION"));
+                            return ExitCode::SUCCESS;
+                        }
+                        b'T' => {
+                            if j + 1 < b.len() {
+                                break;
+                            }
+                            i += 1;
+                            if i >= args.len() {
+                                eprintln!("xz: option requires an argument -- T");
+                                return usage();
+                            }
+                            break;
+                        }
+                        b'e' | b'0'..=b'9' => {}
                         other => {
                             eprintln!("xz: illegal option -- {}", other as char);
-                            return usage()
+                            return usage();
                         }
                     }
+                    j += 1;
                 }
+                i += 1;
                 continue;
             }
             parsing = false;
         }
         files.push(PathBuf::from(arg));
+        i += 1;
     }
 
     if files.is_empty() {
@@ -79,7 +169,9 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
         return match res {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("xz: {e}");
+                if !quiet {
+                    eprintln!("xz: {e}");
+                }
                 ExitCode::FAILURE
             }
         };
@@ -87,6 +179,24 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
 
     let mut had_err = false;
     for path in &files {
+        if path.as_os_str() == "-" {
+            let stdin = io::stdin();
+            let stdout = io::stdout();
+            let res = if test_only {
+                decompress_stream(stdin.lock(), io::sink())
+            } else if decompress {
+                decompress_stream(stdin.lock(), stdout.lock())
+            } else {
+                compress_stream(stdin.lock(), stdout.lock())
+            };
+            if let Err(e) = res {
+                if !quiet {
+                    eprintln!("xz: (stdin): {e}");
+                }
+                had_err = true;
+            }
+            continue;
+        }
         let src = match File::open(path) {
             Ok(f) => f,
             Err(e) => {
