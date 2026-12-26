@@ -168,14 +168,7 @@ fn resolve_gid(spec: &str) -> Result<u32, String> {
 }
 
 fn glob_match(pattern: &str, text: &str, ignore_case: bool) -> bool {
-    let Ok(c_pat) = CString::new(pattern) else {
-        return false;
-    };
-    let Ok(c_txt) = CString::new(text) else {
-        return false;
-    };
-    let flags = if ignore_case { libc::FNM_CASEFOLD } else { 0 };
-    unsafe { libc::fnmatch(c_pat.as_ptr(), c_txt.as_ptr(), flags) == 0 }
+    robust_core::glob::glob_match_ci(pattern, text, ignore_case)
 }
 
 struct Parser<'a> {

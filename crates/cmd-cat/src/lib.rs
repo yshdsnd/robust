@@ -4,17 +4,10 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+pub use robust_core::color::ColorMode;
 use robust_core::{CmdResult, stdout_is_tty};
 
 const SUPPORTED_FLAGS: &str = "belnstuvAET";
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum ColorMode {
-    #[default]
-    Never,
-    Auto,
-    Always,
-}
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct CatOptions {

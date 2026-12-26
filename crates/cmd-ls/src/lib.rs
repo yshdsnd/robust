@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use robust_core::color::ColorMode;
 use robust_core::{init_locale_time, json_quote, stdout_is_tty};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,13 +33,6 @@ enum TimeField {
     Atime, // -u
     Ctime, // -c
     Btime, // -U
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ColorMode {
-    Never,
-    Auto,
-    Always,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

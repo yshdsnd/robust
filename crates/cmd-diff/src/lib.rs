@@ -6,6 +6,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use robust_core::color::ColorMode;
 use robust_core::{json_quote, stdout_is_tty};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,13 +14,6 @@ enum DiffFormat {
     Normal,
     Unified(usize),
     Context(usize),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ColorMode {
-    Never,
-    Auto,
-    Always,
 }
 
 struct Options {

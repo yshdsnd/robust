@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::ffi::{CString, OsString};
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -7,20 +7,15 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use regex::{Regex, RegexBuilder};
-use robust_core::{enter_sandbox, json_quote, stdout_is_tty};
+use robust_core::color::ColorMode;
+use robust_core::glob::glob_match;
+use robust_core::{bre_to_ere, enter_sandbox, json_quote, stdout_is_tty};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchMode {
     Bre,
     Ere,
     Fixed,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ColorMode {
-    Never,
-    Auto,
-    Always,
 }
 
 struct Options {
@@ -65,61 +60,6 @@ fn print_help(prog: &str) {
     println!("  --help                       Display this help message");
 }
 
-/// Convert POSIX BRE pattern into ERE compatible with Rust `regex`.
-pub fn bre_to_ere(pat: &str) -> String {
-    let chars: Vec<char> = pat.chars().collect();
-    let mut out = String::with_capacity(pat.len() + 8);
-    let mut i = 0;
-    let mut in_bracket = false;
-
-    while i < chars.len() {
-        let c = chars[i];
-        if in_bracket {
-            out.push(c);
-            if c == '\\' && i + 1 < chars.len() {
-                i += 1;
-                out.push(chars[i]);
-            } else if c == ']' {
-                in_bracket = false;
-            }
-            i += 1;
-            continue;
-        }
-        match c {
-            '[' => {
-                in_bracket = true;
-                out.push('[');
-                if i + 1 < chars.len() && chars[i + 1] == '^' {
-                    i += 1;
-                    out.push('^');
-                }
-                if i + 1 < chars.len() && chars[i + 1] == ']' {
-                    i += 1;
-                    out.push(']');
-                }
-            }
-            '\\' if i + 1 < chars.len() => {
-                let next = chars[i + 1];
-                match next {
-                    '(' | ')' | '{' | '}' | '+' | '?' | '|' => out.push(next),
-                    _ => {
-                        out.push('\\');
-                        out.push(next);
-                    }
-                }
-                i += 1;
-            }
-            '(' | ')' | '{' | '}' | '+' | '?' | '|' => {
-                out.push('\\');
-                out.push(c);
-            }
-            _ => out.push(c),
-        }
-        i += 1;
-    }
-    out
-}
-
 fn build_regex(patterns: &[String], opts: &Options) -> Result<Regex, String> {
     let mut parts = Vec::with_capacity(patterns.len());
     for p in patterns {
@@ -145,17 +85,7 @@ fn build_regex(patterns: &[String], opts: &Options) -> Result<Regex, String> {
 }
 
 fn fnmatch_any(name: &str, patterns: &[String]) -> bool {
-    let Ok(c_name) = CString::new(name) else {
-        return false;
-    };
-    for pat in patterns {
-        if let Ok(c_pat) = CString::new(pat.as_str()) {
-            if unsafe { libc::fnmatch(c_pat.as_ptr(), c_name.as_ptr(), 0) } == 0 {
-                return true;
-            }
-        }
-    }
-    false
+    patterns.iter().any(|pat| glob_match(pat, name))
 }
 
 fn format_colored(line: &str, re: &Regex, color: bool) -> String {
