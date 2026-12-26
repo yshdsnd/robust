@@ -138,6 +138,9 @@ fn match_bracket(p: &[char], ch: char) -> Option<(bool, usize)> {
 
 /// Expand a single word to a single string (no field splitting / globbing — used for assignments, redirs, case).
 pub fn expand_word_nosplit(word: &str, sh: &mut Shell) -> Result<String, String> {
+    if let Some(eq) = expand_equals(word, sh)? {
+        return Ok(eq);
+    }
     let word = expand_tilde(word, sh);
     let pieces = expand_word_pieces(&word, sh)?;
     Ok(pieces.into_iter().map(|(s, _, _)| s).collect())
@@ -150,6 +153,10 @@ pub fn expand_words(words: &[String], sh: &mut Shell) -> Result<Vec<String>, Str
         // Special handling for "$@" when quoted
         if w == "\"$@\"" {
             out.extend(sh.positional.iter().cloned());
+            continue;
+        }
+        if let Some(eq) = expand_equals(w, sh)? {
+            out.push(eq);
             continue;
         }
         let tilde_w = expand_tilde(w, sh);
@@ -203,6 +210,33 @@ pub fn expand_heredoc(body: &str, sh: &mut Shell) -> Result<String, String> {
         }
     }
     Ok(out)
+}
+
+fn expand_equals(word: &str, sh: &Shell) -> Result<Option<String>, String> {
+    if sh.posix_sh_mode && !sh.interactive {
+        return Ok(None);
+    }
+    let Some(cmd) = word.strip_prefix('=') else {
+        return Ok(None);
+    };
+    if cmd.is_empty() {
+        return Ok(None);
+    }
+    let mut chars = cmd.chars();
+    let first_ok = chars
+        .next()
+        .map(|c| c.is_ascii_alphanumeric() || c == '_')
+        .unwrap_or(false);
+    if !first_ok
+        || !chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+'))
+    {
+        return Ok(None);
+    }
+    if let Some(path) = sh.find_in_path(cmd) {
+        Ok(Some(path.to_string_lossy().into_owned()))
+    } else {
+        Err(format!("{cmd} not found"))
+    }
 }
 
 fn expand_tilde(word: &str, sh: &Shell) -> String {

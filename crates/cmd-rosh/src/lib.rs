@@ -459,4 +459,25 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn zsh_equals_expansion() {
+        let prog = r#"
+            echo =sh
+            echo \=sh '=sh' "=sh" = ==
+            p==sh
+            echo "$p"
+        "#;
+        let (out, rc) = eval_capture(prog);
+        assert_eq!(rc, 0);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 3, "got {lines:?}");
+        assert!(lines[0].ends_with("/sh"), "expected path to sh, got {}", lines[0]);
+        assert_eq!(lines[1], "=sh =sh =sh = ==");
+        assert_eq!(lines[2], lines[0]);
+
+        // Non-existent command returns error
+        let (_, rc_err) = eval_capture("echo =definitely_no_such_cmd_rosh_999");
+        assert_ne!(rc_err, 0);
+    }
 }
