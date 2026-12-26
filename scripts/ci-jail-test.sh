@@ -79,9 +79,9 @@ echo "==> Replaced $REPLACED binaries (including /bin/sh) with /usr/local/bin/ro
 # Mount devfs for the Jail
 mount -t devfs devfs "$JAIL_ROOT/dev"
 
-# Copy smoke-test script into the Jail
-cp "$SMOKE_SCRIPT" "$JAIL_ROOT/tmp/smoke-test.sh"
-chmod 0755 "$JAIL_ROOT/tmp/smoke-test.sh"
+# Copy smoke-test script into the Jail (/root so /etc/rc.d/cleartmp does not purge it)
+cp "$SMOKE_SCRIPT" "$JAIL_ROOT/root/smoke-test.sh"
+chmod 0755 "$JAIL_ROOT/root/smoke-test.sh"
 
 echo "==> Starting Jail '$JAIL_NAME'"
 jail -c name="$JAIL_NAME" path="$JAIL_ROOT" host.hostname="robust-ci-jail" persist
@@ -95,9 +95,9 @@ jexec "$JAIL_NAME" /bin/sh /etc/rc
 echo "==> Testing sysrc and service inside Jail"
 jexec "$JAIL_NAME" /usr/sbin/sysrc hostname
 jexec "$JAIL_NAME" /usr/sbin/service -l >/dev/null
-jexec "$JAIL_NAME" /usr/sbin/service cleanvar status || true
+jexec "$JAIL_NAME" /usr/sbin/service cleanvar rcvar
 
 echo "==> Running full smoke-test.sh INSIDE the replaced Jail (via ROBUST /bin/sh)"
-jexec "$JAIL_NAME" /bin/sh /tmp/smoke-test.sh /usr/local/bin/robust
+jexec "$JAIL_NAME" /bin/sh /root/smoke-test.sh /usr/local/bin/robust
 
 echo "==> FreeBSD Jail replacement integration test PASSED!"
