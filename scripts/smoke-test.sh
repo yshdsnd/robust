@@ -131,7 +131,7 @@ assert_eq "unexpand" "$(printf '    x\n' | unexpand -t 4 | od -An -tx1 | tr -d '
 assert_eq "fold" "$(printf 'abcdef\n' | fold -w 3 | tr '\n' ',')" "abc,def,"
 assert_eq "fmt" "$(printf 'a\nb\nc\n' | fmt -w 20)" "a b c"
 assert_eq "colrm" "$(printf 'abcdef\n' | colrm 2 4)" "aef"
-assert_eq "col" "$(printf 'a\x08b\n' | col -b)" "b"
+assert_eq "col" "$(printf 'a\010b\n' | col -b)" "b"
 printf '1 a\n2 b\n' > j1.txt
 printf '1 X\n2 Y\n' > j2.txt
 assert_eq "join" "$(join j1.txt j2.txt | head -n 1)" "1 a X"
