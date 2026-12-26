@@ -250,6 +250,12 @@ assert_contains "bsddialog --version" "$(bsddialog --version)" "ROBUST bsddialog
 assert_contains "bsddialog --help" "$(bsddialog --help)" "--menu"
 assert_contains "bsddialog --print-maxsize" "$(bsddialog --print-maxsize)" "MaxSize:"
 assert_contains "dialog --version" "$(dialog --version)" "ROBUST bsddialog"
+assert_ok "clear" clear
+assert_contains "uptime" "$(uptime)" "load averages:"
+assert_contains "uptime --json" "$(uptime --json)" '"load_averages"'
+assert_eq "envsubst" "$(FOO=bar BAZ=qux sh -c 'printf "\$FOO-\${BAZ}" | envsubst')" "bar-qux"
+assert_contains "watch --help" "$(watch --help)" "--interval"
+assert_contains "unzip --help" "$(unzip --help)" "Shift_JIS"
 assert_eq "rosh alias" "$(rosh -c 'alias g="echo OK"; g')" "OK"
 assert_eq "rosh =cmd" "$(rosh -c 'p==sh; [ -x "$p" ] && echo FOUND')" "FOUND"
 assert_eq "rosh case ;&" "$(rosh -c 'o=""; case a in a) o=1 ;& *) o="${o}2" ;; esac; echo "$o"')" "12"

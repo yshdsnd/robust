@@ -24,13 +24,13 @@ When invoked directly as `robust`, the driver provides built-in management and i
 
 ## 2. Structured JSON Output (`--json`)
 
-Available on **33 applets** for machine-readable output without external dependencies:
+Available on **34 applets** for machine-readable output without external dependencies:
 
 | Commands | Description & Example |
 | :--- | :--- |
 | `ls`, `stat`, `du`, `df`, `find` | File listings, metadata, disk usage, filesystem mounts, and search results (`ls -la --json`, `df -h --json`, `find /etc -name '*.conf' --json`) |
 | `ps`, `pgrep`, `printenv` | Process tables, matching PIDs, and environment variables (`ps aux --json`, `pgrep -l sshd --json`, `printenv --json`) |
-| `uname`, `hostname`, `nproc`, `id`, `date` | Kernel/host/CPU/identity/timestamp metadata (`uname -a --json`, `id --json`, `date --json`) |
+| `uname`, `uptime`, `hostname`, `nproc`, `id`, `date` | Kernel/uptime/loadavg/host/CPU/identity/timestamp metadata (`uname -a --json`, `uptime --json`, `id --json`, `date --json`) |
 | `wc`, `uniq`, `grep`, `egrep`, `fgrep`, `diff`, `tsort` | Line/word/byte counts, frequency counts, match objects, diff hunks, and topological sort + cycle reports (`wc --json *.rs`, `grep --json TODO src/`, `diff -u --json a b`) |
 | `md5`, `md5sum`, `sha1`, `sha1sum`, `sha224`, `sha224sum`, `sha256`, `sha256sum`, `sha384`, `sha384sum`, `sha512`, `sha512sum` | Digest results as JSON array (`sha256 --json file.tar.gz`) |
 | `which` | Command resolution results (`which --json ls sed`) |
@@ -62,6 +62,10 @@ Available on **33 applets** for machine-readable output without external depende
 | `which` | `--resolve`, `--json` | Resolves symlinks and displays the canonical target path alongside the match (`which --resolve ls`). |
 | `realpath` | `--relative-to=<dir>` | Computes the relative path from `<dir>` (`realpath --relative-to=/etc /var/log/messages`). |
 | `sleep` | `--until <HH:MM\|ISO8601>` | Sleeps until a specific wall-clock time (e.g. `sleep --until 08:30` or `sleep --until 2026-12-26T15:00:00`). |
+| `unzip` | `-O`, `--encoding <enc>` | Automatically decodes non-UTF-8 Windows Shift_JIS (CP932) filenames to UTF-8 during listing/extraction (or uses an explicitly specified charset via `-O`), with built-in Zip Slip protection. |
+| `watch` | `-n`, `-d`, `-t`, `-e`, `-g`, `-x` | Runs a command periodically in a flicker-free alternate screen with optional diff highlighting (`-d`). |
+| `envsubst` | `-v`, `--variables` | Substitutes `$VAR` / `${VAR}` from environment variables with optional variable filter list. |
+| `clear` | `-x` | Clears the terminal screen (`-x` preserves scrollback buffer). |
 
 > Note: `--color` on `ls`, `grep`/`egrep`/`fgrep`, and `diff` is part of FreeBSD's standard options and is supported natively as standard behavior.
 

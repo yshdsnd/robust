@@ -1,0 +1,13 @@
+[package]
+name = "cmd-envsubst"
+version = "0.2.0"
+edition.workspace = true
+license.workspace = true
+description = "ROBUST GNU gettext-compatible envsubst utility"
+
+[[bin]]
+name = "envsubst"
+path = "src/main.rs"
+
+[dependencies]
+robust-core = { path = "../robust-core" }

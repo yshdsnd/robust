@@ -115,6 +115,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("chown", "file", false, &[]),
     #[cfg(feature = "cksum")]
     applet("cksum", "hash", true, &[]),
+    #[cfg(feature = "clear")]
+    applet("clear", "system", true, &[]),
     #[cfg(feature = "cmp")]
     applet("cmp", "file", true, &[]),
     #[cfg(feature = "col")]
@@ -162,6 +164,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("egrep", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "env")]
     applet("env", "process", false, &[]),
+    #[cfg(feature = "envsubst")]
+    applet("envsubst", "text", true, &[]),
     #[cfg(feature = "expand")]
     applet("expand", "text", true, EXT_UNICODE_HELP),
     #[cfg(feature = "expr")]
@@ -389,8 +393,12 @@ const APPLETS: &[AppletInfo] = &[
     applet("unvis", "encode", true, &[]),
     #[cfg(feature = "xz")]
     applet("unxz", "archive", true, &[]),
+    #[cfg(feature = "unzip")]
+    applet("unzip", "archive", false, &["--encoding", "--help"]),
     #[cfg(feature = "zstd")]
     applet("unzstd", "archive", true, &[]),
+    #[cfg(feature = "uptime")]
+    applet("uptime", "system", false, EXT_JSON_HELP),
     #[cfg(feature = "bintrans")]
     applet("uudecode", "encode", true, &[]),
     #[cfg(feature = "bintrans")]
@@ -399,6 +407,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("uuidgen", "misc", false, &[]),
     #[cfg(feature = "vis")]
     applet("vis", "encode", true, &[]),
+    #[cfg(feature = "watch")]
+    applet("watch", "process", false, &[]),
     #[cfg(feature = "wc")]
     applet("wc", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "which")]
@@ -485,6 +495,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "chown" => Some(cmd_chown::run(args)),
         #[cfg(feature = "cksum")]
         "cksum" => Some(cmd_cksum::run(args)),
+        #[cfg(feature = "clear")]
+        "clear" => Some(cmd_clear::run(args)),
         #[cfg(feature = "cmp")]
         "cmp" => Some(cmd_cmp::run(args)),
         #[cfg(feature = "col")]
@@ -525,6 +537,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "egrep" => Some(cmd_grep::run_egrep(args)),
         #[cfg(feature = "env")]
         "env" => Some(cmd_env::run(args)),
+        #[cfg(feature = "envsubst")]
+        "envsubst" => Some(cmd_envsubst::run(args)),
         #[cfg(feature = "expand")]
         "expand" => Some(cmd_expand::run(args)),
         #[cfg(feature = "expr")]
@@ -753,8 +767,12 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "unvis" => Some(cmd_vis::run_unvis(args)),
         #[cfg(feature = "xz")]
         "unxz" => Some(cmd_xz::run_unxz(args)),
+        #[cfg(feature = "unzip")]
+        "unzip" => Some(cmd_unzip::run(args)),
         #[cfg(feature = "zstd")]
         "unzstd" => Some(cmd_zstd::run_unzstd(args)),
+        #[cfg(feature = "uptime")]
+        "uptime" => Some(cmd_uptime::run(args)),
         #[cfg(feature = "bintrans")]
         "uudecode" => Some(cmd_bintrans::run_uudecode(args, false)),
         #[cfg(feature = "bintrans")]
@@ -763,6 +781,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "uuidgen" => Some(cmd_uuidgen::run(args)),
         #[cfg(feature = "vis")]
         "vis" => Some(cmd_vis::run_vis(args)),
+        #[cfg(feature = "watch")]
+        "watch" => Some(cmd_watch::run(args)),
         #[cfg(feature = "wc")]
         "wc" => Some(cmd_wc::run(args)),
         #[cfg(feature = "which")]
