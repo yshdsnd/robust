@@ -93,6 +93,34 @@ fn match_bracket(p: &[char], ch: char) -> Option<(bool, usize)> {
         if p[i] == ']' && i > start {
             return Some((if neg { !matched } else { matched }, i + 1));
         }
+        // POSIX character class [:class:]
+        if p[i] == '[' && i + 1 < p.len() && p[i + 1] == ':' {
+            if let Some(end_rel) = (i + 2..p.len().saturating_sub(1))
+                .find(|&k| p[k] == ':' && p[k + 1] == ']')
+            {
+                let cname: String = p[i + 2..end_rel].iter().collect();
+                let hit = match cname.as_str() {
+                    "space" => ch.is_whitespace(),
+                    "blank" => ch == ' ' || ch == '\t',
+                    "digit" => ch.is_ascii_digit(),
+                    "alpha" => ch.is_ascii_alphabetic(),
+                    "alnum" => ch.is_ascii_alphanumeric(),
+                    "upper" => ch.is_ascii_uppercase(),
+                    "lower" => ch.is_ascii_lowercase(),
+                    "xdigit" => ch.is_ascii_hexdigit(),
+                    "punct" => ch.is_ascii_punctuation(),
+                    "cntrl" => ch.is_ascii_control(),
+                    "graph" => ch.is_ascii_graphic(),
+                    "print" => ch.is_ascii_graphic() || ch == ' ',
+                    _ => false,
+                };
+                if hit {
+                    matched = true;
+                }
+                i = end_rel + 2;
+                continue;
+            }
+        }
         if i + 2 < p.len() && p[i + 1] == '-' && p[i + 2] != ']' {
             if ch >= p[i] && ch <= p[i + 2] {
                 matched = true;

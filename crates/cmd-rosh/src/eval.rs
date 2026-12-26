@@ -707,20 +707,35 @@ impl Shell {
             Command::Case { word, arms, redirs } => {
                 let _guard = self.apply_redirs_guarded(redirs)?;
                 let target = expand_word_nosplit(word, self)?;
-                for (pats, body) in arms {
-                    let mut matched = false;
-                    for p in pats {
-                        let pat = expand_word_nosplit(p, self)?;
-                        if glob_match(&pat, &target) {
-                            matched = true;
-                            break;
+                let mut falling_through = false;
+                let mut executed_any = false;
+                for (pats, body, fallthrough) in arms {
+                    let mut matched = falling_through;
+                    if !matched {
+                        for p in pats {
+                            let pat = expand_word_nosplit(p, self)?;
+                            if glob_match(&pat, &target) {
+                                matched = true;
+                                break;
+                            }
                         }
                     }
                     if matched {
-                        return self.exec_list(body, in_cond);
+                        executed_any = true;
+                        let flow = self.exec_list(body, in_cond)?;
+                        if !matches!(flow, Flow::None) {
+                            return Ok(flow);
+                        }
+                        if *fallthrough {
+                            falling_through = true;
+                        } else {
+                            return Ok(Flow::None);
+                        }
                     }
                 }
-                self.last_status = 0;
+                if !executed_any {
+                    self.last_status = 0;
+                }
                 Ok(Flow::None)
             }
             Command::FuncDef { name, body } => {
@@ -1388,8 +1403,10 @@ impl Shell {
                     }
                     if (a.starts_with('-') || a.starts_with('+')) && a.len() > 1 {
                         let enable = a.starts_with('-');
-                        for ch in a[1..].chars() {
-                            match ch {
+                        let chars: Vec<char> = a[1..].chars().collect();
+                        let mut k = 0;
+                        while k < chars.len() {
+                            match chars[k] {
                                 'e' => self.opts.errexit = enable,
                                 'u' => self.opts.nounset = enable,
                                 'x' => self.opts.xtrace = enable,
@@ -1398,12 +1415,60 @@ impl Shell {
                                 'v' => self.opts.verbose = enable,
                                 'a' => self.opts.allexport = enable,
                                 'C' => self.opts.noclobber = enable,
-                                _ => {
+                                'o' => {
+                                    let opt_name = if k + 1 < chars.len() {
+                                        chars[k + 1..].iter().collect::<String>()
+                                    } else if i + 1 < args.len() {
+                                        i += 1;
+                                        args[i].clone()
+                                    } else {
+                                        let mut out = io::stdout();
+                                        let list = [
+                                            ("errexit", self.opts.errexit),
+                                            ("noglob", self.opts.noglob),
+                                            ("nounset", self.opts.nounset),
+                                            ("xtrace", self.opts.xtrace),
+                                            ("noexec", self.opts.noexec),
+                                            ("verbose", self.opts.verbose),
+                                            ("allexport", self.opts.allexport),
+                                            ("noclobber", self.opts.noclobber),
+                                        ];
+                                        for (name, on) in list {
+                                            if enable {
+                                                let _ = writeln!(out, "{name:<16}{}", if on { "on" } else { "off" });
+                                            } else {
+                                                let _ = writeln!(out, "set {}o {name}", if on { "-" } else { "+" });
+                                            }
+                                        }
+                                        self.last_status = 0;
+                                        return Ok(Flow::None);
+                                    };
+                                    match opt_name.as_str() {
+                                        "errexit" => self.opts.errexit = enable,
+                                        "nounset" => self.opts.nounset = enable,
+                                        "xtrace" => self.opts.xtrace = enable,
+                                        "noglob" => self.opts.noglob = enable,
+                                        "noexec" => self.opts.noexec = enable,
+                                        "verbose" => self.opts.verbose = enable,
+                                        "allexport" => self.opts.allexport = enable,
+                                        "noclobber" => self.opts.noclobber = enable,
+                                        "monitor" | "vi" | "emacs" | "ignoreeof" | "nolog"
+                                        | "pipefail" | "physical" => {}
+                                        _ => {
+                                            eprintln!("set: illegal option -o {opt_name}");
+                                            self.last_status = 2;
+                                            return Ok(Flow::None);
+                                        }
+                                    }
+                                    break;
+                                }
+                                ch => {
                                     eprintln!("set: illegal option -- {ch}");
                                     self.last_status = 2;
                                     return Ok(Flow::None);
                                 }
                             }
+                            k += 1;
                         }
                         i += 1;
                         continue;

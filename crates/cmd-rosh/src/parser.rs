@@ -45,7 +45,7 @@ impl Parser {
         if let Some(w) = self.peek_word() {
             return stops.contains(&w);
         }
-        matches!(self.peek(), Tok::Eof | Tok::RParen | Tok::DSemi)
+        matches!(self.peek(), Tok::Eof | Tok::RParen | Tok::DSemi | Tok::SemiAmp)
     }
 
     pub fn parse_program(&mut self) -> Result<List, String> {
@@ -302,11 +302,19 @@ impl Parser {
             self.bump();
             self.skip_newlines();
             let body = self.parse_list(&["esac"])?;
-            if *self.peek() == Tok::DSemi {
-                self.bump();
-            }
+            let fallthrough = match self.peek() {
+                Tok::DSemi => {
+                    self.bump();
+                    false
+                }
+                Tok::SemiAmp => {
+                    self.bump();
+                    true
+                }
+                _ => false,
+            };
             self.skip_newlines();
-            arms.push((pats, body));
+            arms.push((pats, body, fallthrough));
         }
 
         if self.peek_word() != Some("esac") {

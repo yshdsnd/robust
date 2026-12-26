@@ -12,6 +12,7 @@ pub enum Tok {
     Amp,        // &
     Semi,       // ;
     DSemi,      // ;;
+    SemiAmp,    // ;&
     LParen,     // (
     RParen,     // )
     Less,       // <
@@ -99,7 +100,7 @@ pub enum Command {
     },
     Case {
         word: String,
-        arms: Vec<(Vec<String>, List)>,
+        arms: Vec<(Vec<String>, List, bool)>, // (patterns, body, fallthrough)
         redirs: Vec<Redir>,
     },
     FuncDef {
@@ -241,6 +242,7 @@ pub fn lex(src: &str) -> Result<Vec<Tok>, String> {
             ('|', Some('|'), _) => Some((Tok::OrIf, 2)),
             ('&', Some('&'), _) => Some((Tok::AndIf, 2)),
             (';', Some(';'), _) => Some((Tok::DSemi, 2)),
+            (';', Some('&'), _) => Some((Tok::SemiAmp, 2)),
             ('|', _, _) => Some((Tok::Pipe, 1)),
             ('&', _, _) => Some((Tok::Amp, 1)),
             (';', _, _) => Some((Tok::Semi, 1)),
@@ -540,7 +542,7 @@ pub fn scan_cmd_subst_body(chars: &[char], i: &mut usize) -> Result<String, Stri
                 }
                 at_word_boundary = true;
             }
-            ';' if *i + 1 < n && chars[*i + 1] == ';' => {
+            ';' if *i + 1 < n && matches!(chars[*i + 1], ';' | '&') => {
                 if let Some(st) = case_stack.last_mut() {
                     if *st == CaseScanState::InBody {
                         *st = CaseScanState::InPattern;
