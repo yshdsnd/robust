@@ -140,7 +140,7 @@ fn match_bracket(p: &[char], ch: char) -> Option<(bool, usize)> {
 pub fn expand_word_nosplit(word: &str, sh: &mut Shell) -> Result<String, String> {
     let word = expand_tilde(word, sh);
     let pieces = expand_word_pieces(&word, sh)?;
-    Ok(pieces.into_iter().map(|(s, _)| s).collect())
+    Ok(pieces.into_iter().map(|(s, _, _)| s).collect())
 }
 
 /// Expand a list of raw words into final argument strings (with IFS splitting and pathname globbing).
@@ -219,18 +219,80 @@ fn expand_tilde(word: &str, sh: &Shell) -> String {
     word.to_string()
 }
 
-/// Returns `(text, is_quoted)` pieces.
-fn expand_word_pieces(word: &str, sh: &mut Shell) -> Result<Vec<(String, bool)>, String> {
+/// Decode ANSI-C `$'...'` escape sequences (POSIX.1-2024).
+fn decode_ansi_c_quote(chars: &[char], i: &mut usize) -> String {
+    let n = chars.len();
+    // chars[*i] == '$' and chars[*i + 1] == '\''
+    *i += 2;
+    let mut out = String::new();
+    while *i < n && chars[*i] != '\'' {
+        if chars[*i] == '\\' && *i + 1 < n {
+            *i += 1;
+            match chars[*i] {
+                'a' => { out.push('\x07'); *i += 1; }
+                'b' => { out.push('\x08'); *i += 1; }
+                'e' | 'E' => { out.push('\x1b'); *i += 1; }
+                'f' => { out.push('\x0c'); *i += 1; }
+                'n' => { out.push('\n'); *i += 1; }
+                'r' => { out.push('\r'); *i += 1; }
+                't' => { out.push('\t'); *i += 1; }
+                'v' => { out.push('\x0b'); *i += 1; }
+                '\\' => { out.push('\\'); *i += 1; }
+                '\'' => { out.push('\''); *i += 1; }
+                '"' => { out.push('"'); *i += 1; }
+                'x' => {
+                    *i += 1;
+                    let mut hex = String::new();
+                    while *i < n && hex.len() < 2 && chars[*i].is_ascii_hexdigit() {
+                        hex.push(chars[*i]);
+                        *i += 1;
+                    }
+                    if let Ok(v) = u8::from_str_radix(&hex, 16) {
+                        out.push(v as char);
+                    }
+                }
+                c if ('0'..='7').contains(&c) => {
+                    let mut oct = String::new();
+                    while *i < n && oct.len() < 3 && ('0'..='7').contains(&chars[*i]) {
+                        oct.push(chars[*i]);
+                        *i += 1;
+                    }
+                    if let Ok(v) = u8::from_str_radix(&oct, 8) {
+                        out.push(v as char);
+                    }
+                }
+                other => {
+                    out.push('\\');
+                    out.push(other);
+                    *i += 1;
+                }
+            }
+        } else {
+            out.push(chars[*i]);
+            *i += 1;
+        }
+    }
+    if *i < n && chars[*i] == '\'' {
+        *i += 1;
+    }
+    out
+}
+
+/// Returns `(text, splittable_by_ifs, globbable)` pieces.
+/// Per POSIX, IFS field splitting ONLY applies to unquoted results of expansions
+/// (`$var`, `$(...)`, `$((...))`, `` `...` ``), NEVER to literal characters!
+fn expand_word_pieces(word: &str, sh: &mut Shell) -> Result<Vec<(String, bool, bool)>, String> {
     let chars: Vec<char> = word.chars().collect();
     let n = chars.len();
     let mut i = 0;
-    let mut pieces: Vec<(String, bool)> = Vec::new();
+    let mut pieces: Vec<(String, bool, bool)> = Vec::new();
     let mut cur = String::new();
     let mut cur_quoted = false;
 
-    let flush = |pieces: &mut Vec<(String, bool)>, cur: &mut String, q: bool| {
+    let flush = |pieces: &mut Vec<(String, bool, bool)>, cur: &mut String, q: bool| {
         if !cur.is_empty() {
-            pieces.push((std::mem::take(cur), q));
+            // Literal characters: never IFS-split; globbable only if unquoted
+            pieces.push((std::mem::take(cur), false, !q));
         }
     };
 
@@ -255,7 +317,7 @@ fn expand_word_pieces(word: &str, sh: &mut Shell) -> Result<Vec<(String, bool)>,
                 if i < n {
                     i += 1;
                 }
-                pieces.push((lit, true));
+                pieces.push((lit, false, false));
                 cur_quoted = false;
             }
             '"' => {
@@ -289,15 +351,21 @@ fn expand_word_pieces(word: &str, sh: &mut Shell) -> Result<Vec<(String, bool)>,
                 if i < n {
                     i += 1;
                 }
-                pieces.push((dq, true));
+                pieces.push((dq, false, false));
                 cur_quoted = false;
+            }
+            '$' if i + 1 < n && chars[i + 1] == '\'' => {
+                flush(&mut pieces, &mut cur, cur_quoted);
+                cur_quoted = false;
+                let lit = decode_ansi_c_quote(&chars, &mut i);
+                pieces.push((lit, false, false));
             }
             '$' => {
                 flush(&mut pieces, &mut cur, cur_quoted);
                 cur_quoted = false;
                 let s = expand_dollar(&chars, &mut i, sh, false)?;
                 if !s.is_empty() {
-                    pieces.push((s, false));
+                    pieces.push((s, true, true));
                 }
             }
             '`' => {
@@ -305,7 +373,7 @@ fn expand_word_pieces(word: &str, sh: &mut Shell) -> Result<Vec<(String, bool)>,
                 cur_quoted = false;
                 let s = expand_backtick(&chars, &mut i, sh)?;
                 if !s.is_empty() {
-                    pieces.push((s, false));
+                    pieces.push((s, true, true));
                 }
             }
             c => {
@@ -621,13 +689,13 @@ fn remove_suffix(s: &str, pat: &str, longest: bool) -> String {
     s.to_string()
 }
 
-fn split_by_ifs(pieces: &[(String, bool)], sh: &Shell) -> Vec<(String, bool)> {
+fn split_by_ifs(pieces: &[(String, bool, bool)], sh: &Shell) -> Vec<(String, bool)> {
     let ifs = sh.get_var("IFS").unwrap_or_else(|| " \t\n".to_string());
     if ifs.is_empty() {
-        let joined: String = pieces.iter().map(|(s, _)| s.as_str()).collect();
+        let joined: String = pieces.iter().map(|(s, _, _)| s.as_str()).collect();
         let has_glob = pieces
             .iter()
-            .any(|(s, q)| !q && s.contains(['*', '?', '[']));
+            .any(|(s, _, globbable)| *globbable && s.contains(['*', '?', '[']));
         return vec![(joined, has_glob)];
     }
 
@@ -636,8 +704,11 @@ fn split_by_ifs(pieces: &[(String, bool)], sh: &Shell) -> Vec<(String, bool)> {
     let mut cur_has_glob = false;
     let mut cur_has_content = false;
 
-    for (text, quoted) in pieces {
-        if *quoted {
+    for (text, splittable, globbable) in pieces {
+        if !*splittable {
+            if *globbable && text.contains(['*', '?', '[']) {
+                cur_has_glob = true;
+            }
             cur.push_str(text);
             cur_has_content = true;
             continue;
@@ -650,7 +721,7 @@ fn split_by_ifs(pieces: &[(String, bool)], sh: &Shell) -> Vec<(String, bool)> {
                     cur_has_content = false;
                 }
             } else {
-                if matches!(ch, '*' | '?' | '[') {
+                if *globbable && matches!(ch, '*' | '?' | '[') {
                     cur_has_glob = true;
                 }
                 cur.push(ch);

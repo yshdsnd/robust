@@ -83,6 +83,7 @@ pub struct Shell {
     pub exported: HashSet<String>,
     pub readonly: HashSet<String>,
     pub local_scopes: Vec<HashMap<String, Option<String>>>,
+    pub local_opts_scopes: Vec<Option<ShellOpts>>,
     pub positional: Vec<String>,
     pub arg0: String,
     pub funcs: HashMap<String, Command>,
@@ -133,6 +134,7 @@ impl Shell {
             exported,
             readonly: HashSet::new(),
             local_scopes: Vec::new(),
+            local_opts_scopes: Vec::new(),
             positional,
             arg0,
             funcs: HashMap::new(),
@@ -828,6 +830,7 @@ impl Shell {
             let _guard = self.apply_redirs_guarded(redirs)?;
             let saved_pos = std::mem::replace(&mut self.positional, cmd_args.to_vec());
             self.local_scopes.push(HashMap::new());
+            self.local_opts_scopes.push(None);
             self.func_depth += 1;
 
             let flow = match self.exec_command(&fbody, false)? {
@@ -839,6 +842,9 @@ impl Shell {
             };
 
             self.func_depth -= 1;
+            if let Some(Some(saved_opts)) = self.local_opts_scopes.pop() {
+                self.opts = saved_opts;
+            }
             if let Some(locals) = self.local_scopes.pop() {
                 for (k, prev) in locals {
                     if let Some(v) = prev {
@@ -1210,6 +1216,14 @@ impl Shell {
             }
             "local" => {
                 for a in args {
+                    if a == "-" {
+                        if let Some(slot) = self.local_opts_scopes.last_mut() {
+                            if slot.is_none() {
+                                *slot = Some(self.opts.clone());
+                            }
+                        }
+                        continue;
+                    }
                     let (k, opt_v) = match split_assignment(a) {
                         Some((k, v)) => (k, Some(v)),
                         None => (a.clone(), None),
@@ -1453,7 +1467,7 @@ impl Shell {
                                         "allexport" => self.opts.allexport = enable,
                                         "noclobber" => self.opts.noclobber = enable,
                                         "monitor" | "vi" | "emacs" | "ignoreeof" | "nolog"
-                                        | "pipefail" | "physical" => {}
+                                        | "pipefail" | "physical" | "verify" => {}
                                         _ => {
                                             eprintln!("set: illegal option -o {opt_name}");
                                             self.last_status = 2;
