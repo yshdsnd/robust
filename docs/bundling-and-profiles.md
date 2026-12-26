@@ -31,9 +31,9 @@ sh scripts/robust-builder.sh
 | `text` | `profile-text` | `awk`, `sed`, `grep`, `diff`, `patch`, `sort`, `uniq`, `wc`, `less`, `cut`, `tr`, `envsubst` 等 |
 | `file` | `profile-file` | `ls`, `cp`, `mv`, `rm`, `find`, `stat`, `du`, `df`, `dd`, `chmod`, `chown` 等 |
 | `archive` | `profile-archive` | `tar`, `unzip`, `gzip`, `bzip2`, `xz`, `zstd`, `compress` |
-| `process` | `profile-process` | `ps`, `pkill`, `kill`, `env`, `nice`, `timeout`, `watch`, `uptime`, `xargs`, `date`, `getent` 等 |
+| `process` | `profile-process` | `ps`, `pkill`, `kill`, `env`, `nice`, `timeout`, `rowatch`, `uptime`, `xargs`, `date`, `getent` 等 |
 | `hash-encode` | `profile-hash-encode` | `md5`/`sha*`, `cksum`, `base64`/`bintrans`, `hexdump`/`od`, `vis` |
-| `tui` | `profile-tui` | `rosh`, `bsddialog`/`dialog`, `clear`, `rustee`, `less`, `watch` |
+| `tui` | `profile-tui` | `rosh`, `bsddialog`/`dialog`, `clear`, `rustee`, `less`, `rowatch` |
 
 CLI からのビルド例：
 ```sh

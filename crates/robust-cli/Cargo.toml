@@ -1,6 +1,6 @@
 [package]
 name = "robust-cli"
-version = "0.6.0"
+version = "0.6.1"
 edition.workspace = true
 license.workspace = true
 
@@ -98,6 +98,7 @@ default = [
     "rm",
     "rmdir",
     "rosh",
+    "rowatch",
     "rs",
     "rustee",
     "script",
@@ -131,7 +132,6 @@ default = [
     "uptime",
     "uuidgen",
     "vis",
-    "watch",
     "wc",
     "which",
     "xargs",
@@ -228,6 +228,7 @@ rev = ["dep:cmd-rev"]
 rm = ["dep:cmd-rm"]
 rmdir = ["dep:cmd-rmdir"]
 rosh = ["dep:cmd-rosh"]
+rowatch = ["dep:cmd-rowatch"]
 rs = ["dep:cmd-rs"]
 rustee = ["dep:cmd-rustee"]
 script = ["dep:cmd-script"]
@@ -261,7 +262,6 @@ unzip = ["dep:cmd-unzip"]
 uptime = ["dep:cmd-uptime"]
 uuidgen = ["dep:cmd-uuidgen"]
 vis = ["dep:cmd-vis"]
-watch = ["dep:cmd-watch"]
 wc = ["dep:cmd-wc"]
 which = ["dep:cmd-which"]
 xargs = ["dep:cmd-xargs"]
@@ -298,13 +298,13 @@ profile-process = [
     "kill", "killall", "lockf", "logger", "logname", "nice", "nohup",
     "nologin", "nproc", "pkill", "printenv", "ps", "pwait", "renice",
     "script", "sleep", "stty", "tabs", "time", "timeout", "tty", "uname",
-    "uptime", "watch", "xargs",
+    "uptime", "rowatch", "xargs",
 ]
 profile-hash-encode = [
     "bintrans", "cksum", "hexdump", "md5", "vis",
 ]
 profile-tui = [
-    "rosh", "bsddialog", "clear", "rustee", "less", "watch",
+    "rosh", "bsddialog", "clear", "rustee", "less", "rowatch",
 ]
 
 [dependencies]
@@ -398,6 +398,7 @@ cmd-rev = { path = "../cmd-rev", optional = true }
 cmd-rm = { path = "../cmd-rm", optional = true }
 cmd-rmdir = { path = "../cmd-rmdir", optional = true }
 cmd-rosh = { path = "../cmd-rosh", optional = true }
+cmd-rowatch = { path = "../cmd-rowatch", optional = true }
 cmd-rs = { path = "../cmd-rs", optional = true }
 cmd-rustee = { path = "../cmd-rustee", optional = true }
 cmd-script = { path = "../cmd-script", optional = true }
@@ -431,7 +432,6 @@ cmd-unzip = { path = "../cmd-unzip", optional = true }
 cmd-uptime = { path = "../cmd-uptime", optional = true }
 cmd-uuidgen = { path = "../cmd-uuidgen", optional = true }
 cmd-vis = { path = "../cmd-vis", optional = true }
-cmd-watch = { path = "../cmd-watch", optional = true }
 cmd-wc = { path = "../cmd-wc", optional = true }
 cmd-which = { path = "../cmd-which", optional = true }
 cmd-xargs = { path = "../cmd-xargs", optional = true }

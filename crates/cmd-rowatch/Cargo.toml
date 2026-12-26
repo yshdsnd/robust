@@ -1,12 +1,12 @@
 [package]
-name = "cmd-watch"
+name = "cmd-rowatch"
 version = "0.2.0"
 edition.workspace = true
 license.workspace = true
-description = "ROBUST periodic command execution & screen watcher utility"
+description = "ROBUST periodic command watcher (inspired by Linux procps watch)"
 
 [[bin]]
-name = "watch"
+name = "rowatch"
 path = "src/main.rs"
 
 [dependencies]

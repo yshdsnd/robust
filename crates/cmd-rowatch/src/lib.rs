@@ -1,4 +1,5 @@
-//! `watch` — execute a program periodically, showing output fullscreen with optional diff highlight.
+//! `rowatch` — ROBUST periodic command watcher (inspired by Linux procps `watch(1)`).
+//! Named `rowatch` (Rust-Only watch) to avoid colliding with FreeBSD's `/usr/sbin/watch` (`watch(8)`).
 
 use std::ffi::OsString;
 use std::fs::OpenOptions;
@@ -18,9 +19,10 @@ extern "C" fn handle_stop(_sig: libc::c_int) {
 }
 
 fn print_help() {
-    println!("usage: watch [-n seconds] [-d] [-t] [-e] [-g] [-x] [--help] command [args...]");
+    println!("usage: rowatch [-n seconds] [-d] [-t] [-e] [-g] [-x] [--help] command [args...]");
     println!();
-    println!("Execute a command periodically and display its output fullscreen.");
+    println!("ROBUST periodic command watcher (inspired by Linux procps watch(1)).");
+    println!("Named 'rowatch' to avoid colliding with FreeBSD's watch(8) tty snoop utility.");
     println!();
     println!("Options:");
     println!("  -n, --interval <secs>  Seconds to wait between updates (default: 2.0, min: 0.1)");
@@ -83,7 +85,7 @@ fn run_target(cmd_args: &[String], direct_exec: bool) -> (String, i32) {
             }
             (combined, out.status.code().unwrap_or(1))
         }
-        Err(e) => (format!("watch: {}: {e}\n", cmd_args[0]), 127),
+        Err(e) => (format!("rowatch: {}: {e}\n", cmd_args[0]), 127),
     }
 }
 
@@ -160,13 +162,13 @@ pub fn run(args: &[OsString]) -> ExitCode {
             "-n" | "--interval" => {
                 i += 1;
                 if i >= args.len() {
-                    eprintln!("watch: option requires an argument -- n");
+                    eprintln!("rowatch: option requires an argument -- n");
                     return ExitCode::FAILURE;
                 }
                 match args[i].to_string_lossy().parse::<f64>() {
                     Ok(v) if v.is_finite() && v > 0.0 => interval_secs = v.max(0.1),
                     _ => {
-                        eprintln!("watch: invalid interval: {}", args[i].to_string_lossy());
+                        eprintln!("rowatch: invalid interval: {}", args[i].to_string_lossy());
                         return ExitCode::FAILURE;
                     }
                 }
@@ -176,17 +178,17 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 match val.parse::<f64>() {
                     Ok(v) if v.is_finite() && v > 0.0 => interval_secs = v.max(0.1),
                     _ => {
-                        eprintln!("watch: invalid interval: {val}");
+                        eprintln!("rowatch: invalid interval: {val}");
                         return ExitCode::FAILURE;
                     }
                 }
             }
             _ if s.starts_with('-') && s.len() > 1 => {
                 eprintln!(
-                    "watch: illegal option -- {}",
+                    "rowatch: illegal option -- {}",
                     s.chars().nth(1).unwrap_or('?')
                 );
-                eprintln!("usage: watch [-n seconds] [-d] [-t] [-e] [-g] [-x] command [args...]");
+                eprintln!("usage: rowatch [-n seconds] [-d] [-t] [-e] [-g] [-x] command [args...]");
                 return ExitCode::FAILURE;
             }
             _ => cmd_args.push(s.into_owned()),
@@ -195,7 +197,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     }
 
     if cmd_args.is_empty() {
-        eprintln!("usage: watch [-n seconds] [-d] [-t] [-e] [-g] [-x] command [args...]");
+        eprintln!("usage: rowatch [-n seconds] [-d] [-t] [-e] [-g] [-x] command [args...]");
         return ExitCode::FAILURE;
     }
 

@@ -63,7 +63,7 @@ Available on **34 applets** for machine-readable output without external depende
 | `realpath` | `--relative-to=<dir>` | Computes the relative path from `<dir>` (`realpath --relative-to=/etc /var/log/messages`). |
 | `sleep` | `--until <HH:MM\|ISO8601>` | Sleeps until a specific wall-clock time (e.g. `sleep --until 08:30` or `sleep --until 2026-12-26T15:00:00`). |
 | `unzip` | `-O`, `--encoding <enc>` | Automatically decodes non-UTF-8 Windows Shift_JIS (CP932) filenames to UTF-8 during listing/extraction (or uses an explicitly specified charset via `-O`), with built-in Zip Slip protection. |
-| `watch` | `-n`, `-d`, `-t`, `-e`, `-g`, `-x` | Runs a command periodically in a flicker-free alternate screen with optional diff highlighting (`-d`). |
+| `rowatch` | `-n`, `-d`, `-t`, `-e`, `-g`, `-x` | ROBUST original command inspired by Linux `procps` `watch(1)` (named `rowatch` to avoid colliding with FreeBSD's `/usr/sbin/watch` tty snoop utility). Runs a command periodically in a flicker-free alternate screen with optional diff highlighting (`-d`). |
 | `envsubst` | `-v`, `--variables` | Substitutes `$VAR` / `${VAR}` from environment variables with optional variable filter list. |
 | `clear` | `-x` | Clears the terminal screen (`-x` preserves scrollback buffer). |
 
