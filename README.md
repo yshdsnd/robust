@@ -6,14 +6,14 @@
 
 A Pure-Rust, FreeBSD-compatible userland toolkit packaged as a single multicall binary (or individual standalone binaries), built for minimal FreeBSD Jails, rescue environments, and lightweight containers.
 
-> **163 applets** implemented in Pure Rust (zero C/FFI build dependencies) — including **`rosh`** (a POSIX-compatible shell with zero-config completion), **47 commands with opt-in ROBUST extensions**, and **77 Capsicum-sandboxed commands** on FreeBSD. Tested with full FreeBSD 15.2 Jail boot (`/etc/rc`, `service`, `dbus`, `avahi-daemon`, SSH login).
+> **166 applets** implemented in Pure Rust (zero C/FFI build dependencies) — including **`rosh`** (a POSIX-compatible shell with zero-config completion), **`rustee`** (a minimal console text editor with Markdown preview), **`bsddialog`/`dialog`** (a Pure-Rust TUI dialog utility), **48 commands with opt-in ROBUST extensions**, and **77 Capsicum-sandboxed commands** on FreeBSD. Tested with full FreeBSD 15.2 Jail boot (`/etc/rc`, `service`, `dbus`, `avahi-daemon`, SSH login) and automated FreeBSD 15 VM + Jail CI.
 
 ## Highlights
 
 - **Single Binary for Minimal Jails & Containers**
   Deploy a single binary plus symlinks (`robust --install --copy /path/to/jail/bin`) instead of a full base userland, minimizing footprint and attack surface.
-- **Multicall & Standalone Builds**
-  Build everything into one BusyBox-style `robust` binary, pick specific applets via Cargo feature flags, or compile individual crates (`cmd-cat`, `cmd-ls`, `cmd-rosh`, etc.).
+- **Multicall, Genre Profiles, Standalone & Script Bundling**
+  Build everything into one BusyBox-style `robust` binary, pick genre profiles (`profile-core`, `profile-text`, `profile-tui`, etc.) or individual crates via Cargo features / the interactive `bsddialog` builder (`scripts/robust-builder.sh`), or compile-time embed a shell script + `rosh` + `bsddialog` into a single auditable standalone binary (`ROBUST_EMBED_SCRIPT`).
 - **FreeBSD-First Compatibility**
   Default behavior matches FreeBSD's base utilities (BSD flags such as `sed -i ''`, `date -v`, `stat -f`, `env -L`, `chflags`, FreeBSD `/etc/rc` & `sysrc` compatibility in `rosh`).
 - **Opt-In Modern Extensions**
@@ -28,16 +28,23 @@ A Pure-Rust, FreeBSD-compatible userland toolkit packaged as a single multicall 
 ### Build
 
 ```sh
-# 1. Full multicall binary (all 163 applets)
+# 1. Full multicall binary (all 166 applets)
 cargo build --release -p robust-cli
 
-# 2. Minimal custom multicall binary (e.g. only cat and ls)
+# 2. Genre-based or interactive TUI custom build (uses ROBUST's own bsddialog)
+sh scripts/robust-builder.sh
+sh scripts/robust-builder.sh profile tui -o dist/robust-tui
+
+# 3. Minimal custom multicall binary (e.g. only cat and ls)
 cargo build --release -p robust-cli --no-default-features --features "cat,ls"
 
-# 3. Single standalone binary (e.g. only cat)
+# 4. Bundle a shell script + rosh + bsddialog into a single standalone binary
+sh scripts/robust-builder.sh bundle examples/hello-tui.sh -o dist/hello-tui --auto
+
+# 5. Single standalone binary (e.g. only cat)
 cargo build --release -p cmd-cat
 
-# 4. Cross-compile for FreeBSD/arm64 (from FreeBSD/amd64)
+# 6. Cross-compile for FreeBSD/arm64 (from FreeBSD/amd64)
 cargo build --release -p robust-cli --target aarch64-unknown-freebsd
 ```
 
@@ -66,23 +73,26 @@ cargo install --path crates/robust-cli --root ~/.local
 # Inspect build info and available applets
 robust --info
 robust --list
+robust --list --version
 robust --list --long --extensions
 robust --list --json
 
 # Run via subcommand dispatch
 robust ls -l --json
 robust less --md README.md
+robust rustee README.md
+robust bsddialog --title "Hello" --msgbox "Welcome to ROBUST!" 0 0
 
 # Run via symlink (argv[0] dispatch)
 ls -l
 ps --tree
 ```
 
-## Included Applets (163 Total)
+## Included Applets (166 Total)
 
 | Category | Examples |
 | :--- | :--- |
-| **Shell** | `rosh` (also dispatches `sh`, `-sh`, `-rosh` for POSIX / login shell) |
+| **Shell & TUI** | `rosh` (`sh`, `-sh`, `-rosh` for POSIX / login shell), `rustee` (minimal console editor with Markdown preview), `bsddialog`/`dialog` (FreeBSD-compatible TUI dialogs), `less`/`more` (with `--md` Markdown viewer) |
 | **File & Disk** | `ls`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `ln`, `link`, `unlink`, `chmod`, `chown`, `chgrp`, `chflags`, `touch`, `truncate`, `mktemp`, `install`, `stat`, `readlink`, `du`, `df`, `find`, `dd`, `mkfifo`, `mknod`, `pax` |
 | **Text & Stream** | `cat`, `head`, `tail`, `wc`, `grep`/`egrep`/`fgrep`, `sed`, `awk`, `diff`, `patch`, `sort`, `uniq`, `cut`, `paste`, `join`, `comm`, `tr`, `expand`, `unexpand`, `fold`, `fmt`, `col`, `colrm`, `rev`, `rs`, `nl`, `split`, `strings`, `tsort`, `look`, `vis`, `unvis`, `less`/`more` |
 | **Archives & Compression** | `tar`, `gzip`/`gunzip`/`zcat`, `bzip2`/`bunzip2`/`bzcat`, `xz`/`unxz`/`xzcat`, `zstd`/`unzstd`/`zstdcat`, `compress`/`uncompress` |
@@ -95,8 +105,9 @@ Run `robust --list --long` for the complete list with categories, Capsicum statu
 ## Documentation
 
 ### User Documentation
-- [Extension & `rosh` Command Reference (English)](docs/extensions-reference.md) — Complete guide to `robust` CLI flags, all 47 extended commands, `less --md`, and `rosh` shell features
-- [拡張コマンド & `rosh` リファレンス (日本語)](docs/extensions-reference.ja.md)
+- [Extension, `rosh`, `rustee` & `bsddialog` Reference (English)](docs/extensions-reference.md) — Complete guide to `robust` CLI flags, all 48 extended commands, `less --md`, `rosh`, `rustee`, and `bsddialog`
+- [拡張コマンド & `rosh` / `rustee` / `bsddialog` リファレンス (日本語)](docs/extensions-reference.ja.md)
+- [Genre Profiles, TUI Builder & Script Bundling Guide (日本語)](docs/bundling-and-profiles.md) — Category builds, custom checklist builds, compile-time script embedding, and distribution packaging
 - [Versioning Policy](docs/versioning.md) — Per-crate & driver versioning rules (`robust --list --version`)
 
 ### Design & Development Notes (Japanese)
@@ -105,15 +116,14 @@ Run `robust --list --long` for the complete list with categories, Capsicum statu
 - [docs/roadmap.md](docs/roadmap.md) — Implementation roadmap and phase checklist
 - [docs/extensions.md](docs/extensions.md) — Extension design policy and roadmap notes
 - [docs/rosh-spec.md](docs/rosh-spec.md) — `rosh` shell specification
-- [docs/rustee-spec.md](docs/rustee-spec.md) — `rustee` minimal console editor specification (planned)
+- [docs/rustee-spec.md](docs/rustee-spec.md) — `rustee` minimal console editor specification
 
 ## Future Roadmap
 
-- **`rustee`** — Minimal Pure-Rust console text editor inspired by FreeBSD `ee` (with Markdown preview)
 - **Linux & macOS support** — Cross-platform builds (including static `musl` on Linux) and CI testing
 - **Windows support** — Portable subset build for Windows environments
 - **Deeper compatibility testing** — FreeBSD ATF/Kyua test verification and edge-case refinement
-- **Modular feature bundles & new extensions** — Category-based builds (`robust-text`, `robust-archive`, etc.) and additional opt-in extensions
+- **Additional opt-in extensions & utilities** — Useful extensions and lightweight utilities (e.g. `tree`, `jq`-lite, `watch`, `sponge`) as needed
 
 ## License
 

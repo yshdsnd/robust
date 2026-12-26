@@ -203,13 +203,14 @@
 
 ## 今後の拡張・ロードマップ（Future Ideas）
 
-初期ロードマップ（全 121 コマンド＋`rosh`＝163 アプレット）および FreeBSD 15.2 Jail フル置き換え稼働の達成を受け、今後の発展テーマとして以下をリストアップしています。
+初期ロードマップ（全 121 コマンド＋`rosh`）に加え、`rustee`・`bsddialog`/`dialog`（計 **166 アプレット**）・FreeBSD 15 VM + Jail CI・ジャンル別プロファイル・コンパイル時スクリプト埋め込み・TUI ビルダーまで達成しました。
 
 | 状態 | テーマ | 概要 |
 | :---: | :--- | :--- |
-| ⬜ | **`rustee`** | FreeBSD `ee` のエッセンスを取り入れた超軽量コンソールテキストエディタ（Pure Rust・UTF-8 全角対応・Markdown プレビュー）。詳細は [rustee-spec.md](rustee-spec.md)。 |
+| ✅ | **`rustee`** | FreeBSD `ee` 風の超軽量コンソールテキストエディタ（Pure Rust・UTF-8 全角対応・`Esc` メニュー・`Shift+Arrows`/`Ctrl-Space` 選択・`^C`/`^X`/`^V`・`^U` Undo・`^P` Markdown プレビュー）。詳細は [rustee-spec.md](rustee-spec.md)。 |
+| ✅ | **`bsddialog` / `dialog`** | Pure-Rust FreeBSD 互換 TUI ダイアログ（`--msgbox`, `--yesno`, `--infobox`, `--inputbox`, `--passwordbox`, `--menu`, `--radiolist`, `--checklist`, `--gauge`, `--textbox`, `--pause`, `--and-dialog`）。 |
+| ✅ | **カテゴリ別分割ビルド & スクリプト埋め込み** | 7 種類のジャンル別 Cargo Feature プロファイル（`profile-core`/`text`/`file`/`archive`/`process`/`hash-encode`/`tui`）、対話 TUI ビルダー（`scripts/robust-builder.sh`）、コンパイル時埋め込み（`ROBUST_EMBED_SCRIPT`・`--robust-inspect`）、配布パッケージ生成（`robust-setup` TUI インストーラ）。詳細は [bundling-and-profiles.md](bundling-and-profiles.md)。 |
 | ⬜ | **Linux / macOS 対応** | Linux（`musl` 静的リンク含む）および macOS 上でのビルド・テスト整備と、FreeBSD 固有 API（`kinfo_proc`, `chflags`, Capsicum 等）のクロスプラットフォーム抽象化・feature 切り替え。 |
 | ⬜ | **Windows 対応** | ポータブル層（グループ 1）を中心とした Windows ネイティブ対応・UNIX 固有クレートの条件付き除外によるクロスプラットフォーム展開。 |
 | ⬜ | **さらなる互換性チェック** | FreeBSD ATF / Kyua テストスイートや実機 Jail 運用を通じたエッジケース検証・エラーメッセージや終了コードのさらなる厳密化。 |
-| ⬜ | **カテゴリ別分割ビルド** | `robust-text` / `robust-fileutils` / `robust-archive` などの Cargo Feature グループ定義と部分インストール対応。 |
-| ⬜ | **便利な独自拡張の追加** | `--parallel`（並列化）や日常運用の中で思いついた便利なロングオプション拡張の随時追加。 |
+| ⬜ | **便利な独自拡張・小物ツールの追加** | `--parallel`（並列化）や日常運用で便利な小物コマンド（`tree`, 軽量 `jq`, `watch`, `sponge` 等）の随時追加。 |

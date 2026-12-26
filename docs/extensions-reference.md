@@ -1,4 +1,4 @@
-# ROBUST Extension & `rosh` Command Reference
+# ROBUST Extension, `rosh`, `rustee` & `bsddialog` Reference
 
 **English** | [日本語](extensions-reference.ja.md)
 
@@ -15,7 +15,7 @@ When invoked directly as `robust`, the driver provides built-in management and i
 | `robust -h`, `--help` | Show driver usage and options |
 | `robust -v`, `--version` | Print ROBUST version |
 | `robust --info [--json]` | Display build target, Capsicum status, and applet counts (human-readable or JSON) |
-| `robust --list [-l\|--long] [--json] [--extensions]` | List compiled applets. `-l`/`--long` adds category, Capsicum status, and extensions; `--extensions` filters to applets with ROBUST extensions; `--json` outputs structured JSON |
+| `robust --list [-l\|--long] [-v\|--version] [--json] [--extensions]` | List compiled applets. `-l`/`--long` adds version, category, Capsicum status, and extensions; `-v`/`--version` shows per-crate versions; `--extensions` filters to applets with ROBUST extensions; `--json` outputs structured JSON |
 | `robust --install [--copy] [--force] <dir>` | Create symlinks for all enabled applets in `<dir>`. `--copy` copies the `robust` binary into `<dir>` first; `--force` overwrites existing links |
 | `robust --uninstall <dir>` | Safely remove symlinks in `<dir>` that point to `robust` |
 | `robust <applet> [args...]` | Run `<applet>` directly without a symlink |
@@ -100,3 +100,45 @@ rosh -c 'echo =ls; alias ll="ls -l"; ll /etc'
 # Check syntax without executing
 rosh -n /etc/rc
 ```
+
+---
+
+## 6. `rustee` — ROBUST Minimal Console Editor
+
+`rustee` is a zero-dependency Pure-Rust console text editor inspired by FreeBSD `ee`, featuring UTF-8 / East Asian Width support, LF/CRLF preservation, atomic save, multi-step Undo, and live Markdown preview (sharing `less --md`'s renderer).
+
+### Options
+
+`rustee [+line] [-r | --readonly] [-n | --linenum] [-t width] [--help] [--version] [file]`
+
+### Keybindings
+
+| Key | Action |
+| :--- | :--- |
+| `Esc` | Open `ee`-style modal menu (`1. Leave editor`, `2. Save`, `3. Save as...`, `4. Open file...`, `5. Markdown preview`, `6. Toggle line numbers`, `7. Help`, `8. Cancel`). `Esc` → `Enter` exits immediately. |
+| `Shift+Arrows` / `Ctrl-Space` | Select text (reverse-video highlight; `Ctrl-Space` toggles mark mode on terminals without Shift+Arrows) |
+| `Ctrl-C` / `Ctrl-X` / `Ctrl-V` | Copy / Cut (selection or current line) / Paste |
+| `Ctrl-S` / `Ctrl-U` | Save / Undo (up to 128 levels; `Ctrl-Z` is intentionally unassigned to avoid shell suspend conflicts) |
+| `Ctrl-F` (`Ctrl-N`) / `Ctrl-R` / `Ctrl-G` | Find (Find next) / Interactive Replace (`y`/`n`/`a`/`q`) / Go to line |
+| `Ctrl-P` / `F5` | Toggle live Markdown preview |
+| `Alt-N` / `Ctrl-L` | Toggle line-number gutter / Redraw screen |
+
+---
+
+## 7. `bsddialog` / `dialog` & Compile-Time Script Bundling
+
+`bsddialog` (also dispatched as `dialog`) implements FreeBSD-compatible TUI dialogs in Pure Rust:
+- **Widgets**: `--msgbox`, `--yesno`, `--infobox`, `--inputbox`, `--passwordbox` (`--insecure`), `--menu`, `--radiolist`, `--checklist`, `--gauge` (live stdin percentage + `XXX` text blocks), `--textbox`, `--pause`
+- **Common flags**: `--title`, `--backtitle`, `--hline`, custom button labels, `--default-no`, `--default-item`, `--stdout` / `--stderr` / `--output-fd`, `--separate-output`, `--quoted`, `--ascii-lines`, `--theme 3d|blackwhite`, `--and-dialog` chaining, `--print-maxsize`
+
+Combined with `rosh` and **compile-time script embedding** (`ROBUST_EMBED_SCRIPT`), you can compile any shell + `bsddialog` script into a single self-contained, auditable executable binary:
+
+```sh
+# Build a single-binary TUI app with auto-detected applets
+sh scripts/robust-builder.sh bundle examples/hello-tui.sh -o dist/hello-tui --auto
+
+# Audit the embedded script without executing it
+./dist/hello-tui --robust-inspect
+```
+
+See [docs/bundling-and-profiles.md](bundling-and-profiles.md) for genre profiles, the interactive TUI builder (`scripts/robust-builder.sh`), and distribution packaging.
