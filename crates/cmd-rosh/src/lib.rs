@@ -480,4 +480,26 @@ mod tests {
         let (_, rc_err) = eval_capture("echo =definitely_no_such_cmd_rosh_999");
         assert_ne!(rc_err, 0);
     }
+
+    #[test]
+    fn test_builtin_negation_and_compound_parens() {
+        let prog = r#"
+            [ ! -f /nonexistent_rosh_test_path_999 ] && echo NEG_FILE_OK
+            [ -d / -a ! -f /nonexistent_rosh_test_path_999 ] && echo CLEANVAR_STYLE_OK
+            [ ! "a" = "b" ] && echo NEG_EQ_OK
+            [ \( "a" = "a" \) -o \( "b" = "c" \) ] && echo COMPOUND_PAREN_OK
+        "#;
+        let (out, rc) = eval_capture(prog);
+        assert_eq!(rc, 0);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(
+            lines,
+            vec![
+                "NEG_FILE_OK",
+                "CLEANVAR_STYLE_OK",
+                "NEG_EQ_OK",
+                "COMPOUND_PAREN_OK",
+            ]
+        );
+    }
 }

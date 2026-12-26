@@ -2100,9 +2100,6 @@ fn is_executable(p: &Path) -> bool {
 
 /// Full POSIX + FreeBSD `test` / `[` evaluator built directly into `rosh`.
 fn eval_test_builtin(args: &[String]) -> i32 {
-    if args.len() >= 2 && args[0] == "(" && args[args.len() - 1] == ")" {
-        return eval_test_builtin(&args[1..args.len() - 1]);
-    }
     let res = match args {
         [] => false,
         [s] => !s.is_empty(),
@@ -2211,6 +2208,10 @@ fn eval_test_builtin(args: &[String]) -> i32 {
                 .zip(fs::metadata(b).ok())
                 .map(|(ma, mb)| ma.dev() == mb.dev() && ma.ino() == mb.ino())
                 .unwrap_or(false),
+            "-a" => !a.is_empty() && !b.is_empty(),
+            "-o" => !a.is_empty() || !b.is_empty(),
+            _ if a == "!" => return if eval_test_builtin(&args[1..]) == 0 { 1 } else { 0 },
+            _ if a == "(" && b == ")" => return eval_test_builtin(&args[1..2]),
             _ => return 2,
         },
         _ => {
@@ -2249,6 +2250,9 @@ fn eval_test_builtin(args: &[String]) -> i32 {
             }
             if args[0] == "!" {
                 return if eval_test_builtin(&args[1..]) == 0 { 1 } else { 0 };
+            }
+            if args[0] == "(" && args[args.len() - 1] == ")" {
+                return eval_test_builtin(&args[1..args.len() - 1]);
             }
             return 2;
         }
