@@ -63,6 +63,7 @@ struct Options {
     show_inode: bool,      // -i
     show_blocks: bool,     // -s
     kilo_blocks: bool,     // -k
+    block_size: u64,       // BLOCKSIZE env (default 512, -k -> 1024)
     numeric_ids: bool,     // -n
     human: bool,           // -h
     thousands: bool,       // -,
@@ -346,6 +347,60 @@ fn filetype_label(meta: &Metadata) -> &'static str {
     }
 }
 
+fn parse_blocksize_str(raw: &str) -> Option<u64> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let last = s.as_bytes()[s.len() - 1];
+    let (num_part, mult): (&str, u64) = match last {
+        b'k' | b'K' => (&s[..s.len() - 1], 1024),
+        b'm' | b'M' => (&s[..s.len() - 1], 1024 * 1024),
+        b'g' | b'G' => (&s[..s.len() - 1], 1024 * 1024 * 1024),
+        b'b' | b'B' => (&s[..s.len() - 1], 512),
+        _ => (s, 1),
+    };
+    let n: u64 = if num_part.is_empty() {
+        1
+    } else {
+        num_part.parse().ok()?
+    };
+    let bytes = n.checked_mul(mult)?;
+    if bytes == 0 {
+        None
+    } else {
+        Some(bytes.max(512))
+    }
+}
+
+fn env_blocksize() -> u64 {
+    std::env::var("BLOCKSIZE")
+        .ok()
+        .and_then(|v| parse_blocksize_str(&v))
+        .unwrap_or(512)
+}
+
+fn blocks_in_unit(blocks_512: u64, opts: &Options) -> u64 {
+    let unit = if opts.kilo_blocks {
+        1024
+    } else {
+        opts.block_size.max(512)
+    };
+    blocks_512.saturating_mul(512).div_ceil(unit)
+}
+
+fn cmp_names(a: &str, b: &str) -> std::cmp::Ordering {
+    if let (Ok(ca), Ok(cb)) = (CString::new(a), CString::new(b)) {
+        let rc = unsafe { libc::strcoll(ca.as_ptr(), cb.as_ptr()) };
+        if rc < 0 {
+            return std::cmp::Ordering::Less;
+        } else if rc > 0 {
+            return std::cmp::Ordering::Greater;
+        }
+    }
+    a.cmp(b)
+}
+
 fn sort_entries(entries: &mut [LsEntry], opts: &Options) {
     if opts.sort_by == SortBy::None {
         return;
@@ -361,15 +416,15 @@ fn sort_entries(entries: &mut [LsEntry], opts: &Options) {
         }
         let ord = match opts.sort_by {
             SortBy::None => std::cmp::Ordering::Equal,
-            SortBy::Name => a.name.cmp(&b.name),
+            SortBy::Name => cmp_names(&a.name, &b.name),
             SortBy::Size => b
                 .meta
                 .size()
                 .cmp(&a.meta.size())
-                .then_with(|| a.name.cmp(&b.name)),
+                .then_with(|| cmp_names(&a.name, &b.name)),
             SortBy::Time => entry_time(&b.meta, opts.time_field)
                 .cmp(&entry_time(&a.meta, opts.time_field))
-                .then_with(|| a.name.cmp(&b.name)),
+                .then_with(|| cmp_names(&a.name, &b.name)),
         };
         if opts.reverse { ord.reverse() } else { ord }
     });
@@ -423,11 +478,7 @@ fn display_entries(
     if opts.layout == Layout::Long {
         if show_total {
             let total_blocks: u64 = entries.iter().map(|e| e.meta.blocks()).sum();
-            let disp = if opts.kilo_blocks {
-                total_blocks.div_ceil(2)
-            } else {
-                total_blocks
-            };
+            let disp = blocks_in_unit(total_blocks, opts);
             println!("total {disp}");
         }
         let mut rows = Vec::with_capacity(entries.len());
@@ -441,11 +492,7 @@ fn display_entries(
 
         for e in entries {
             let ino_s = e.meta.ino().to_string();
-            let blk_s = if opts.kilo_blocks {
-                e.meta.blocks().div_ceil(2).to_string()
-            } else {
-                e.meta.blocks().to_string()
-            };
+            let blk_s = blocks_in_unit(e.meta.blocks(), opts).to_string();
             let mode_s = format_mode_str(e.meta.mode());
             let nlink_s = e.meta.nlink().to_string();
             let user_s = uid_name(e.meta.uid(), opts.numeric_ids, uid_cache);
@@ -514,11 +561,7 @@ fn display_entries(
                 pre.push_str(&format!("{} ", e.meta.ino()));
             }
             if opts.show_blocks {
-                let blk = if opts.kilo_blocks {
-                    e.meta.blocks().div_ceil(2)
-                } else {
-                    e.meta.blocks()
-                };
+                let blk = blocks_in_unit(e.meta.blocks(), opts);
                 pre.push_str(&format!("{blk} "));
             }
             let disp_name = format_name(&e.name, opts.name_escape);
@@ -679,6 +722,9 @@ fn list_dir_recursive(
 
 pub fn run(args: &[OsString]) -> ExitCode {
     init_locale_time();
+    unsafe {
+        libc::setlocale(libc::LC_COLLATE, c"".as_ptr());
+    }
 
     let is_tty = stdout_is_tty();
     let clicolor = std::env::var("CLICOLOR").is_ok();
@@ -705,6 +751,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         show_inode: false,
         show_blocks: false,
         kilo_blocks: false,
+        block_size: env_blocksize(),
         numeric_ids: false,
         human: false,
         thousands: false,
