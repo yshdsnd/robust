@@ -40,7 +40,7 @@ fn applet_crate_name(applet_name: &str) -> Option<&'static str> {
         "cal" => Some("cmd-ncal"),
         "chgrp" => Some("cmd-chown"),
         "dialog" => Some("cmd-bsddialog"),
-        "egrep" | "fgrep" => Some("cmd-grep"),
+        "egrep" | "fgrep" | "rgrep" => Some("cmd-grep"),
         "groups" | "whoami" => Some("cmd-id"),
         "gunzip" | "zcat" => Some("cmd-gzip"),
         "hd" | "od" => Some("cmd-hexdump"),
@@ -199,6 +199,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("false", "misc", false, &[]),
     #[cfg(feature = "grep")]
     applet("fgrep", "text", true, EXT_JSON_HELP),
+    #[cfg(feature = "grep")]
+    applet("rgrep", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "find")]
     applet("find", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "fmt")]
@@ -572,6 +574,8 @@ fn dispatch(cmd: &str, args: &[OsString]) -> Option<ExitCode> {
         "false" => Some(cmd_false::run(args)),
         #[cfg(feature = "grep")]
         "fgrep" => Some(cmd_grep::run_fgrep(args)),
+        #[cfg(feature = "grep")]
+        "rgrep" => Some(cmd_grep::run_rgrep(args)),
         #[cfg(feature = "find")]
         "find" => Some(cmd_find::run(args)),
         #[cfg(feature = "fmt")]
