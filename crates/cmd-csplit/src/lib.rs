@@ -205,6 +205,9 @@ fn run_csplit(opts: &Options, lines: &[Vec<u8>]) -> Result<(), String> {
                         re.is_match(target)
                     });
                     let Some(m_idx) = match_idx else {
+                        if opts.keep && cur < lines.len() {
+                            let _ = write_chunk(opts, &mut created, &lines[cur..]);
+                        }
                         return Err(format!("{expr}: no match"));
                     };
                     let split_at = (m_idx as i64 + ofs).clamp(cur as i64, lines.len() as i64) as usize;

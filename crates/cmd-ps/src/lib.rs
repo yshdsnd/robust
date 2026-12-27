@@ -36,7 +36,7 @@ fn print_help() {
 
 const ALL_KEYWORDS: &[&str] = &[
     "%cpu", "%mem", "args", "cmd", "comm", "command", "cputime", "egid", "euid", "gid", "group",
-    "jid", "pcpu", "pgid", "pid", "pmem", "ppid", "rss", "ruid", "ruser", "sid", "start",
+    "jid", "ni", "nice", "pcpu", "pgid", "pid", "pmem", "ppid", "rss", "ruid", "ruser", "sid", "start",
     "started", "stat", "state", "stime", "time", "tpgid", "tsid", "tt", "tty", "ucomm", "uid",
     "user", "vsz",
 ];
@@ -213,6 +213,7 @@ fn default_col_meta(key: &str) -> Option<(&'static str, bool)> {
         "gid" | "egid" => Some(("GID", true)),
         "group" => Some(("GROUP", false)),
         "jid" => Some(("JID", true)),
+        "ni" | "nice" => Some(("NI", true)),
         "stat" | "state" => Some(("STAT", false)),
         "tty" => Some(("TTY", false)),
         "tt" => Some(("TT", true)),
@@ -272,6 +273,7 @@ fn cell_value(
         "gid" | "egid" => p.gid.to_string(),
         "group" => gid_name(p.gid, gid_cache),
         "jid" => p.jid.to_string(),
+        "ni" | "nice" => p.nice.to_string(),
         "stat" | "state" => p.stat.clone(),
         "tt" => format_short_tt(&p.tty),
         "tty" => {
@@ -802,6 +804,7 @@ mod tests {
             ruid: 501,
             gid: 20,
             jid: 0,
+            nice: 0,
             start_sec: 0,
             start_usec: 0,
             runtime_usec: 0,

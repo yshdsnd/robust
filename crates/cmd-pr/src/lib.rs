@@ -175,6 +175,21 @@ pub fn run(args: &[OsString]) -> ExitCode {
         }
     };
 
+    let pad_to_col = |s: &mut String, cur_col: usize, target_col: usize| {
+        if cur_col >= target_col {
+            return;
+        }
+        let mut col = cur_col;
+        while (col / 8 + 1) * 8 <= target_col {
+            s.push('\t');
+            col = (col / 8 + 1) * 8;
+        }
+        while col < target_col {
+            s.push(' ');
+            col += 1;
+        }
+    };
+
     if merge {
         let mut all_files = Vec::new();
         for f in &files {
@@ -189,22 +204,33 @@ pub fn run(args: &[OsString]) -> ExitCode {
         let max_lines = all_files.iter().map(|v| v.len()).max().unwrap_or(0);
         let ncols = all_files.len().max(1);
         let col_w = page_width / ncols;
-        let sep = col_sep.as_deref().unwrap_or(" ");
         let mut merged = Vec::with_capacity(max_lines);
         for row in 0..max_lines {
             let mut s = String::new();
+            let mut cur_col = 0usize;
             for (ci, fl) in all_files.iter().enumerate() {
-                if ci > 0 {
-                    s.push_str(sep);
-                }
                 let cell = fl.get(row).map(|x| x.as_str()).unwrap_or("");
-                if col_sep.is_some() || ci + 1 == ncols {
+                if let Some(ref sep) = col_sep {
+                    if ci > 0 {
+                        s.push_str(sep);
+                    }
                     s.push_str(cell);
                 } else {
-                    s.push_str(&format!("{cell:<col_w$}"));
+                    if ci > 0 {
+                        let target_col = ci * col_w;
+                        pad_to_col(&mut s, cur_col, target_col);
+                        cur_col = cur_col.max(target_col);
+                    }
+                    let truncated: String = if ci + 1 == ncols {
+                        cell.to_string()
+                    } else {
+                        cell.chars().take(col_w).collect()
+                    };
+                    cur_col += truncated.chars().count();
+                    s.push_str(&truncated);
                 }
             }
-            merged.push(s);
+            merged.push(s.trim_end_matches(' ').to_string());
         }
         let hdr = custom_hdr.as_deref().unwrap_or("");
         for (pi, chunk) in merged.chunks(effective_per_page).enumerate() {
@@ -249,23 +275,34 @@ pub fn run(args: &[OsString]) -> ExitCode {
         } else {
             let items_per_page = effective_per_page * cols;
             let col_w = (page_width / cols).max(1);
-            let sep = col_sep.as_deref().unwrap_or(" ");
             for (pi, page_items) in numbered.chunks(items_per_page).enumerate() {
                 let nrows = page_items.len().div_ceil(cols);
                 let mut page_lines = Vec::with_capacity(nrows);
                 for r in 0..nrows {
                     let mut row_s = String::new();
+                    let mut cur_col = 0usize;
                     for c in 0..cols {
                         let idx = if across { r * cols + c } else { c * nrows + r };
                         if idx < page_items.len() {
-                            if c > 0 {
-                                row_s.push_str(sep);
-                            }
                             let cell = &page_items[idx];
-                            if col_sep.is_some() || c + 1 == cols {
+                            if let Some(ref sep) = col_sep {
+                                if c > 0 {
+                                    row_s.push_str(sep);
+                                }
                                 row_s.push_str(cell);
                             } else {
-                                row_s.push_str(&format!("{cell:<col_w$}"));
+                                if c > 0 {
+                                    let target_col = c * col_w;
+                                    pad_to_col(&mut row_s, cur_col, target_col);
+                                    cur_col = cur_col.max(target_col);
+                                }
+                                let truncated: String = if c + 1 == cols {
+                                    cell.to_string()
+                                } else {
+                                    cell.chars().take(col_w).collect()
+                                };
+                                cur_col += truncated.chars().count();
+                                row_s.push_str(&truncated);
                             }
                         }
                     }
