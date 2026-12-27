@@ -434,6 +434,9 @@ fn expand_dollar(
 }
 
 fn expand_braced_param(inner: &str, sh: &mut Shell) -> Result<String, String> {
+    if inner.is_empty() {
+        return Err("${}: Bad substitution".to_string());
+    }
     if let Some(name) = inner.strip_prefix('#') {
         if !name.is_empty()
             && !name.contains(':')
@@ -463,6 +466,9 @@ fn expand_braced_param(inner: &str, sh: &mut Shell) -> Result<String, String> {
     }
 
     let name = &inner[..end];
+    if name.is_empty() {
+        return Err(format!("${{{inner}}}: Bad substitution"));
+    }
     let rest = &inner[end..];
     if rest.is_empty() {
         return match get_special_or_var(name, sh) {

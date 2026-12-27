@@ -201,6 +201,7 @@ pub struct ShellOpts {
     pub verbose: bool,   // -v
     pub allexport: bool, // -a
     pub noclobber: bool, // -C
+    pub pipefail: bool,  // -o pipefail
 }
 
 impl ShellOpts {
@@ -855,15 +856,25 @@ impl Shell {
         }
 
         let mut last_code = 0;
+        let mut fail_code = 0;
         for pid in pids {
             let mut status: libc::c_int = 0;
             unsafe { libc::waitpid(pid, &mut status, 0) };
-            last_code = wait_status_to_code(status);
+            let c = wait_status_to_code(status);
+            if c != 0 {
+                fail_code = c;
+            }
+            last_code = c;
         }
-        self.last_status = if pipe.negated {
-            if last_code == 0 { 1 } else { 0 }
+        let raw_code = if self.opts.pipefail && fail_code != 0 {
+            fail_code
         } else {
             last_code
+        };
+        self.last_status = if pipe.negated {
+            if raw_code == 0 { 1 } else { 0 }
+        } else {
+            raw_code
         };
         Ok(Flow::None)
     }
@@ -1937,8 +1948,9 @@ impl Shell {
                                         "verbose" => self.opts.verbose = enable,
                                         "allexport" => self.opts.allexport = enable,
                                         "noclobber" => self.opts.noclobber = enable,
+                                        "pipefail" => self.opts.pipefail = enable,
                                         "monitor" | "vi" | "emacs" | "ignoreeof" | "nolog"
-                                        | "pipefail" | "physical" | "verify" => {}
+                                        | "physical" | "verify" => {}
                                         _ => {
                                             eprintln!("set: illegal option -o {opt_name}");
                                             self.last_status = 2;
@@ -1979,6 +1991,10 @@ impl Shell {
                 Ok(Flow::Return(code))
             }
             "break" => {
+                if self.loop_depth == 0 {
+                    self.last_status = 0;
+                    return Ok(Flow::None);
+                }
                 let n = args
                     .first()
                     .and_then(|s| s.parse::<usize>().ok())
@@ -1987,6 +2003,10 @@ impl Shell {
                 Ok(Flow::Break(n))
             }
             "continue" => {
+                if self.loop_depth == 0 {
+                    self.last_status = 0;
+                    return Ok(Flow::None);
+                }
                 let n = args
                     .first()
                     .and_then(|s| s.parse::<usize>().ok())
@@ -2174,11 +2194,22 @@ impl Shell {
                 } else {
                     let mut code = 0;
                     for a in args {
-                        if let Ok(pid) = a.parse::<i32>() {
+                        let target_pid = if a.starts_with('%') {
+                            self.resolve_job_arg(Some(a)).map(|idx| {
+                                let pid = self.jobs[idx].pid;
+                                self.jobs.remove(idx);
+                                pid
+                            })
+                        } else {
+                            a.parse::<i32>().ok()
+                        };
+                        if let Some(pid) = target_pid {
                             let mut status: libc::c_int = 0;
                             let r = unsafe { libc::waitpid(pid, &mut status, 0) };
                             code = if r > 0 { wait_status_to_code(status) } else { 127 };
                             self.bg_pids.retain(|&p| p != pid);
+                        } else {
+                            code = 127;
                         }
                     }
                     self.last_status = code;

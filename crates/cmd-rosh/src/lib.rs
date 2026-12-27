@@ -149,7 +149,7 @@ pub fn run_with_integration(
             sh.load_startup_files(true, false, norc);
         }
         let code = match sh.eval_str(&cmd) {
-            Ok(Flow::Exit(c)) => c,
+            Ok(Flow::Exit(c)) | Ok(Flow::Return(c)) => c,
             Ok(_) => sh.last_status,
             Err(e) => {
                 eprintln!("rosh: {e}");
@@ -180,7 +180,7 @@ pub fn run_with_integration(
             sh.load_startup_files(true, false, norc);
         }
         let code = match sh.eval_str(&src) {
-            Ok(Flow::Exit(c)) => c,
+            Ok(Flow::Exit(c)) | Ok(Flow::Return(c)) => c,
             Ok(_) => sh.last_status,
             Err(e) => {
                 eprintln!("rosh: {e}");
@@ -213,7 +213,7 @@ pub fn run_with_integration(
             return ExitCode::FAILURE;
         }
         let code = match sh.eval_str(&src) {
-            Ok(Flow::Exit(c)) => c,
+            Ok(Flow::Exit(c)) | Ok(Flow::Return(c)) => c,
             Ok(_) => sh.last_status,
             Err(e) => {
                 eprintln!("rosh: {e}");
