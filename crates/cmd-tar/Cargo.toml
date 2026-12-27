@@ -1,6 +1,6 @@
 [package]
 name = "cmd-tar"
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 license.workspace = true
 
@@ -10,7 +10,9 @@ path = "src/main.rs"
 
 [dependencies]
 cmd-bzip2 = { path = "../cmd-bzip2" }
+cmd-compress = { path = "../cmd-compress" }
 cmd-gzip = { path = "../cmd-gzip" }
 cmd-xz = { path = "../cmd-xz" }
 cmd-zstd = { path = "../cmd-zstd" }
+libc.workspace = true
 tar = "0.4"
