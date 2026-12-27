@@ -199,17 +199,9 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let mut posix = false;
     let mut show_type = false;
     let mut json = false;
-    let mut unit = UnitMode::Blocks(512);
+    let mut unit = UnitMode::Blocks(robust_core::human::env_blocksize());
     let mut type_filter: Option<String> = None;
     let mut paths: Vec<&Path> = Vec::new();
-
-    if let Ok(bs_str) = std::env::var("BLOCKSIZE") {
-        if let Ok(bs) = bs_str.parse::<u64>() {
-            if bs > 0 {
-                unit = UnitMode::Blocks(bs);
-            }
-        }
-    }
 
     let mut i = 0;
     let mut parsing_opts = true;
