@@ -19,6 +19,7 @@ pub struct ProcInfo {
     pub vsize: u64,
     pub rss_pages: i64,
     pub stat_char: char,
+    pub has_tty: bool,
     pub comm: String,
     pub args: String,
 }
@@ -151,6 +152,7 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
             vsize: kp.ki_size as u64,
             rss_pages: kp.ki_rssize as i64,
             stat_char: freebsd_stat_char(kp.ki_stat),
+            has_tty: kp.ki_tdev != !0 && kp.ki_tdev != 0,
             comm,
             args,
         });
@@ -189,6 +191,14 @@ pub fn list_processes(_include_args: bool) -> io::Result<Vec<ProcInfo>> {
         return Err(io::Error::last_os_error());
     }
     let npids = (ret as usize) / std::mem::size_of::<libc::pid_t>();
+    let page_size = (unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).max(4096) as u64;
+    let mut tb = libc::mach_timebase_info { numer: 1, denom: 1 };
+    unsafe {
+        libc::mach_timebase_info(&mut tb);
+    }
+    let numer = (tb.numer as u128).max(1);
+    let denom = (tb.denom as u128).max(1);
+
     let mut out = Vec::with_capacity(npids);
 
     for &pid in &pids[..npids] {
@@ -209,6 +219,31 @@ pub fn list_processes(_include_args: bool) -> io::Result<Vec<ProcInfo>> {
         if got < info_size {
             continue;
         }
+        let mut task: libc::proc_taskinfo = unsafe { std::mem::zeroed() };
+        let task_size = std::mem::size_of::<libc::proc_taskinfo>() as libc::c_int;
+        let got_task = unsafe {
+            proc_pidinfo(
+                pid,
+                libc::PROC_PIDTASKINFO,
+                0,
+                &mut task as *mut libc::proc_taskinfo as *mut libc::c_void,
+                task_size,
+            )
+        };
+
+        let (runtime_usec, vsize, rss_pages, num_running) = if got_task >= task_size {
+            let ticks = (task.pti_total_user as u128).saturating_add(task.pti_total_system as u128);
+            let ns = ticks.saturating_mul(numer) / denom;
+            (
+                (ns / 1000) as u64,
+                task.pti_virtual_size,
+                (task.pti_resident_size / page_size) as i64,
+                task.pti_numrunning,
+            )
+        } else {
+            (0, 0, 0, 0)
+        };
+
         let comm_ptr = if info.pbi_name[0] != 0 {
             info.pbi_name.as_ptr()
         } else {
@@ -219,12 +254,19 @@ pub fn list_processes(_include_args: bool) -> io::Result<Vec<ProcInfo>> {
             .into_owned();
         let stat_char = match info.pbi_status {
             1 => 'I',
-            2 => 'R',
+            2 => {
+                if num_running > 0 {
+                    'R'
+                } else {
+                    'S'
+                }
+            }
             3 => 'S',
             4 => 'T',
             5 => 'Z',
             _ => '?',
         };
+        let has_tty = info.e_tdev != u32::MAX && info.e_tdev != 0;
         out.push(ProcInfo {
             pid: info.pbi_pid as i32,
             ppid: info.pbi_ppid as i32,
@@ -236,10 +278,11 @@ pub fn list_processes(_include_args: bool) -> io::Result<Vec<ProcInfo>> {
             jid: 0,
             start_sec: info.pbi_start_tvsec as i64,
             start_usec: info.pbi_start_tvusec as i64,
-            runtime_usec: 0,
-            vsize: 0,
-            rss_pages: 0,
+            runtime_usec,
+            vsize,
+            rss_pages,
             stat_char,
+            has_tty,
             args: comm.clone(),
             comm,
         });
@@ -268,6 +311,7 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
         let ppid = fields[1].parse::<i32>().unwrap_or(0);
         let pgid = fields[2].parse::<i32>().unwrap_or(0);
         let sid = fields[3].parse::<i32>().unwrap_or(0);
+        let tty_nr = fields[4].parse::<i32>().unwrap_or(0);
         let vsize = fields[20].parse::<u64>().unwrap_or(0);
         let rss_pages = fields[21].parse::<i64>().unwrap_or(0);
         let mut uid = 0u32;
@@ -323,6 +367,7 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
             vsize,
             rss_pages,
             stat_char,
+            has_tty: tty_nr != 0,
             comm,
             args,
         });

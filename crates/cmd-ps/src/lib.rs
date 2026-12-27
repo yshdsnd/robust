@@ -379,7 +379,9 @@ pub fn run(args: &[OsString]) -> ExitCode {
             if !all_users && p.uid != my_uid && p.ruid != my_uid {
                 return false;
             }
-            let _ = all_no_tty;
+            if !all_no_tty && !p.has_tty {
+                return false;
+            }
             true
         })
         .collect();
