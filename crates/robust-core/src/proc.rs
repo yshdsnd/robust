@@ -21,7 +21,9 @@ pub struct ProcInfo {
     pub vsize: u64,
     pub rss_pages: i64,
     pub stat_char: char,
+    pub stat: String,
     pub has_tty: bool,
+    pub tdev: u64,
     pub tty: String,
     pub comm: String,
     pub args: String,
@@ -133,17 +135,48 @@ fn fetch_proc_args(pid: i32) -> Option<String> {
 }
 
 #[cfg(target_os = "freebsd")]
-fn freebsd_stat_char(stat: libc::c_char) -> char {
-    match stat as i32 {
+fn freebsd_stat_info(kp: &libc::kinfo_proc) -> (char, String) {
+    const P_CONTROLT: libc::c_long = 0x0000_0002;
+    const P_TRACED: libc::c_long = 0x0000_0800;
+    const P_WEXIT: libc::c_long = 0x0000_2000;
+    const P_JAILED: libc::c_long = 0x0100_0000;
+
+    let base = match kp.ki_stat as i32 {
         1 => 'I', // SIDL
         2 => 'R', // SRUN
-        3 => 'S', // SSLEEP
+        3 => {
+            // SSLEEP: FreeBSD ps shows 'I' (Idle) when ki_slptime > 20s
+            if kp.ki_slptime > 20 { 'I' } else { 'S' }
+        }
         4 => 'T', // SSTOP
         5 => 'Z', // SZOMB
         6 => 'W', // SWAIT
         7 => 'L', // SLOCK
         _ => '?',
+    };
+    let mut s = String::with_capacity(6);
+    s.push(base);
+    if kp.ki_nice < 0 {
+        s.push('<');
+    } else if kp.ki_nice > 0 {
+        s.push('N');
     }
+    if (kp.ki_flag & P_WEXIT) != 0 {
+        s.push('E');
+    }
+    if (kp.ki_flag & P_TRACED) != 0 {
+        s.push('X');
+    }
+    if kp.ki_sid == kp.ki_pid {
+        s.push('s');
+    }
+    if (kp.ki_flag & P_CONTROLT) != 0 && kp.ki_pgid == kp.ki_tpgid {
+        s.push('+');
+    }
+    if (kp.ki_flag & P_JAILED) != 0 || kp.ki_jid > 0 {
+        s.push('J');
+    }
+    (base, s)
 }
 
 #[cfg(target_os = "freebsd")]
@@ -197,7 +230,9 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
         } else {
             comm.clone()
         };
+        let (stat_char, stat) = freebsd_stat_info(kp);
         let has_tty = kp.ki_tdev != !0 && kp.ki_tdev != 0;
+        let tdev = if has_tty { kp.ki_tdev as u64 } else { u64::MAX };
         let tty = if has_tty {
             resolve_bsd_tty(kp.ki_tdev as libc::dev_t, &mut tty_cache)
         } else {
@@ -217,8 +252,10 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
             runtime_usec: kp.ki_runtime,
             vsize: kp.ki_size as u64,
             rss_pages: kp.ki_rssize as i64,
-            stat_char: freebsd_stat_char(kp.ki_stat),
+            stat_char,
+            stat,
             has_tty,
+            tdev,
             tty,
             comm,
             args,
@@ -501,6 +538,8 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
         };
         let sid_raw = unsafe { libc::getsid(pid) };
         let sid = if sid_raw >= 0 { sid_raw as i32 } else { 0 };
+        let stat = stat_char.to_string();
+        let tdev = if has_tty { e_tdev as u64 } else { u64::MAX };
         out.push(ProcInfo {
             pid,
             ppid,
@@ -516,7 +555,9 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
             vsize,
             rss_pages,
             stat_char,
+            stat,
             has_tty,
+            tdev,
             tty,
             args,
             comm,
@@ -601,6 +642,8 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
         } else {
             String::new()
         };
+        let stat = stat_char.to_string();
+        let tdev = if has_tty { tty_nr as u64 } else { u64::MAX };
         out.push(ProcInfo {
             pid,
             ppid,
@@ -616,7 +659,9 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
             vsize,
             rss_pages,
             stat_char,
+            stat,
             has_tty,
+            tdev,
             tty,
             comm,
             args,
