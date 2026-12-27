@@ -225,7 +225,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-df"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-du"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",

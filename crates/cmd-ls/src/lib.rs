@@ -347,39 +347,6 @@ fn filetype_label(meta: &Metadata) -> &'static str {
     }
 }
 
-fn parse_blocksize_str(raw: &str) -> Option<u64> {
-    let s = raw.trim();
-    if s.is_empty() {
-        return None;
-    }
-    let last = s.as_bytes()[s.len() - 1];
-    let (num_part, mult): (&str, u64) = match last {
-        b'k' | b'K' => (&s[..s.len() - 1], 1024),
-        b'm' | b'M' => (&s[..s.len() - 1], 1024 * 1024),
-        b'g' | b'G' => (&s[..s.len() - 1], 1024 * 1024 * 1024),
-        b'b' | b'B' => (&s[..s.len() - 1], 512),
-        _ => (s, 1),
-    };
-    let n: u64 = if num_part.is_empty() {
-        1
-    } else {
-        num_part.parse().ok()?
-    };
-    let bytes = n.checked_mul(mult)?;
-    if bytes == 0 {
-        None
-    } else {
-        Some(bytes.max(512))
-    }
-}
-
-fn env_blocksize() -> u64 {
-    std::env::var("BLOCKSIZE")
-        .ok()
-        .and_then(|v| parse_blocksize_str(&v))
-        .unwrap_or(512)
-}
-
 fn blocks_in_unit(blocks_512: u64, opts: &Options) -> u64 {
     let unit = if opts.kilo_blocks {
         1024
@@ -751,7 +718,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         show_inode: false,
         show_blocks: false,
         kilo_blocks: false,
-        block_size: env_blocksize(),
+        block_size: robust_core::human::env_blocksize(),
         numeric_ids: false,
         human: false,
         thousands: false,

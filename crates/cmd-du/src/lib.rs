@@ -223,7 +223,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         max_depth: None,
         grand_total: false,
         apparent_size: false,
-        unit: UnitMode::Blocks(512),
+        unit: UnitMode::Blocks(robust_core::human::env_blocksize()),
         symlink_mode: SymlinkMode::Physical,
         one_fs: false,
         ignore_nodump: false,
@@ -231,15 +231,6 @@ pub fn run(args: &[OsString]) -> ExitCode {
         excludes: Vec::new(),
         json: false,
     };
-
-    // Respect BLOCKSIZE environment variable if set
-    if let Ok(bs_str) = std::env::var("BLOCKSIZE") {
-        if let Ok(bs) = bs_str.parse::<u64>() {
-            if bs > 0 {
-                opts.unit = UnitMode::Blocks(bs);
-            }
-        }
-    }
 
     let mut targets: Vec<PathBuf> = Vec::new();
     let mut i = 0;
