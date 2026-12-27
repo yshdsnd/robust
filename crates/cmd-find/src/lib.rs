@@ -8,7 +8,10 @@ use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use regex::{Regex, RegexBuilder};
-use robust_core::json_quote;
+use robust_core::mode::format_mode_str;
+use robust_core::time::format_local;
+use robust_core::user::{gid_name, resolve_gid, resolve_uid, uid_name};
+use robust_core::{init_locale_time, json_quote};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SymlinkMode {
@@ -57,7 +60,10 @@ enum Expr {
     Atime(NumCmp),
     Ctime(NumCmp),
     Mmin(NumCmp),      // minutes
-    Newer(i64),        // mtime sec
+    Newer(i64, i64),   // (mtime sec, mtime nsec)
+    SameFile(u64, u64), // (dev, ino)
+    Xattr,
+    XattrName(String),
     Perm(PermMode),
     User(u32),
     Group(u32),
@@ -65,6 +71,7 @@ enum Expr {
     Prune,
     Print,
     Print0,
+    Printf(String),
     Ls,
     Delete,
     Exec {
@@ -140,8 +147,6 @@ fn parse_size_spec(s: &str) -> Result<(NumCmp, u64), String> {
     };
     Ok((parse_num_cmp(num_part)?, unit))
 }
-
-use robust_core::user::{resolve_gid, resolve_uid};
 
 fn glob_match(pattern: &str, text: &str, ignore_case: bool) -> bool {
     robust_core::glob::glob_match_ci(pattern, text, ignore_case)
@@ -272,8 +277,28 @@ impl<'a> Parser<'a> {
             "-mmin" => Ok(Expr::Mmin(parse_num_cmp(&self.next().ok_or("-mmin requires an argument")?)?)),
             "-newer" => {
                 let f = self.next().ok_or("-newer requires an argument")?;
-                let m = fs::metadata(&f).map_err(|e| format!("{f}: {e}"))?;
-                Ok(Expr::Newer(m.mtime()))
+                let m = if self.opts.symlink_mode == SymlinkMode::Logical {
+                    fs::metadata(&f)
+                } else {
+                    fs::symlink_metadata(&f)
+                }
+                .map_err(|e| format!("{f}: {e}"))?;
+                Ok(Expr::Newer(m.mtime(), m.mtime_nsec()))
+            }
+            "-samefile" => {
+                let f = self.next().ok_or("-samefile requires an argument")?;
+                let m = if self.opts.symlink_mode == SymlinkMode::Logical {
+                    fs::metadata(&f)
+                } else {
+                    fs::symlink_metadata(&f)
+                }
+                .map_err(|e| format!("{f}: {e}"))?;
+                Ok(Expr::SameFile(m.dev(), m.ino()))
+            }
+            "-xattr" => Ok(Expr::Xattr),
+            "-xattrname" => {
+                let name = self.next().ok_or("-xattrname requires an argument")?;
+                Ok(Expr::XattrName(name))
             }
             "-perm" => {
                 let s = self.next().ok_or("-perm requires an argument")?;
@@ -297,6 +322,12 @@ impl<'a> Parser<'a> {
             "-print0" => {
                 self.opts.has_action = true;
                 Ok(Expr::Print0)
+            }
+            "-printf" => {
+                self.opts.has_action = true;
+                let fmt = self.next().ok_or("-printf requires an argument")?;
+                validate_printf_fmt(&fmt)?;
+                Ok(Expr::Printf(fmt))
             }
             "-ls" => {
                 self.opts.has_action = true;
@@ -356,13 +387,338 @@ fn filetype_label(meta: &Metadata) -> &'static str {
     }
 }
 
-fn eval_expr(expr: &Expr, path: &Path, meta: &Metadata, ctx: &mut EvalCtx) -> bool {
+#[cfg(target_os = "freebsd")]
+fn get_birthtime(meta: &Metadata) -> i64 {
+    use std::os::freebsd::fs::MetadataExt as FreeBsdMetadataExt;
+    meta.st_birthtime()
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn get_birthtime(meta: &Metadata) -> i64 {
+    meta.ctime()
+}
+
+#[cfg(target_os = "freebsd")]
+fn list_extattrs(path: &Path, ns: libc::c_int, follow: bool) -> Option<Vec<String>> {
+    use std::ffi::CString;
+    let cpath = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let n = unsafe {
+        if follow {
+            libc::extattr_list_file(cpath.as_ptr(), ns, std::ptr::null_mut(), 0)
+        } else {
+            libc::extattr_list_link(cpath.as_ptr(), ns, std::ptr::null_mut(), 0)
+        }
+    };
+    if n <= 0 {
+        return None;
+    }
+    let mut buf = vec![0u8; n as usize];
+    let got = unsafe {
+        if follow {
+            libc::extattr_list_file(
+                cpath.as_ptr(),
+                ns,
+                buf.as_mut_ptr() as *mut libc::c_void,
+                buf.len(),
+            )
+        } else {
+            libc::extattr_list_link(
+                cpath.as_ptr(),
+                ns,
+                buf.as_mut_ptr() as *mut libc::c_void,
+                buf.len(),
+            )
+        }
+    };
+    if got <= 0 {
+        return None;
+    }
+    let mut names = Vec::new();
+    let mut pos = 0usize;
+    let end = got as usize;
+    while pos < end {
+        let len = buf[pos] as usize;
+        pos += 1;
+        if pos + len > end {
+            break;
+        }
+        names.push(String::from_utf8_lossy(&buf[pos..pos + len]).into_owned());
+        pos += len;
+    }
+    Some(names)
+}
+
+#[cfg(target_os = "freebsd")]
+fn has_xattr(path: &Path, follow: bool) -> bool {
+    for ns in [
+        libc::EXTATTR_NAMESPACE_USER,
+        libc::EXTATTR_NAMESPACE_SYSTEM,
+    ] {
+        if let Some(names) = list_extattrs(path, ns, follow) {
+            if !names.is_empty() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(target_os = "freebsd")]
+fn has_xattr_name(path: &Path, spec: &str, follow: bool) -> bool {
+    let (namespaces, target): (&[libc::c_int], &str) =
+        if let Some(rest) = spec.strip_prefix("user:") {
+            (&[libc::EXTATTR_NAMESPACE_USER], rest)
+        } else if let Some(rest) = spec.strip_prefix("system:") {
+            (&[libc::EXTATTR_NAMESPACE_SYSTEM], rest)
+        } else {
+            (
+                &[
+                    libc::EXTATTR_NAMESPACE_USER,
+                    libc::EXTATTR_NAMESPACE_SYSTEM,
+                ],
+                spec,
+            )
+        };
+    for &ns in namespaces {
+        if let Some(names) = list_extattrs(path, ns, follow) {
+            if names.iter().any(|n| n == target) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn has_xattr(_path: &Path, _follow: bool) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn has_xattr_name(_path: &Path, _spec: &str, _follow: bool) -> bool {
+    false
+}
+
+fn validate_printf_fmt(fmt: &str) -> Result<(), String> {
+    let bytes = fmt.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i += 2;
+            continue;
+        }
+        if bytes[i] == b'%' {
+            i += 1;
+            while i < bytes.len() && matches!(bytes[i], b'-' | b'+' | b' ' | b'#' | b'0'..=b'9' | b'.') {
+                i += 1;
+            }
+            if i < bytes.len() {
+                match bytes[i] {
+                    b'P' | b'H' | b'F' => {
+                        return Err(format!("%{}: unimplemented", bytes[i] as char));
+                    }
+                    b'A' | b'B' | b'C' | b'T' => {
+                        i += 1;
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+fn filetype_char(meta: &Metadata) -> char {
+    let ft = meta.file_type();
+    if ft.is_dir() {
+        'd'
+    } else if ft.is_file() {
+        'f'
+    } else if ft.is_symlink() {
+        'l'
+    } else if ft.is_fifo() {
+        'p'
+    } else if ft.is_socket() {
+        's'
+    } else if ft.is_block_device() {
+        'b'
+    } else if ft.is_char_device() {
+        'c'
+    } else {
+        '?'
+    }
+}
+
+fn format_find_printf(fmt: &str, path: &Path, meta: &Metadata, depth: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let bytes = fmt.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            i += 1;
+            match bytes[i] {
+                b'n' => out.push(b'\n'),
+                b't' => out.push(b'\t'),
+                b'r' => out.push(b'\r'),
+                b'0' => out.push(0),
+                b'\\' => out.push(b'\\'),
+                b'a' => out.push(0x07),
+                b'b' => out.push(0x08),
+                b'f' => out.push(0x0c),
+                b'v' => out.push(0x0b),
+                b'c' => break,
+                other => out.push(other),
+            }
+            i += 1;
+            continue;
+        }
+        if bytes[i] == b'%' {
+            i += 1;
+            while i < bytes.len() && matches!(bytes[i], b'-' | b'+' | b' ' | b'#' | b'0'..=b'9' | b'.') {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                out.push(b'%');
+                break;
+            }
+            let spec = bytes[i];
+            i += 1;
+            let p_str = path.to_string_lossy();
+            match spec {
+                b'%' => out.push(b'%'),
+                b'p' => out.extend_from_slice(path.as_os_str().as_bytes()),
+                b'f' => {
+                    let trimmed = p_str.trim_end_matches('/');
+                    let base = if trimmed.is_empty() {
+                        "/"
+                    } else if let Some(idx) = trimmed.rfind('/') {
+                        &trimmed[idx + 1..]
+                    } else {
+                        trimmed
+                    };
+                    out.extend_from_slice(base.as_bytes());
+                }
+                b'h' => {
+                    let dir = if let Some(idx) = p_str.rfind('/') {
+                        if idx == 0 {
+                            "/"
+                        } else {
+                            &p_str[..idx]
+                        }
+                    } else {
+                        "."
+                    };
+                    out.extend_from_slice(dir.as_bytes());
+                }
+                b'g' => out.extend_from_slice(gid_name(meta.gid()).as_bytes()),
+                b'G' => out.extend_from_slice(meta.gid().to_string().as_bytes()),
+                b'u' => out.extend_from_slice(uid_name(meta.uid()).as_bytes()),
+                b'U' => out.extend_from_slice(meta.uid().to_string().as_bytes()),
+                b'm' => out.extend_from_slice(format!("{:o}", meta.mode() & 0o7777).as_bytes()),
+                b'M' => out.extend_from_slice(format_mode_str(meta.mode()).as_bytes()),
+                b'k' => out.extend_from_slice((meta.blocks() / 2).to_string().as_bytes()),
+                b'b' => out.extend_from_slice(meta.blocks().to_string().as_bytes()),
+                b's' => out.extend_from_slice(meta.size().to_string().as_bytes()),
+                b'S' => {
+                    let sp = if meta.size() == 0 {
+                        1.0_f64
+                    } else {
+                        (meta.blocks() as f64 * 512.0) / (meta.size() as f64)
+                    };
+                    out.extend_from_slice(format!("{sp}").as_bytes());
+                }
+                b'd' => out.extend_from_slice(depth.to_string().as_bytes()),
+                b'D' => out.extend_from_slice(meta.dev().to_string().as_bytes()),
+                b'l' => {
+                    if meta.file_type().is_symlink() {
+                        if let Ok(target) = fs::read_link(path) {
+                            out.extend_from_slice(target.as_os_str().as_bytes());
+                        }
+                    }
+                }
+                b'i' => out.extend_from_slice(meta.ino().to_string().as_bytes()),
+                b'n' => out.extend_from_slice(meta.nlink().to_string().as_bytes()),
+                b'y' => out.push(filetype_char(meta) as u8),
+                b'Y' => {
+                    let ch = if meta.file_type().is_symlink() {
+                        match fs::metadata(path) {
+                            Ok(tm) => filetype_char(&tm),
+                            Err(e) => match e.raw_os_error() {
+                                Some(libc::ELOOP) => 'L',
+                                Some(libc::ENOENT) => 'N',
+                                _ => '?',
+                            },
+                        }
+                    } else {
+                        filetype_char(meta)
+                    };
+                    out.push(ch as u8);
+                }
+                b'a' => {
+                    let s = format_local(meta.atime(), "%a %b %e %T %Y")
+                        .unwrap_or_else(|| meta.atime().to_string());
+                    out.extend_from_slice(s.as_bytes());
+                }
+                b'c' => {
+                    let s = format_local(meta.ctime(), "%a %b %e %T %Y")
+                        .unwrap_or_else(|| meta.ctime().to_string());
+                    out.extend_from_slice(s.as_bytes());
+                }
+                b't' => {
+                    let s = format_local(meta.mtime(), "%a %b %e %T %Y")
+                        .unwrap_or_else(|| meta.mtime().to_string());
+                    out.extend_from_slice(s.as_bytes());
+                }
+                b'A' | b'B' | b'C' | b'T' => {
+                    let sec = match spec {
+                        b'A' => meta.atime(),
+                        b'B' => get_birthtime(meta),
+                        b'C' => meta.ctime(),
+                        _ => meta.mtime(),
+                    };
+                    if i < bytes.len() {
+                        let tfmt = format!("%{}", bytes[i] as char);
+                        i += 1;
+                        let s = format_local(sec, &tfmt).unwrap_or_else(|| sec.to_string());
+                        out.extend_from_slice(s.as_bytes());
+                    }
+                }
+                other => {
+                    out.push(b'%');
+                    out.push(other);
+                }
+            }
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    out
+}
+
+fn eval_expr(
+    expr: &Expr,
+    path: &Path,
+    meta: &Metadata,
+    depth: usize,
+    follow: bool,
+    ctx: &mut EvalCtx,
+) -> bool {
     match expr {
         Expr::True => true,
         Expr::False => false,
-        Expr::Not(e) => !eval_expr(e, path, meta, ctx),
-        Expr::And(a, b) => eval_expr(a, path, meta, ctx) && eval_expr(b, path, meta, ctx),
-        Expr::Or(a, b) => eval_expr(a, path, meta, ctx) || eval_expr(b, path, meta, ctx),
+        Expr::Not(e) => !eval_expr(e, path, meta, depth, follow, ctx),
+        Expr::And(a, b) => {
+            eval_expr(a, path, meta, depth, follow, ctx)
+                && eval_expr(b, path, meta, depth, follow, ctx)
+        }
+        Expr::Or(a, b) => {
+            eval_expr(a, path, meta, depth, follow, ctx)
+                || eval_expr(b, path, meta, depth, follow, ctx)
+        }
         Expr::Name(pat, ic) => {
             let s = path.to_string_lossy();
             let trimmed = s.trim_end_matches('/');
@@ -398,7 +754,12 @@ fn eval_expr(expr: &Expr, path: &Path, meta: &Metadata, ctx: &mut EvalCtx) -> bo
         Expr::Atime(cmp) => cmp.matches((ctx.now_sec - meta.atime()) / 86400),
         Expr::Ctime(cmp) => cmp.matches((ctx.now_sec - meta.ctime()) / 86400),
         Expr::Mmin(cmp) => cmp.matches((ctx.now_sec - meta.mtime()) / 60),
-        Expr::Newer(ts) => meta.mtime() > *ts,
+        Expr::Newer(ts, nsec) => {
+            meta.mtime() > *ts || (meta.mtime() == *ts && meta.mtime_nsec() > *nsec)
+        }
+        Expr::SameFile(dev, ino) => meta.dev() == *dev && meta.ino() == *ino,
+        Expr::Xattr => has_xattr(path, follow),
+        Expr::XattrName(spec) => has_xattr_name(path, spec, follow),
         Expr::Perm(pm) => {
             let m = meta.mode() & 0o7777;
             match pm {
@@ -433,6 +794,13 @@ fn eval_expr(expr: &Expr, path: &Path, meta: &Metadata, ctx: &mut EvalCtx) -> bo
             let mut lock = stdout.lock();
             let _ = lock.write_all(path.as_os_str().as_bytes());
             let _ = lock.write_all(&[0]);
+            true
+        }
+        Expr::Printf(fmt) => {
+            let bytes = format_find_printf(fmt, path, meta, depth);
+            let stdout = io::stdout();
+            let mut lock = stdout.lock();
+            let _ = lock.write_all(&bytes);
             true
         }
         Expr::Ls => {
@@ -546,7 +914,7 @@ fn walk(
         }
         if depth >= opts.min_depth {
             ctx.pruned = false;
-            let matched = eval_expr(expr, path, &meta, ctx);
+            let matched = eval_expr(expr, path, &meta, depth, follow, ctx);
             if matched && !opts.has_action {
                 if opts.json {
                     emit_json_entry(path, &meta, ctx);
@@ -588,6 +956,7 @@ fn walk(
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
+    init_locale_time();
     let mut opts = GlobalOpts {
         symlink_mode: SymlinkMode::Physical,
         depth_first: false,
