@@ -155,7 +155,12 @@ fn output_reader<R: Read>(
             let mut r = reader;
             r.read_to_end(&mut data)?;
             let start = data.len().saturating_sub(n);
-            out.write_all(&data[start..])?;
+            let slice = &data[start..];
+            if reverse {
+                write_bytes_reversed_by_line(slice, out)?;
+            } else {
+                out.write_all(slice)?;
+            }
         }
         Style::BytesFromStart(start) => {
             let skip = start.saturating_sub(1);
@@ -170,8 +175,35 @@ fn output_reader<R: Read>(
                 }
                 remaining -= n;
             }
-            io::copy(&mut r, out)?;
+            if reverse {
+                let mut data = Vec::new();
+                r.read_to_end(&mut data)?;
+                write_bytes_reversed_by_line(&data, out)?;
+            } else {
+                io::copy(&mut r, out)?;
+            }
         }
+    }
+    Ok(())
+}
+
+fn write_bytes_reversed_by_line(slice: &[u8], out: &mut impl Write) -> io::Result<()> {
+    if slice.is_empty() {
+        return Ok(());
+    }
+    let mut lines: Vec<&[u8]> = Vec::new();
+    let mut start = 0;
+    for (idx, &b) in slice.iter().enumerate() {
+        if b == b'\n' {
+            lines.push(&slice[start..=idx]);
+            start = idx + 1;
+        }
+    }
+    if start < slice.len() {
+        lines.push(&slice[start..]);
+    }
+    for line in lines.iter().rev() {
+        out.write_all(line)?;
     }
     Ok(())
 }
@@ -400,9 +432,28 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             } else {
                                 return usage();
                             };
-                            let mult = if opt == b'b' { 512 } else { 1 };
-                            match parse_count(&val, mult) {
+                            match parse_count(&val, 1) {
                                 Ok((from_start, n)) => {
+                                    let byte_off = if opt == b'b' {
+                                        if from_start {
+                                            n.saturating_sub(1)
+                                                .checked_mul(512)
+                                                .and_then(|v| v.checked_add(1))
+                                                .ok_or_else(|| format!("offset overflow -- {val}"))
+                                        } else {
+                                            n.checked_mul(512)
+                                                .ok_or_else(|| format!("offset overflow -- {val}"))
+                                        }
+                                    } else {
+                                        Ok(n)
+                                    };
+                                    let n = match byte_off {
+                                        Ok(v) => v,
+                                        Err(e) => {
+                                            eprintln!("tail: {e}");
+                                            return ExitCode::FAILURE;
+                                        }
+                                    };
                                     style = match (opt, from_start) {
                                         (b'n', true) => Style::LinesFromStart(n),
                                         (b'n', false) => Style::LinesFromEnd(n),
@@ -445,6 +496,12 @@ pub fn run(args: &[OsString]) -> ExitCode {
         ColorMode::Auto => stdout_is_tty(),
     };
 
+    // FreeBSD tail ignores SIGPIPE so write errors report "tail: stdout" and exit 1
+    #[cfg(unix)]
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+    }
+
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
 
@@ -452,13 +509,35 @@ pub fn run(args: &[OsString]) -> ExitCode {
         if follow == FollowMode::None {
             let _ = enter_sandbox();
         }
-        if let Err(e) = output_reader(io::stdin().lock(), style, reverse, &mut out) {
-            if e.kind() != io::ErrorKind::BrokenPipe {
+        let mut stdin_lock = io::stdin().lock();
+        if let Err(e) = output_reader(&mut stdin_lock, style, reverse, &mut out) {
+            if e.kind() == io::ErrorKind::BrokenPipe {
+                eprintln!("tail: stdout");
+            } else {
                 eprintln!("tail: stdin: {e}");
-                return ExitCode::FAILURE;
+            }
+            return ExitCode::FAILURE;
+        }
+        if let Err(_) = out.flush() {
+            eprintln!("tail: stdout");
+            return ExitCode::FAILURE;
+        }
+        if follow != FollowMode::None && !reverse {
+            let mut buf = [0u8; 8192];
+            loop {
+                match stdin_lock.read(&mut buf) {
+                    Ok(0) => thread::sleep(Duration::from_millis(50)),
+                    Ok(n) => {
+                        if out.write_all(&buf[..n]).is_err() || out.flush().is_err() {
+                            eprintln!("tail: stdout");
+                            return ExitCode::FAILURE;
+                        }
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                }
             }
         }
-        let _ = out.flush();
         return ExitCode::SUCCESS;
     }
 
@@ -468,11 +547,13 @@ pub fn run(args: &[OsString]) -> ExitCode {
     for (idx, path) in files.iter().enumerate() {
         if path == Path::new("-") {
             if show_headers && print_header(&mut out, "stdin", idx == 0, use_color).is_err() {
-                break;
+                eprintln!("tail: stdout");
+                return ExitCode::FAILURE;
             }
             if let Err(e) = output_reader(io::stdin().lock(), style, reverse, &mut out) {
                 if e.kind() == io::ErrorKind::BrokenPipe {
-                    break;
+                    eprintln!("tail: stdout");
+                    return ExitCode::FAILURE;
                 }
                 eprintln!("tail: stdin: {e}");
                 rc = ExitCode::FAILURE;
@@ -484,11 +565,13 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 if show_headers
                     && print_header(&mut out, &path.to_string_lossy(), idx == 0, use_color).is_err()
                 {
-                    break;
+                    eprintln!("tail: stdout");
+                    return ExitCode::FAILURE;
                 }
                 if let Err(e) = output_reader(f, style, reverse, &mut out) {
                     if e.kind() == io::ErrorKind::BrokenPipe {
-                        break;
+                        eprintln!("tail: stdout");
+                        return ExitCode::FAILURE;
                     }
                     eprintln!("tail: {}: {e}", path.display());
                     rc = ExitCode::FAILURE;
@@ -500,14 +583,19 @@ pub fn run(args: &[OsString]) -> ExitCode {
             }
         }
     }
-    let _ = out.flush();
+    if out.flush().is_err() {
+        eprintln!("tail: stdout");
+        return ExitCode::FAILURE;
+    }
 
     if follow != FollowMode::None && !reverse {
         if let Err(e) = follow_files(&files, follow, show_headers, use_color, &mut out) {
-            if e.kind() != io::ErrorKind::BrokenPipe {
+            if e.kind() == io::ErrorKind::BrokenPipe {
+                eprintln!("tail: stdout");
+            } else {
                 eprintln!("tail: {e}");
-                return ExitCode::FAILURE;
             }
+            return ExitCode::FAILURE;
         }
     }
 

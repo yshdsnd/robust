@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-patch"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "cmd-pathchk"
@@ -815,7 +815,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-tail"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -888,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-truncate"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "robust-core",
 ]
@@ -986,8 +986,9 @@ dependencies = [
 
 [[package]]
 name = "cmd-xargs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
+ "libc",
  "robust-core",
 ]
 

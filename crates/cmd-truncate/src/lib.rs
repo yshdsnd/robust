@@ -46,7 +46,7 @@ fn expand_size(s: &str) -> Option<u64> {
         "e" | "eb" => 1u64 << 60,
         _ => return None,
     };
-    base.checked_mul(mult)
+    base.checked_mul(mult).filter(|&v| v <= i64::MAX as u64)
 }
 
 fn parse_size_arg(s: &str) -> Result<SizeSpec, String> {
@@ -193,7 +193,17 @@ pub fn run(args: &[OsString]) -> CmdResult {
         Err(None) => {
             eprintln!("usage: truncate [-c] -s [+|-|%|/]size[K|k|M|m|G|g|T|t] file ...");
             eprintln!("       truncate [-c] -r rfile file ...");
+            eprintln!("       truncate [-c] -d [-o offset[K|k|M|m|G|g|T|t]] -l length[K|k|M|m|G|g|T|t] file ...");
             return ExitCode::FAILURE;
+        }
+    };
+
+    let fmt_io_err = |e: &io::Error| -> String {
+        let s = e.to_string();
+        if let Some(idx) = s.rfind(" (os error ") {
+            s[..idx].to_string()
+        } else {
+            s
         }
     };
 
@@ -201,7 +211,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
         match fs::metadata(Path::new(rf)) {
             Ok(m) => m.len(),
             Err(e) => {
-                eprintln!("truncate: {}: {e}", Path::new(rf).display());
+                eprintln!("truncate: {}: {}", Path::new(rf).display(), fmt_io_err(&e));
                 return ExitCode::FAILURE;
             }
         }
@@ -221,7 +231,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
             Ok(f) => f,
             Err(e) if opts.no_create && e.kind() == io::ErrorKind::NotFound => continue,
             Err(e) => {
-                eprintln!("truncate: {}: {e}", path.display());
+                eprintln!("truncate: {}: {}", path.display(), fmt_io_err(&e));
                 exit_code = ExitCode::FAILURE;
                 continue;
             }
@@ -230,7 +240,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
         let cur = match file.metadata() {
             Ok(m) => m.len(),
             Err(e) => {
-                eprintln!("truncate: {}: {e}", path.display());
+                eprintln!("truncate: {}: {}", path.display(), fmt_io_err(&e));
                 exit_code = ExitCode::FAILURE;
                 continue;
             }
@@ -238,7 +248,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
 
         let target = compute_target_size(cur, opts.size_spec, ref_size);
         if let Err(e) = file.set_len(target) {
-            eprintln!("truncate: {}: {e}", path.display());
+            eprintln!("truncate: {}: {}", path.display(), fmt_io_err(&e));
             exit_code = ExitCode::FAILURE;
         }
     }
