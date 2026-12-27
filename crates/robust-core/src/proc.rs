@@ -162,6 +162,13 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
 }
 
 #[cfg(target_os = "macos")]
+#[repr(C)]
+struct MachTimebaseInfo {
+    numer: u32,
+    denom: u32,
+}
+
+#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn proc_listallpids(buffer: *mut libc::c_void, buffersize: libc::c_int) -> libc::c_int;
     fn proc_pidinfo(
@@ -171,6 +178,7 @@ unsafe extern "C" {
         buffer: *mut libc::c_void,
         buffersize: libc::c_int,
     ) -> libc::c_int;
+    fn mach_timebase_info(info: *mut MachTimebaseInfo) -> libc::c_int;
 }
 
 #[cfg(target_os = "macos")]
@@ -192,9 +200,9 @@ pub fn list_processes(_include_args: bool) -> io::Result<Vec<ProcInfo>> {
     }
     let npids = (ret as usize) / std::mem::size_of::<libc::pid_t>();
     let page_size = (unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).max(4096) as u64;
-    let mut tb = libc::mach_timebase_info { numer: 1, denom: 1 };
+    let mut tb = MachTimebaseInfo { numer: 1, denom: 1 };
     unsafe {
-        libc::mach_timebase_info(&mut tb);
+        mach_timebase_info(&mut tb);
     }
     let numer = (tb.numer as u128).max(1);
     let denom = (tb.denom as u128).max(1);
