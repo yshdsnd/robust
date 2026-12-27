@@ -70,7 +70,11 @@ impl Parser {
             Tok::Ident(s) => s,
             other => return Err(format!("expected function name, found {other:?}")),
         };
-        self.expect(&Tok::LParen)?;
+        if matches!(self.peek(), Tok::LParen | Tok::CallLParen) {
+            self.bump();
+        } else {
+            self.expect(&Tok::LParen)?;
+        }
         self.skip_newlines();
         let mut params = Vec::new();
         if *self.peek() != Tok::RParen {
@@ -157,7 +161,11 @@ impl Parser {
             Tok::LBrace => Ok(Stmt::Block(self.parse_block_stmts()?)),
             Tok::If => {
                 self.bump();
-                self.expect(&Tok::LParen)?;
+                if matches!(self.peek(), Tok::LParen | Tok::CallLParen) {
+            self.bump();
+        } else {
+            self.expect(&Tok::LParen)?;
+        }
                 let cond = self.parse_expr(false)?;
                 self.expect(&Tok::RParen)?;
                 self.skip_newlines();
@@ -180,7 +188,11 @@ impl Parser {
             }
             Tok::While => {
                 self.bump();
-                self.expect(&Tok::LParen)?;
+                if matches!(self.peek(), Tok::LParen | Tok::CallLParen) {
+            self.bump();
+        } else {
+            self.expect(&Tok::LParen)?;
+        }
                 let cond = self.parse_expr(false)?;
                 self.expect(&Tok::RParen)?;
                 self.skip_newlines();
@@ -193,14 +205,22 @@ impl Parser {
                 let body = Box::new(self.parse_stmt()?);
                 self.skip_seps();
                 self.expect(&Tok::While)?;
-                self.expect(&Tok::LParen)?;
+                if matches!(self.peek(), Tok::LParen | Tok::CallLParen) {
+            self.bump();
+        } else {
+            self.expect(&Tok::LParen)?;
+        }
                 let cond = self.parse_expr(false)?;
                 self.expect(&Tok::RParen)?;
                 Ok(Stmt::DoWhile { body, cond })
             }
             Tok::For => {
                 self.bump();
-                self.expect(&Tok::LParen)?;
+                if matches!(self.peek(), Tok::LParen | Tok::CallLParen) {
+            self.bump();
+        } else {
+            self.expect(&Tok::LParen)?;
+        }
                 // Check for `for (var in array)`
                 if let (Tok::Ident(var), Tok::In, Tok::Ident(arr)) = (
                     self.peek().clone(),
@@ -343,7 +363,7 @@ impl Parser {
             self.peek(),
             Tok::Semi | Tok::Newline | Tok::RBrace | Tok::Eof | Tok::Gt | Tok::Append | Tok::Pipe
         ) {
-            if *self.peek() == Tok::LParen {
+            if matches!(self.peek(), Tok::LParen | Tok::CallLParen) {
                 let save = self.pos;
                 self.bump();
                 let mut paren_args = Vec::new();
@@ -493,7 +513,7 @@ impl Parser {
 
     fn parse_in(&mut self, no_gt: bool) -> Result<Expr, String> {
         // Multi-key `(a, b) in arr`
-        if *self.peek() == Tok::LParen {
+        if matches!(self.peek(), Tok::LParen | Tok::CallLParen) {
             let save = self.pos;
             self.bump();
             let mut keys = Vec::new();
@@ -559,10 +579,10 @@ impl Parser {
             self.bump(); // '|'
             self.bump(); // 'getline'
             let target = self.try_parse_getline_target()?;
-            return Ok(Expr::Getline {
+            lhs = Expr::Getline {
                 target,
                 source: GetlineSource::Pipe(Box::new(lhs)),
-            });
+            };
         }
         loop {
             let op = match self.peek() {
@@ -589,6 +609,7 @@ impl Parser {
                 | Tok::Ident(_)
                 | Tok::Dollar
                 | Tok::LParen
+                | Tok::CallLParen
                 | Tok::Bang
                 | Tok::PlusPlus
                 | Tok::MinusMinus
@@ -734,7 +755,7 @@ impl Parser {
             Tok::Num(n) => Ok(Expr::Num(n)),
             Tok::Str(s) => Ok(Expr::Str(s)),
             Tok::Regex(p) => Ok(Expr::Regex(p)),
-            Tok::LParen => {
+            Tok::LParen | Tok::CallLParen => {
                 let e = self.parse_expr(false)?;
                 self.expect(&Tok::RParen)?;
                 Ok(e)
@@ -750,7 +771,7 @@ impl Parser {
                 Ok(Expr::Getline { target, source })
             }
             Tok::Ident(name) => {
-                if *self.peek() == Tok::LParen {
+                if *self.peek() == Tok::CallLParen {
                     self.bump();
                     let mut args = Vec::new();
                     if *self.peek() != Tok::RParen {

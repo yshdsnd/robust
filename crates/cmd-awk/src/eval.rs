@@ -63,8 +63,19 @@ fn parse_awk_leading_num(s: &str) -> f64 {
     let s = s.trim_start();
     let bytes = s.as_bytes();
     let mut i = 0;
+    let mut neg = false;
     if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
+        neg = bytes[i] == b'-';
         i += 1;
+    }
+    let rest = &s[i..];
+    // Handle exact inf / infinity / nan (not prefixes like "inform" or "nancy")
+    let rest_trim_end = rest.trim_end();
+    if rest_trim_end.eq_ignore_ascii_case("inf") || rest_trim_end.eq_ignore_ascii_case("infinity") {
+        return if neg { f64::NEG_INFINITY } else { f64::INFINITY };
+    }
+    if rest_trim_end.eq_ignore_ascii_case("nan") {
+        return if neg { -f64::NAN } else { f64::NAN };
     }
     let mut has_digit = false;
     while i < bytes.len() && bytes[i].is_ascii_digit() {
@@ -98,26 +109,100 @@ fn parse_awk_leading_num(s: &str) -> f64 {
     s[..i].parse::<f64>().unwrap_or(0.0)
 }
 
+fn format_hex_float(n: f64, prec: Option<usize>, upper: bool, plus_sign: bool, space_sign: bool, alt_form: bool) -> String {
+    let sign = if n.is_sign_negative() {
+        "-"
+    } else if plus_sign {
+        "+"
+    } else if space_sign {
+        " "
+    } else {
+        ""
+    };
+    if n.is_nan() {
+        return format!("{sign}{}", if upper { "NAN" } else { "nan" });
+    }
+    if n.is_infinite() {
+        return format!("{sign}{}", if upper { "INF" } else { "inf" });
+    }
+    let bits = n.to_bits();
+    let biased_exp = ((bits >> 52) & 0x7ff) as i32;
+    let frac = bits & ((1u64 << 52) - 1);
+    let (lead, exp) = if biased_exp == 0 {
+        if frac == 0 {
+            ('0', 0)
+        } else {
+            ('0', -1022)
+        }
+    } else {
+        ('1', biased_exp - 1023)
+    };
+    let mut frac_hex = format!("{:013x}", frac);
+    if let Some(p) = prec {
+        if p < frac_hex.len() {
+            frac_hex.truncate(p);
+        } else if p > frac_hex.len() {
+            frac_hex.push_str(&"0".repeat(p - frac_hex.len()));
+        }
+    } else {
+        while frac_hex.ends_with('0') {
+            frac_hex.pop();
+        }
+    }
+    if upper {
+        frac_hex = frac_hex.to_ascii_uppercase();
+    }
+    let p_ch = if upper { 'P' } else { 'p' };
+    let x_pfx = if upper { "0X" } else { "0x" };
+    let exp_sign = if exp < 0 { '-' } else { '+' };
+    if frac_hex.is_empty() && !alt_form {
+        format!("{sign}{x_pfx}{lead}{p_ch}{exp_sign}{}", exp.abs())
+    } else {
+        format!("{sign}{x_pfx}{lead}.{frac_hex}{p_ch}{exp_sign}{}", exp.abs())
+    }
+}
+
 pub fn format_awk_num(n: f64, fmt: &str) -> String {
+    if n.is_nan() {
+        return if n.is_sign_negative() {
+            "-nan".to_string()
+        } else {
+            "+nan".to_string()
+        };
+    }
+    if n.is_infinite() {
+        return if n.is_sign_negative() {
+            "-inf".to_string()
+        } else {
+            "+inf".to_string()
+        };
+    }
     if n == 0.0 {
         return "0".to_string();
     }
     if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
         return format!("{}", n as i64);
     }
-    format_printf(fmt, &[Value::Num(n)], "%.6g")
+    let mut s = format_printf(fmt, &[Value::Num(n)], "%.6g").unwrap_or_default();
+    if s.len() > 255 {
+        s.truncate(255);
+    }
+    s
 }
 
-pub fn format_printf(fmt: &str, args: &[Value], convfmt: &str) -> String {
+pub fn format_printf(fmt: &str, args: &[Value], convfmt: &str) -> Result<String, String> {
     let mut out = String::new();
     let chars: Vec<char> = fmt.chars().collect();
     let mut i = 0;
     let mut arg_idx = 0usize;
 
-    let next_arg = |idx: &mut usize| -> Value {
-        let v = args.get(*idx).cloned().unwrap_or(Value::Uninit);
+    let next_arg = |idx: &mut usize| -> Result<Value, String> {
+        if *idx >= args.len() {
+            return Err(format!("not enough args in printf({fmt})\n source line number 1"));
+        }
+        let v = args[*idx].clone();
         *idx += 1;
-        v
+        Ok(v)
     };
 
     while i < chars.len() {
@@ -158,7 +243,7 @@ pub fn format_printf(fmt: &str, args: &[Value], convfmt: &str) -> String {
         // Width
         let mut width: Option<usize> = None;
         if i < chars.len() && chars[i] == '*' {
-            let w = next_arg(&mut arg_idx).to_num() as isize;
+            let w = next_arg(&mut arg_idx)?.to_num() as isize;
             if w < 0 {
                 left_align = true;
                 width = Some((-w) as usize);
@@ -182,7 +267,7 @@ pub fn format_printf(fmt: &str, args: &[Value], convfmt: &str) -> String {
         if i < chars.len() && chars[i] == '.' {
             i += 1;
             if i < chars.len() && chars[i] == '*' {
-                let p = next_arg(&mut arg_idx).to_num() as isize;
+                let p = next_arg(&mut arg_idx)?.to_num() as isize;
                 prec = if p >= 0 { Some(p as usize) } else { None };
                 i += 1;
             } else {
@@ -210,7 +295,7 @@ pub fn format_printf(fmt: &str, args: &[Value], convfmt: &str) -> String {
         let spec = chars[i];
         i += 1;
 
-        let val = next_arg(&mut arg_idx);
+        let val = next_arg(&mut arg_idx)?;
         let raw = match spec {
             's' => {
                 let mut s = val.to_str(convfmt);
@@ -346,10 +431,18 @@ pub fn format_printf(fmt: &str, args: &[Value], convfmt: &str) -> String {
                 };
                 format!("{sign}{body}")
             }
+            'a' | 'A' => {
+                let n = val.to_num();
+                format_hex_float(n, prec, spec == 'A', plus_sign, space_sign, alt_form)
+            }
             'c' => match val {
                 Value::Num(n) => {
-                    let ch = char::from_u32(n as u32).unwrap_or('\0');
-                    ch.to_string()
+                    let code = n as u32;
+                    if (0x80..=0xff).contains(&code) {
+                        char::from_u32(0xEF00 + code).unwrap_or('\0').to_string()
+                    } else {
+                        char::from_u32(code).unwrap_or('\0').to_string()
+                    }
                 }
                 Value::Str(ref s) | Value::NumStr(ref s, _) => {
                     if let Some(ch) = s.chars().next() {
@@ -403,7 +496,7 @@ pub fn format_printf(fmt: &str, args: &[Value], convfmt: &str) -> String {
         }
     }
 
-    out
+    Ok(out)
 }
 
 fn trim_g_exp(s: &str, alt: bool) -> String {
@@ -457,16 +550,175 @@ impl OutTarget {
     }
 }
 
+struct RecordReader {
+    reader: Box<dyn BufRead>,
+    buf: String,
+    cursor: usize,
+    eof: bool,
+    loaded_all: bool,
+}
+
+impl RecordReader {
+    fn new(reader: Box<dyn BufRead>) -> Self {
+        Self {
+            reader,
+            buf: String::new(),
+            cursor: 0,
+            eof: false,
+            loaded_all: false,
+        }
+    }
+
+    fn load_all(&mut self) -> io::Result<()> {
+        if self.loaded_all {
+            return Ok(());
+        }
+        let mut raw = Vec::new();
+        self.reader.read_to_end(&mut raw)?;
+        if !raw.is_empty() {
+            self.buf.push_str(&bytes_to_awk_str(&raw));
+        }
+        self.eof = true;
+        self.loaded_all = true;
+        Ok(())
+    }
+
+    fn next_record(&mut self, rs: &str) -> io::Result<Option<String>> {
+        if rs == "\n" {
+            if self.cursor < self.buf.len() {
+                if let Some(pos) = self.buf[self.cursor..].find('\n') {
+                    let rec = self.buf[self.cursor..self.cursor + pos].to_string();
+                    self.cursor += pos + 1;
+                    return Ok(Some(rec));
+                }
+                if self.eof {
+                    let rec = self.buf[self.cursor..].to_string();
+                    self.cursor = self.buf.len();
+                    return Ok(Some(rec));
+                }
+                let mut raw = Vec::new();
+                let n = self.reader.read_until(b'\n', &mut raw)?;
+                if n == 0 {
+                    self.eof = true;
+                    let rec = self.buf[self.cursor..].to_string();
+                    self.cursor = self.buf.len();
+                    return Ok(Some(rec));
+                }
+                if raw.ends_with(b"\n") {
+                    raw.pop();
+                }
+                let mut rec = self.buf[self.cursor..].to_string();
+                self.cursor = self.buf.len();
+                rec.push_str(&bytes_to_awk_str(&raw));
+                return Ok(Some(rec));
+            }
+            if self.eof {
+                return Ok(None);
+            }
+            let mut raw = Vec::new();
+            let n = self.reader.read_until(b'\n', &mut raw)?;
+            if n == 0 {
+                self.eof = true;
+                return Ok(None);
+            }
+            if raw.ends_with(b"\n") {
+                raw.pop();
+            }
+            return Ok(Some(bytes_to_awk_str(&raw)));
+        }
+
+        if rs.is_empty() {
+            // Paragraph mode
+            let mut para = String::new();
+            let mut raw = Vec::new();
+            loop {
+                raw.clear();
+                let n = self.reader.read_until(b'\n', &mut raw)?;
+                if n == 0 {
+                    self.eof = true;
+                    return Ok(if para.is_empty() { None } else { Some(para) });
+                }
+                if raw.ends_with(b"\n") {
+                    raw.pop();
+                    if raw.ends_with(b"\r") {
+                        raw.pop();
+                    }
+                }
+                let line = bytes_to_awk_str(&raw);
+                if line.is_empty() {
+                    if !para.is_empty() {
+                        return Ok(Some(para));
+                    }
+                    continue;
+                }
+                if !para.is_empty() {
+                    para.push('\n');
+                }
+                para.push_str(&line);
+            }
+        }
+
+        // Single-char or multi-char/regex RS
+        self.load_all()?;
+        if self.cursor >= self.buf.len() {
+            return Ok(None);
+        }
+
+        let char_count = rs.chars().count();
+        if char_count == 1 {
+            let ch = rs.chars().next().unwrap();
+            if let Some(rel) = self.buf[self.cursor..].find(ch) {
+                let rec = self.buf[self.cursor..self.cursor + rel].to_string();
+                self.cursor += rel + ch.len_utf8();
+                Ok(Some(rec))
+            } else {
+                let rec = self.buf[self.cursor..].to_string();
+                self.cursor = self.buf.len();
+                Ok(Some(rec))
+            }
+        } else {
+            let re = Regex::new(rs)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e.to_string()))?;
+            let mut search_pos = self.cursor;
+            let found = loop {
+                match re.find_at(&self.buf, search_pos) {
+                    Some(m) if m.start() == m.end() => {
+                        if search_pos >= self.buf.len() {
+                            break None;
+                        }
+                        let step = self.buf[search_pos..]
+                            .chars()
+                            .next()
+                            .map(|c| c.len_utf8())
+                            .unwrap_or(1);
+                        search_pos += step;
+                    }
+                    other => break other,
+                }
+            };
+            if let Some(m) = found {
+                let rec = self.buf[self.cursor..m.start()].to_string();
+                self.cursor = m.end();
+                Ok(Some(rec))
+            } else {
+                let rec = self.buf[self.cursor..].to_string();
+                self.cursor = self.buf.len();
+                Ok(Some(rec))
+            }
+        }
+    }
+}
+
 enum InTarget {
-    File(BufReader<File>),
-    Pipe(BufReader<std::process::ChildStdout>, Child),
+    File(RecordReader),
+    Pipe(RecordReader, Child),
 }
 
 impl InTarget {
-    fn read_line(&mut self, buf: &mut String) -> io::Result<usize> {
+    fn next_record(&mut self, rs: &str) -> io::Result<Option<String>> {
         match self {
-            InTarget::File(r) => r.read_line(buf),
-            InTarget::Pipe(r, _) => r.read_line(buf),
+            InTarget::File(r) => r.next_record(rs),
+            InTarget::Pipe(r, _) => r.next_record(rs),
         }
     }
 
@@ -501,7 +753,10 @@ pub struct AwkVm {
     regex_cache: HashMap<String, Regex>,
     rng_state: u64,
     // Active input reader for bare `getline`
-    cur_reader: Option<Box<dyn BufRead>>,
+    cur_reader: Option<RecordReader>,
+    pending_args: Vec<String>,
+    pending_idx: usize,
+    opened_any_input: bool,
 }
 
 impl AwkVm {
@@ -553,6 +808,9 @@ impl AwkVm {
             regex_cache: HashMap::new(),
             rng_state: 1,
             cur_reader: None,
+            pending_args: Vec::new(),
+            pending_idx: 0,
+            opened_any_input: false,
         }
     }
 
@@ -641,55 +899,57 @@ impl AwkVm {
             .insert("NF".to_string(), Value::Num(self.fields.len() as f64));
     }
 
-    fn read_next_record_from(reader: &mut dyn BufRead, rs: &str) -> io::Result<Option<String>> {
-        if rs == "\n" {
-            let mut line = String::new();
-            let n = reader.read_line(&mut line)?;
-            if n == 0 {
+    fn open_next_input(&mut self) -> Result<bool, String> {
+        while self.pending_idx < self.pending_args.len() {
+            let arg = self.pending_args[self.pending_idx].clone();
+            self.pending_idx += 1;
+            if let Some((k, v)) = parse_var_assign(&arg) {
+                self.vars.insert(k, Value::from_input_str(v));
+                continue;
+            }
+            self.opened_any_input = true;
+            self.vars
+                .insert("FILENAME".to_string(), Value::Str(arg.clone()));
+            self.vars.insert("FNR".to_string(), Value::Num(0.0));
+            let reader: Box<dyn BufRead> = if arg == "-" {
+                Box::new(BufReader::new(io::stdin()))
+            } else {
+                let f = File::open(&arg).map_err(|e| format!("cannot open `{arg}': {e}"))?;
+                Box::new(BufReader::new(f))
+            };
+            self.cur_reader = Some(RecordReader::new(reader));
+            return Ok(true);
+        }
+        if !self.opened_any_input {
+            self.opened_any_input = true;
+            self.vars
+                .insert("FILENAME".to_string(), Value::Str(String::new()));
+            self.vars.insert("FNR".to_string(), Value::Num(0.0));
+            self.cur_reader = Some(RecordReader::new(Box::new(BufReader::new(io::stdin()))));
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn read_next_main_record(&mut self) -> Result<Option<String>, String> {
+        loop {
+            if self.cur_reader.is_none() && !self.open_next_input()? {
                 return Ok(None);
             }
-            if line.ends_with('\n') {
-                line.pop();
-                if line.ends_with('\r') {
-                    line.pop();
-                }
+            let rs = self.get_str_var("RS");
+            let next_rec = {
+                let r = self.cur_reader.as_mut().unwrap();
+                r.next_record(&rs).map_err(|e| e.to_string())?
+            };
+            if let Some(rec) = next_rec {
+                let nr = self.vars.get("NR").map(|v| v.to_num()).unwrap_or(0.0) + 1.0;
+                let fnr = self.vars.get("FNR").map(|v| v.to_num()).unwrap_or(0.0) + 1.0;
+                self.vars.insert("NR".to_string(), Value::Num(nr));
+                self.vars.insert("FNR".to_string(), Value::Num(fnr));
+                return Ok(Some(rec));
             }
-            return Ok(Some(line));
+            self.cur_reader = None;
         }
-        if rs.is_empty() {
-            // Paragraph mode: skip leading blank lines, collect until blank line or EOF
-            let mut para = String::new();
-            let mut line = String::new();
-            loop {
-                line.clear();
-                let n = reader.read_line(&mut line)?;
-                if n == 0 {
-                    return Ok(if para.is_empty() { None } else { Some(para) });
-                }
-                let trimmed = line.trim_end_matches(['\r', '\n']);
-                if trimmed.is_empty() {
-                    if !para.is_empty() {
-                        return Ok(Some(para));
-                    }
-                    continue;
-                }
-                if !para.is_empty() {
-                    para.push('\n');
-                }
-                para.push_str(trimmed);
-            }
-        }
-        // Single-byte RS
-        let delim = rs.as_bytes()[0];
-        let mut buf = Vec::new();
-        let n = reader.read_until(delim, &mut buf)?;
-        if n == 0 {
-            return Ok(None);
-        }
-        if buf.last() == Some(&delim) {
-            buf.pop();
-        }
-        Ok(Some(String::from_utf8_lossy(&buf).into_owned()))
     }
 
     pub fn run_program<W: Write>(
@@ -698,6 +958,10 @@ impl AwkVm {
         input_args: &[String],
         out: &mut W,
     ) -> Result<i32, String> {
+        self.pending_args = input_args.to_vec();
+        self.pending_idx = 0;
+        self.opened_any_input = false;
+
         // 1. BEGIN rules
         for rule in &program.rules {
             if matches!(rule.pattern, Pattern::Begin) {
@@ -722,35 +986,56 @@ impl AwkVm {
             .any(|r| matches!(r.pattern, Pattern::End));
 
         if self.exit_code.is_none() && (has_main_rules || has_end_rules) {
-            // Collect files / var=val assignments
-            let mut had_file = false;
-            for arg in input_args {
+            loop {
                 if self.exit_code.is_some() {
                     break;
                 }
-                if let Some((k, v)) = parse_var_assign(arg) {
-                    self.vars.insert(k, Value::from_input_str(v));
-                    continue;
-                }
-                had_file = true;
-                self.vars
-                    .insert("FILENAME".to_string(), Value::Str(arg.clone()));
-                self.vars.insert("FNR".to_string(), Value::Num(0.0));
-                let reader: Box<dyn BufRead> = if arg == "-" {
-                    Box::new(BufReader::new(io::stdin()))
-                } else {
-                    let f = File::open(arg).map_err(|e| format!("cannot open `{arg}': {e}"))?;
-                    Box::new(BufReader::new(f))
+                let Some(rec) = self.read_next_main_record()? else {
+                    break;
                 };
-                self.process_stream(reader, program, out)?;
-            }
+                self.set_record(rec);
 
-            if !had_file && has_main_rules && self.exit_code.is_none() {
-                self.vars
-                    .insert("FILENAME".to_string(), Value::Str(String::new()));
-                self.vars.insert("FNR".to_string(), Value::Num(0.0));
-                let reader: Box<dyn BufRead> = Box::new(BufReader::new(io::stdin()));
-                self.process_stream(reader, program, out)?;
+                for (idx, rule) in program.rules.iter().enumerate() {
+                    let matched = match &rule.pattern {
+                        Pattern::Begin | Pattern::End => false,
+                        Pattern::Always => true,
+                        Pattern::Expr(e) => self.eval_pattern_expr(e, out)?,
+                        Pattern::Range(start, end) => {
+                            if !self.range_active[idx] {
+                                if self.eval_pattern_expr(start, out)? {
+                                    self.range_active[idx] = true;
+                                    if self.eval_pattern_expr(end, out)? {
+                                        self.range_active[idx] = false;
+                                    }
+                                    true
+                                } else {
+                                    false
+                                }
+                            } else {
+                                if self.eval_pattern_expr(end, out)? {
+                                    self.range_active[idx] = false;
+                                }
+                                true
+                            }
+                        }
+                    };
+                    if matched {
+                        match self.exec_stmts(&rule.action, out)? {
+                            Flow::None => {}
+                            Flow::Next => break,
+                            Flow::Nextfile => {
+                                self.cur_reader = None;
+                                break;
+                            }
+                            Flow::Exit(code) => {
+                                self.exit_code = Some(code);
+                                self.cur_reader = None;
+                                break;
+                            }
+                            Flow::Break | Flow::Continue | Flow::Return(_) => {}
+                        }
+                    }
+                }
             }
         }
 
@@ -766,77 +1051,6 @@ impl AwkVm {
 
         self.close_all();
         Ok(self.exit_code.unwrap_or(0))
-    }
-
-    fn process_stream<W: Write>(
-        &mut self,
-        reader: Box<dyn BufRead>,
-        program: &Program,
-        out: &mut W,
-    ) -> Result<(), String> {
-        self.cur_reader = Some(reader);
-        loop {
-            if self.exit_code.is_some() {
-                break;
-            }
-            let rs = self.get_str_var("RS");
-            let next_rec = {
-                let r = self.cur_reader.as_mut().unwrap();
-                Self::read_next_record_from(r.as_mut(), &rs).map_err(|e| e.to_string())?
-            };
-            let Some(rec) = next_rec else {
-                break;
-            };
-            let nr = self.vars.get("NR").map(|v| v.to_num()).unwrap_or(0.0) + 1.0;
-            let fnr = self.vars.get("FNR").map(|v| v.to_num()).unwrap_or(0.0) + 1.0;
-            self.vars.insert("NR".to_string(), Value::Num(nr));
-            self.vars.insert("FNR".to_string(), Value::Num(fnr));
-            self.set_record(rec);
-
-            for (idx, rule) in program.rules.iter().enumerate() {
-                let matched = match &rule.pattern {
-                    Pattern::Begin | Pattern::End => false,
-                    Pattern::Always => true,
-                    Pattern::Expr(e) => self.eval_pattern_expr(e, out)?,
-                    Pattern::Range(start, end) => {
-                        if !self.range_active[idx] {
-                            if self.eval_pattern_expr(start, out)? {
-                                self.range_active[idx] = true;
-                                if self.eval_pattern_expr(end, out)? {
-                                    self.range_active[idx] = false;
-                                }
-                                true
-                            } else {
-                                false
-                            }
-                        } else {
-                            if self.eval_pattern_expr(end, out)? {
-                                self.range_active[idx] = false;
-                            }
-                            true
-                        }
-                    }
-                };
-                if matched {
-                    match self.exec_stmts(&rule.action, out)? {
-                        Flow::None => {}
-                        Flow::Next => break,
-                        Flow::Nextfile => {
-                            self.cur_reader = None;
-                            return Ok(());
-                        }
-                        Flow::Exit(code) => {
-                            self.exit_code = Some(code);
-                            self.cur_reader = None;
-                            return Ok(());
-                        }
-                        Flow::Break | Flow::Continue | Flow::Return(_) => {}
-                    }
-                }
-            }
-        }
-        self.cur_reader = None;
-        Ok(())
     }
 
     fn eval_pattern_expr<W: Write>(&mut self, e: &Expr, out: &mut W) -> Result<bool, String> {
@@ -991,7 +1205,8 @@ impl AwkVm {
                     }
                     format!("{}{ors}", parts.join(&ofs))
                 };
-                self.write_output(text.as_bytes(), redir, out)?;
+                let raw = awk_str_to_bytes(&text);
+                self.write_output(&raw, redir, out)?;
                 Ok(Flow::None)
             }
             Stmt::Printf { args, redir } => {
@@ -1001,8 +1216,9 @@ impl AwkVm {
                 for a in &args[1..] {
                     vals.push(self.eval_expr(a, out)?);
                 }
-                let text = format_printf(&fmt, &vals, &convfmt);
-                self.write_output(text.as_bytes(), redir, out)?;
+                let text = format_printf(&fmt, &vals, &convfmt)?;
+                let raw = awk_str_to_bytes(&text);
+                self.write_output(&raw, redir, out)?;
                 Ok(Flow::None)
             }
         }
@@ -1062,12 +1278,14 @@ impl AwkVm {
 
     fn eval_array_key<W: Write>(&mut self, exprs: &[Expr], out: &mut W) -> Result<String, String> {
         let convfmt = self.convfmt();
-        let subsep = self.get_str_var("SUBSEP");
-        let mut parts = Vec::with_capacity(exprs.len());
-        for e in exprs {
-            parts.push(self.eval_expr(e, out)?.to_str(&convfmt));
+        let mut out_key = String::new();
+        for (idx, e) in exprs.iter().enumerate() {
+            if idx > 0 {
+                out_key.push_str(&self.get_str_var("SUBSEP"));
+            }
+            out_key.push_str(&self.eval_expr(e, out)?.to_str(&convfmt));
         }
-        Ok(parts.join(&subsep))
+        Ok(out_key)
     }
 
     fn get_lval<W: Write>(&mut self, lv: &LVal, out: &mut W) -> Result<Value, String> {
@@ -1105,7 +1323,13 @@ impl AwkVm {
         match lv {
             LVal::Var(name) => {
                 if name == "NF" {
-                    let new_nf = val.to_num().max(0.0) as usize;
+                    let v = val.to_num();
+                    if v < 0.0 {
+                        return Err(
+                            "cannot set NF to a negative value\n source line number 1".to_string(),
+                        );
+                    }
+                    let new_nf = v as usize;
                     self.fields.resize(new_nf, String::new());
                     self.rebuild_record();
                     return Ok(Value::Num(new_nf as f64));
@@ -1346,50 +1570,28 @@ impl AwkVm {
         out: &mut W,
     ) -> Result<Value, String> {
         let cf = self.convfmt();
+        let rs = self.get_str_var("RS");
         let line_res: Option<String> = match source {
-            GetlineSource::Stdin => {
-                let rs = self.get_str_var("RS");
-                if let Some(r) = self.cur_reader.as_mut() {
-                    match Self::read_next_record_from(r.as_mut(), &rs) {
-                        Ok(Some(rec)) => {
-                            let nr = self.vars.get("NR").map(|v| v.to_num()).unwrap_or(0.0) + 1.0;
-                            let fnr =
-                                self.vars.get("FNR").map(|v| v.to_num()).unwrap_or(0.0) + 1.0;
-                            self.vars.insert("NR".to_string(), Value::Num(nr));
-                            self.vars.insert("FNR".to_string(), Value::Num(fnr));
-                            Some(rec)
-                        }
-                        Ok(None) => None,
-                        Err(_) => return Ok(Value::Num(-1.0)),
-                    }
-                } else {
-                    None
-                }
-            }
+            GetlineSource::Stdin => match self.read_next_main_record() {
+                Ok(opt) => opt,
+                Err(_) => return Ok(Value::Num(-1.0)),
+            },
             GetlineSource::File(e) => {
                 let path = self.eval_expr(e, out)?.to_str(&cf);
                 let key = format!("r:{path}");
                 if !self.inputs.contains_key(&key) {
                     match File::open(&path) {
                         Ok(f) => {
-                            self.inputs
-                                .insert(key.clone(), InTarget::File(BufReader::new(f)));
+                            self.inputs.insert(
+                                key.clone(),
+                                InTarget::File(RecordReader::new(Box::new(BufReader::new(f)))),
+                            );
                         }
                         Err(_) => return Ok(Value::Num(-1.0)),
                     }
                 }
-                let mut line = String::new();
-                match self.inputs.get_mut(&key).unwrap().read_line(&mut line) {
-                    Ok(0) => None,
-                    Ok(_) => {
-                        if line.ends_with('\n') {
-                            line.pop();
-                            if line.ends_with('\r') {
-                                line.pop();
-                            }
-                        }
-                        Some(line)
-                    }
+                match self.inputs.get_mut(&key).unwrap().next_record(&rs) {
+                    Ok(opt) => opt,
                     Err(_) => return Ok(Value::Num(-1.0)),
                 }
             }
@@ -1405,24 +1607,19 @@ impl AwkVm {
                     match child {
                         Ok(mut c) => {
                             let stdout = c.stdout.take().unwrap();
-                            self.inputs
-                                .insert(key.clone(), InTarget::Pipe(BufReader::new(stdout), c));
+                            self.inputs.insert(
+                                key.clone(),
+                                InTarget::Pipe(
+                                    RecordReader::new(Box::new(BufReader::new(stdout))),
+                                    c,
+                                ),
+                            );
                         }
                         Err(_) => return Ok(Value::Num(-1.0)),
                     }
                 }
-                let mut line = String::new();
-                match self.inputs.get_mut(&key).unwrap().read_line(&mut line) {
-                    Ok(0) => None,
-                    Ok(_) => {
-                        if line.ends_with('\n') {
-                            line.pop();
-                            if line.ends_with('\r') {
-                                line.pop();
-                            }
-                        }
-                        Some(line)
-                    }
+                match self.inputs.get_mut(&key).unwrap().next_record(&rs) {
+                    Ok(opt) => opt,
                     Err(_) => return Ok(Value::Num(-1.0)),
                 }
             }
@@ -1588,7 +1785,7 @@ impl AwkVm {
                     return Err("sprintf expects at least 1 argument".to_string());
                 }
                 let fmt = vals[0].to_str(&cf);
-                Ok(Value::Str(format_printf(&fmt, &vals[1..], &cf)))
+                Ok(Value::Str(format_printf(&fmt, &vals[1..], &cf)?))
             }
             "tolower" => {
                 let s = vals.first().map(|v| v.to_str(&cf)).unwrap_or_default();

@@ -99,15 +99,17 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let input_args: Vec<String>;
 
     if !prog_files.is_empty() {
-        for pf in &prog_files {
+        for (idx, pf) in prog_files.iter().enumerate() {
             match fs::read_to_string(pf) {
                 Ok(content) => {
+                    if idx > 0 {
+                        prog_src.push('\n');
+                    }
                     prog_src.push_str(&content);
-                    prog_src.push('\n');
                 }
                 Err(e) => {
                     eprintln!("awk: cannot open `{pf}': {e}");
-                    return ExitCode::FAILURE;
+                    return ExitCode::from(2);
                 }
             }
         }
@@ -117,22 +119,34 @@ pub fn run(args: &[OsString]) -> ExitCode {
         input_args = tail.to_vec();
     } else {
         print_usage();
-        return ExitCode::FAILURE;
+        return ExitCode::from(2);
     }
+
+    let src_file_suffix = if prog_files.len() == 1 {
+        format!(" source file {}", prog_files[0])
+    } else {
+        String::new()
+    };
 
     let toks = match lex(&prog_src) {
         Ok(t) => t,
-        Err(e) => {
-            eprintln!("awk: syntax error: {e}");
-            return ExitCode::FAILURE;
+        Err(_) => {
+            eprintln!("awk: syntax error at source line 1{src_file_suffix}");
+            eprintln!(" context is");
+            eprintln!("\t >>>  <<< ");
+            eprintln!("awk: bailing out at source line 1{src_file_suffix}");
+            return ExitCode::from(2);
         }
     };
     let mut parser = Parser::new(toks);
     let program = match parser.parse_program() {
         Ok(p) => p,
-        Err(e) => {
-            eprintln!("awk: syntax error: {e}");
-            return ExitCode::FAILURE;
+        Err(_) => {
+            eprintln!("awk: syntax error at source line 1{src_file_suffix}");
+            eprintln!(" context is");
+            eprintln!("\t >>>  <<< ");
+            eprintln!("awk: bailing out at source line 1{src_file_suffix}");
+            return ExitCode::from(2);
         }
     };
 
@@ -157,7 +171,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         Err(e) => {
             let _ = out.flush();
             eprintln!("awk: {e}");
-            ExitCode::FAILURE
+            ExitCode::from(2)
         }
     }
 }
