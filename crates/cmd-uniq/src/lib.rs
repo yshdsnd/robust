@@ -264,7 +264,8 @@ fn show_line<W: Write>(out: &mut W, line: &[u8], repeats: u64, count: bool) -> i
     if count {
         write!(out, "{:4} ", repeats + 1)?;
     }
-    out.write_all(line)
+    out.write_all(line)?;
+    out.flush()
 }
 
 pub fn uniq_stream<R: Read, W: Write>(
@@ -445,7 +446,11 @@ pub fn run(args: &[OsString]) -> CmdResult {
         uniq_stream(reader, &mut writer, opts)
     };
     if let Err(e) = res {
-        eprintln!("uniq: {e}");
+        let out_name = output
+            .as_ref()
+            .map(|p| Path::new(p).display().to_string())
+            .unwrap_or_else(|| "stdout".to_string());
+        eprintln!("uniq: {out_name}: {e}");
         return ExitCode::FAILURE;
     }
 

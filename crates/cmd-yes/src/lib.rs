@@ -66,9 +66,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
     let stdout = io::stdout();
     let mut out = stdout.lock();
     if let Err(e) = run_to(args, &mut out) {
-        if e.kind() != io::ErrorKind::BrokenPipe {
-            eprintln!("yes: stdout: {e}");
-        }
+        eprintln!("yes: stdout: {e}");
         return ExitCode::FAILURE;
     }
 

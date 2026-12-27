@@ -1,6 +1,7 @@
 use std::ffi::OsString;
-use std::fs::File;
-use std::io::{self, BufReader, Read};
+use std::fs::{self, File};
+use std::io::{self, BufReader, Cursor, Read, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -183,11 +184,22 @@ fn format_byte(b: u8) -> String {
     }
 }
 
-fn open_input(arg: &OsString) -> io::Result<(Box<dyn Read>, Option<u64>)> {
+fn open_input(arg: &OsString, hflag: bool) -> io::Result<(Box<dyn Read>, Option<u64>)> {
     if arg == "-" {
         Ok((Box::new(io::stdin()), None))
     } else {
-        let f = File::open(Path::new(arg))?;
+        let p = Path::new(arg);
+        if hflag {
+            if let Ok(meta) = fs::symlink_metadata(p) {
+                if meta.file_type().is_symlink() {
+                    let target = fs::read_link(p)?;
+                    let bytes = target.as_os_str().as_bytes().to_vec();
+                    let len = bytes.len() as u64;
+                    return Ok((Box::new(Cursor::new(bytes)), Some(len)));
+                }
+            }
+        }
+        let f = File::open(p)?;
         let len = f.metadata().ok().filter(|m| m.is_file()).map(|m| m.len());
         Ok((Box::new(f), len))
     }
@@ -212,7 +224,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
         Err(code) => return code,
     };
 
-    let (r1, len1) = match open_input(&opts.file1) {
+    let (r1, len1) = match open_input(&opts.file1, opts.hflag) {
         Ok(v) => v,
         Err(e) => {
             if !opts.sflag {
@@ -221,7 +233,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
             return ExitCode::from(2);
         }
     };
-    let (r2, len2) = match open_input(&opts.file2) {
+    let (r2, len2) = match open_input(&opts.file2, opts.hflag) {
         Ok(v) => v,
         Err(e) => {
             if !opts.sflag {
@@ -233,20 +245,20 @@ pub fn run(args: &[OsString]) -> CmdResult {
 
     let _ = robust_core::enter_sandbox();
 
-    // -z fast size check for regular files
+    // -z fast size check for regular files (compares full file sizes like FreeBSD cmp -z)
     if opts.zflag {
         if let (Some(l1), Some(l2)) = (len1, len2) {
-            let eff1 = l1.saturating_sub(opts.skip1);
-            let eff2 = l2.saturating_sub(opts.skip2);
-            let eff1 = opts.limit.map_or(eff1, |lim| eff1.min(lim));
-            let eff2 = opts.limit.map_or(eff2, |lim| eff2.min(lim));
-            if eff1 != eff2 {
+            if l1 != l2 {
                 if !opts.sflag {
-                    println!(
+                    if let Err(e) = writeln!(
+                        io::stdout(),
                         "{} {} differ: size",
                         opts.file1.to_string_lossy(),
                         opts.file2.to_string_lossy()
-                    );
+                    ) {
+                        eprintln!("cmp: stdout: {e}");
+                        return ExitCode::from(2);
+                    }
                 }
                 return ExitCode::FAILURE;
             }
@@ -322,24 +334,26 @@ pub fn run(args: &[OsString]) -> CmdResult {
             if opts.sflag {
                 return ExitCode::FAILURE;
             }
-            if opts.xflag {
-                println!("{:08x} {:02x} {:02x}", byte_pos - 1, c1[0], c2[0]);
+            let write_res = if opts.xflag {
+                writeln!(io::stdout(), "{:08x} {:02x} {:02x}", byte_pos - 1, c1[0], c2[0])
             } else if opts.lflag {
                 if opts.bflag {
-                    println!(
-                        "{:6} {:3o} {:4} {:3o} {}",
+                    writeln!(
+                        io::stdout(),
+                        "{:6} {:3o} {} {:3o} {}",
                         byte_pos,
                         c1[0],
                         format_byte(c1[0]),
                         c2[0],
                         format_byte(c2[0])
-                    );
+                    )
                 } else {
-                    println!("{:6} {:3o} {:3o}", byte_pos, c1[0], c2[0]);
+                    writeln!(io::stdout(), "{:6} {:3o} {:3o}", byte_pos, c1[0], c2[0])
                 }
             } else {
-                if opts.bflag {
-                    println!(
+                let r = if opts.bflag {
+                    writeln!(
+                        io::stdout(),
                         "{} {} differ: char {}, line {} is {:o} {} {:o} {}",
                         opts.file1.to_string_lossy(),
                         opts.file2.to_string_lossy(),
@@ -349,17 +363,26 @@ pub fn run(args: &[OsString]) -> CmdResult {
                         format_byte(c1[0]),
                         c2[0],
                         format_byte(c2[0])
-                    );
+                    )
                 } else {
-                    println!(
+                    writeln!(
+                        io::stdout(),
                         "{} {} differ: char {}, line {}",
                         opts.file1.to_string_lossy(),
                         opts.file2.to_string_lossy(),
                         byte_pos,
                         line_no
-                    );
+                    )
+                };
+                if let Err(e) = r {
+                    eprintln!("cmp: stdout: {e}");
+                    return ExitCode::from(2);
                 }
                 return ExitCode::FAILURE;
+            };
+            if let Err(e) = write_res {
+                eprintln!("cmp: stdout: {e}");
+                return ExitCode::from(2);
             }
         }
         if c1[0] == b'\n' {

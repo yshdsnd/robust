@@ -40,9 +40,19 @@ fn parse_args(args: &[OsString]) -> Result<(bool, Vec<String>), ()> {
 fn parse_number(s: &str) -> Result<u128, String> {
     let t = s.trim();
     if t.starts_with('-') {
-        return Err(format!("negative numbers aren't permitted: {t}"));
+        return Err("negative numbers aren't permitted.".to_string());
     }
     let t = t.strip_prefix('+').unwrap_or(t);
+    if let Some((int_part, frac_part)) = t.split_once('.') {
+        if !int_part.is_empty()
+            && int_part.bytes().all(|b| b.is_ascii_digit())
+            && frac_part.bytes().all(|b| b.is_ascii_digit())
+        {
+            return int_part
+                .parse::<u128>()
+                .map_err(|_| format!("illegal numeric format: {t}"));
+        }
+    }
     if let Some(hex) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
         u128::from_str_radix(hex, 16).map_err(|_| format!("illegal numeric format: {t}"))
     } else if t.bytes().any(|b| matches!(b, b'a'..=b'f' | b'A'..=b'F')) {
