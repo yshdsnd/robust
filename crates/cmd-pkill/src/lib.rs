@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
+use std::fs::File;
+use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::io::AsRawFd;
 use std::process::ExitCode;
 
 use regex::RegexBuilder;
@@ -10,19 +13,72 @@ use robust_core::user::{resolve_gid_list, resolve_uid_list};
 
 fn usage(is_pgrep: bool) -> ExitCode {
     if is_pgrep {
-        eprintln!("usage: pgrep [-Lafilnoqvx] [-d delim] [-G gid] [-g pgrp] [-j jid] [-P ppid] [-s sid] [-U uid] [-u euid] [pattern]");
+        eprintln!("usage: pgrep [-Lafilnoqvx] [-F pidfile] [-d delim] [-G gid] [-g pgrp] [-j jid] [-P ppid] [-s sid] [-t tty] [-U uid] [-u euid] [pattern]");
     } else {
-        eprintln!("usage: pkill [-signal] [-ILafinovx] [-G gid] [-g pgrp] [-j jid] [-P ppid] [-s sid] [-U uid] [-u euid] [pattern]");
+        eprintln!("usage: pkill [-signal] [-ILafinovx] [-F pidfile] [-G gid] [-g pgrp] [-j jid] [-P ppid] [-s sid] [-t tty] [-U uid] [-u euid] [pattern]");
     }
     ExitCode::from(2)
 }
 
 fn print_help_pgrep() {
-    println!("usage: pgrep [-Lafilnoqvx] [-d delim] [-G gid] [-g pgrp] [-j jid] [-P ppid] [-s sid] [-U uid] [-u euid] [pattern]");
+    println!("usage: pgrep [-Lafilnoqvx] [-F pidfile] [-d delim] [-G gid] [-g pgrp] [-j jid] [-P ppid] [-s sid] [-t tty] [-U uid] [-u euid] [pattern]");
     println!();
     println!("ROBUST extensions:");
     println!("  --json    Output matching processes as JSON");
     println!("  --help    Display this help message");
+}
+
+fn tty_matches(p: &ProcInfo, spec: &str) -> bool {
+    if spec == "-" || spec == "??" {
+        return !p.has_tty || p.tty.is_empty();
+    }
+    if !p.has_tty || p.tty.is_empty() {
+        return false;
+    }
+    let want = spec.strip_prefix("/dev/").unwrap_or(spec);
+    if p.tty == want {
+        return true;
+    }
+    if let Some(rest) = p.tty.strip_prefix("pts/") {
+        if rest == want {
+            return true;
+        }
+    }
+    if let Some(rest) = p.tty.strip_prefix("tty") {
+        if rest == want {
+            return true;
+        }
+    }
+    false
+}
+
+fn read_pidfile(path: &str, require_lock: bool) -> Result<i32, String> {
+    let mut f = File::open(path).map_err(|e| format!("cannot open pidfile `{path}': {e}"))?;
+    if require_lock {
+        let fd = f.as_raw_fd();
+        let rc = unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) };
+        if rc == 0 {
+            // We acquired the exclusive lock, meaning no other process holds it.
+            unsafe {
+                libc::flock(fd, libc::LOCK_UN);
+            }
+            return Err(format!("pidfile `{path}' is not locked"));
+        }
+        let err = std::io::Error::last_os_error();
+        let errno = err.raw_os_error().unwrap_or(0);
+        if errno != libc::EWOULDBLOCK && errno != libc::EAGAIN {
+            return Err(format!("cannot check lock on pidfile `{path}': {err}"));
+        }
+    }
+    let mut content = String::new();
+    f.read_to_string(&mut content)
+        .map_err(|e| format!("cannot read pidfile `{path}': {e}"))?;
+    let tok = content
+        .split_whitespace()
+        .next()
+        .ok_or_else(|| format!("pidfile `{path}' is empty"))?;
+    tok.parse::<i32>()
+        .map_err(|_| format!("invalid pid in `{path}': {tok}"))
 }
 
 fn parse_i32_list(spec: &str) -> Result<HashSet<i32>, String> {
@@ -74,6 +130,9 @@ fn run_common(args: &[OsString], is_pgrep: bool) -> ExitCode {
     let mut pgrps: Option<HashSet<i32>> = None;
     let mut sids: Option<HashSet<i32>> = None;
     let mut jids: Option<HashSet<i32>> = None;
+    let mut ttys: Option<Vec<String>> = None;
+    let mut pidfile: Option<String> = None;
+    let mut require_pidfile_lock = false;
 
     let mut patterns: Vec<String> = Vec::new();
     let mut i = 0;
@@ -130,8 +189,8 @@ fn run_common(args: &[OsString], is_pgrep: bool) -> ExitCode {
                         b'l' => long_fmt = true,
                         b'q' => quiet = true,
                         b'c' => count_only = true,
-                        b'L' => {} // ignore long-opt compat
-                        b'd' | b'u' | b'U' | b'G' | b'P' | b'g' | b's' | b'j' => {
+                        b'L' => require_pidfile_lock = true,
+                        b'F' | b'd' | b'u' | b'U' | b'G' | b'P' | b'g' | b's' | b'j' | b't' => {
                             let opt = b[j];
                             let val = if j + 1 < b.len() {
                                 String::from_utf8_lossy(&b[j + 1..]).into_owned()
@@ -142,7 +201,14 @@ fn run_common(args: &[OsString], is_pgrep: bool) -> ExitCode {
                                 return usage(is_pgrep);
                             };
                             match opt {
+                                b'F' => pidfile = Some(val),
                                 b'd' => delim = val,
+                                b't' => {
+                                    let list = ttys.get_or_insert_with(Vec::new);
+                                    for tok in val.split(',').filter(|s| !s.is_empty()) {
+                                        list.push(tok.to_string());
+                                    }
+                                }
                                 b'u' => match resolve_uid_list(&val) {
                                     Ok(s) => euids = Some(s),
                                     Err(e) => {
@@ -225,13 +291,26 @@ fn run_common(args: &[OsString], is_pgrep: bool) -> ExitCode {
         i += 1;
     }
 
+    let pidfile_pid = match pidfile {
+        Some(ref path) => match read_pidfile(path, require_pidfile_lock) {
+            Ok(pid) => Some(pid),
+            Err(e) => {
+                eprintln!("{prog}: {e}");
+                return ExitCode::from(2);
+            }
+        },
+        None => None,
+    };
+
     let has_filter = euids.is_some()
         || ruids.is_some()
         || rgids.is_some()
         || ppids.is_some()
         || pgrps.is_some()
         || sids.is_some()
-        || jids.is_some();
+        || jids.is_some()
+        || ttys.is_some()
+        || pidfile_pid.is_some();
 
     if patterns.is_empty() && !has_filter {
         return usage(is_pgrep);
@@ -298,6 +377,12 @@ fn run_common(args: &[OsString], is_pgrep: bool) -> ExitCode {
             }
             if let Some(ref s) = jids {
                 ok &= s.contains(&p.jid);
+            }
+            if let Some(ref list) = ttys {
+                ok &= list.iter().any(|spec| tty_matches(p, spec));
+            }
+            if let Some(target_pid) = pidfile_pid {
+                ok &= p.pid == target_pid;
             }
             if let Some(ref re) = regex {
                 let hay = if full_args { &p.args } else { &p.comm };
