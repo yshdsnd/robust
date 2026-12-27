@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ffi::{CString, OsString};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, IsTerminal, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::ExitCode;
@@ -744,16 +744,114 @@ fn apply_substitute(
     }
 }
 
+trait LineSource {
+    fn next_line(&mut self) -> io::Result<Option<(String, bool)>>;
+    fn is_last(&mut self) -> io::Result<bool>;
+}
+
+struct SliceSource<'a> {
+    lines: &'a [String],
+    trailing_nl: bool,
+    idx: usize,
+}
+
+impl<'a> SliceSource<'a> {
+    fn new(lines: &'a [String], trailing_nl: bool, start_idx: usize) -> Self {
+        Self {
+            lines,
+            trailing_nl,
+            idx: start_idx,
+        }
+    }
+}
+
+impl LineSource for SliceSource<'_> {
+    fn next_line(&mut self) -> io::Result<Option<(String, bool)>> {
+        if self.idx >= self.lines.len() {
+            return Ok(None);
+        }
+        let line = self.lines[self.idx].clone();
+        self.idx += 1;
+        let has_nl = if self.idx >= self.lines.len() {
+            self.trailing_nl
+        } else {
+            true
+        };
+        Ok(Some((line, has_nl)))
+    }
+
+    fn is_last(&mut self) -> io::Result<bool> {
+        Ok(self.idx >= self.lines.len())
+    }
+}
+
+struct StreamSource<'a> {
+    readers: Vec<Box<dyn BufRead + 'a>>,
+    cur_reader: usize,
+    peeked: Option<Option<(String, bool)>>,
+    buf: Vec<u8>,
+}
+
+impl<'a> StreamSource<'a> {
+    fn new(readers: Vec<Box<dyn BufRead + 'a>>) -> Self {
+        Self {
+            readers,
+            cur_reader: 0,
+            peeked: None,
+            buf: Vec::new(),
+        }
+    }
+
+    fn read_one(&mut self) -> io::Result<Option<(String, bool)>> {
+        while self.cur_reader < self.readers.len() {
+            self.buf.clear();
+            let n = self.readers[self.cur_reader].read_until(b'\n', &mut self.buf)?;
+            if n == 0 {
+                self.cur_reader += 1;
+                continue;
+            }
+            let has_nl = if self.buf.ends_with(b"\n") {
+                self.buf.pop();
+                true
+            } else {
+                false
+            };
+            let line = match std::str::from_utf8(&self.buf) {
+                Ok(s) => s.to_string(),
+                Err(_) => self.buf.iter().map(|&b| b as char).collect(),
+            };
+            return Ok(Some((line, has_nl)));
+        }
+        Ok(None)
+    }
+}
+
+impl LineSource for StreamSource<'_> {
+    fn next_line(&mut self) -> io::Result<Option<(String, bool)>> {
+        if let Some(p) = self.peeked.take() {
+            return Ok(p);
+        }
+        self.read_one()
+    }
+
+    fn is_last(&mut self) -> io::Result<bool> {
+        if self.peeked.is_none() {
+            self.peeked = Some(self.read_one()?);
+        }
+        Ok(self.peeked.as_ref().unwrap().is_none())
+    }
+}
+
 fn addr_matches(
     addr: &Address,
     line_no: usize,
-    is_last: bool,
+    source: &mut dyn LineSource,
     pattern: &str,
     last_re: &mut Option<SedRegex>,
-) -> bool {
-    match addr {
+) -> io::Result<bool> {
+    Ok(match addr {
         Address::Line(n) => line_no == *n,
-        Address::LastLine => is_last,
+        Address::LastLine => source.is_last()?,
         Address::Step(first, step) => {
             if *step == 0 {
                 line_no == *first
@@ -767,19 +865,19 @@ fn addr_matches(
             re.is_match(pattern)
         }
         Address::EmptyRegex => last_re.as_ref().is_some_and(|re| re.is_match(pattern)),
-    }
+    })
 }
 
 fn cmd_matches(
     cmd: &mut Command,
     line_no: usize,
-    is_last: bool,
+    source: &mut dyn LineSource,
     pattern: &str,
     last_re: &mut Option<SedRegex>,
-) -> bool {
+) -> io::Result<bool> {
     let m = match &cmd.addr {
         AddrSpec::None => true,
-        AddrSpec::Single(a) => addr_matches(a, line_no, is_last, pattern, last_re),
+        AddrSpec::Single(a) => addr_matches(a, line_no, source, pattern, last_re)?,
         AddrSpec::Range(a1, a2) => {
             if cmd.in_range {
                 if let Address::RelOffset(off) = a2 {
@@ -797,14 +895,14 @@ fn cmd_matches(
                     cmd.in_range = false;
                     false
                 } else {
-                    if addr_matches(a2, line_no, is_last, pattern, last_re)
+                    if addr_matches(a2, line_no, source, pattern, last_re)?
                         || matches!(a2, Address::Line(n) if line_no >= *n)
                     {
                         cmd.in_range = false;
                     }
                     true
                 }
-            } else if addr_matches(a1, line_no, is_last, pattern, last_re) {
+            } else if addr_matches(a1, line_no, source, pattern, last_re)? {
                 cmd.range_start = line_no;
                 let immediate_end = match a2 {
                     Address::Line(n) => *n <= line_no,
@@ -820,7 +918,7 @@ fn cmd_matches(
             }
         }
     };
-    if cmd.negate { !m } else { m }
+    Ok(if cmd.negate { !m } else { m })
 }
 
 enum Flow {
@@ -833,17 +931,16 @@ enum Flow {
 
 struct State<'a, W: Write> {
     pattern: String,
+    cur_has_nl: bool,
     hold: String,
     line_no: usize,
-    is_last: bool,
     sub_done: bool,
     suppress_default: bool,
     last_re: Option<SedRegex>,
     append_queue: Vec<String>,
     write_files: HashMap<String, File>,
     out: &'a mut W,
-    lines: &'a [String],
-    line_idx: usize,
+    source: &'a mut dyn LineSource,
 }
 
 fn has_label(cmds: &[Command], lbl: &str) -> bool {
@@ -896,10 +993,10 @@ fn exec_list_from<W: Write>(
         if !cmd_matches(
             &mut cmds[pc],
             st.line_no,
-            st.is_last,
+            st.source,
             &st.pattern,
             &mut st.last_re,
-        ) {
+        )? {
             pc += 1;
             continue;
         }
@@ -994,7 +1091,7 @@ fn exec_list_from<W: Write>(
             Action::Append(txt) => st.append_queue.push(txt.clone()),
             Action::Insert(txt) => writeln!(st.out, "{txt}")?,
             Action::Change(txt) => {
-                if !cmds[pc].in_range || st.is_last {
+                if !cmds[pc].in_range || st.source.is_last()? {
                     writeln!(st.out, "{txt}")?;
                 }
                 return Ok(Flow::NextCycle);
@@ -1019,27 +1116,25 @@ fn exec_list_from<W: Write>(
                 for a in st.append_queue.drain(..) {
                     writeln!(st.out, "{a}")?;
                 }
-                if st.line_idx + 1 >= st.lines.len() {
+                let Some((next_line, has_nl)) = st.source.next_line()? else {
                     return Ok(Flow::Quit(0, false));
-                }
-                st.line_idx += 1;
+                };
                 st.line_no += 1;
-                st.is_last = st.line_idx + 1 == st.lines.len();
-                st.pattern = st.lines[st.line_idx].clone();
+                st.pattern = next_line;
+                st.cur_has_nl = has_nl;
                 st.sub_done = false;
             }
             Action::NextAppend => {
                 for a in st.append_queue.drain(..) {
                     writeln!(st.out, "{a}")?;
                 }
-                if st.line_idx + 1 >= st.lines.len() {
+                let Some((next_line, has_nl)) = st.source.next_line()? else {
                     return Ok(Flow::Quit(0, false));
-                }
-                st.line_idx += 1;
+                };
                 st.line_no += 1;
-                st.is_last = st.line_idx + 1 == st.lines.len();
                 st.pattern.push('\n');
-                st.pattern.push_str(&st.lines[st.line_idx]);
+                st.pattern.push_str(&next_line);
+                st.cur_has_nl = has_nl;
             }
             Action::HoldCopy => st.hold = st.pattern.clone(),
             Action::HoldAppend => {
@@ -1149,41 +1244,40 @@ fn preopen_write_files(cmds: &[Command], map: &mut HashMap<String, File>) -> io:
     Ok(())
 }
 
-fn run_script<W: Write>(
-    lines: &[String],
-    trailing_nl: bool,
+fn run_script_source<W: Write>(
+    source: &mut dyn LineSource,
     cmds: &mut [Command],
     suppress_default: bool,
+    flush_each_line: bool,
     out: &mut W,
 ) -> io::Result<u8> {
     let mut write_files = HashMap::new();
     preopen_write_files(cmds, &mut write_files)?;
     let mut st = State {
         pattern: String::new(),
+        cur_has_nl: true,
         hold: String::new(),
         line_no: 0,
-        is_last: false,
         sub_done: false,
         suppress_default,
         last_re: None,
         append_queue: Vec::new(),
         write_files,
         out,
-        lines,
-        line_idx: 0,
+        source,
     };
 
-    while st.line_idx < st.lines.len() {
+    while let Some((line, has_nl)) = st.source.next_line()? {
         st.line_no += 1;
-        st.is_last = st.line_idx + 1 == st.lines.len();
-        st.pattern = st.lines[st.line_idx].clone();
+        st.pattern = line;
+        st.cur_has_nl = has_nl;
         st.sub_done = false;
 
         loop {
             match exec_list(cmds, &mut st)? {
                 Flow::Continue | Flow::Branch(_) => {
                     if !st.suppress_default {
-                        if st.is_last && !trailing_nl {
+                        if !st.cur_has_nl && st.source.is_last()? {
                             write!(st.out, "{}", st.pattern)?;
                         } else {
                             writeln!(st.out, "{}", st.pattern)?;
@@ -1203,7 +1297,7 @@ fn run_script<W: Write>(
                 Flow::RestartCycle => continue,
                 Flow::Quit(code, print_pat) => {
                     if print_pat {
-                        if st.is_last && !trailing_nl {
+                        if !st.cur_has_nl && st.source.is_last()? {
                             write!(st.out, "{}", st.pattern)?;
                         } else {
                             writeln!(st.out, "{}", st.pattern)?;
@@ -1216,9 +1310,23 @@ fn run_script<W: Write>(
                 }
             }
         }
-        st.line_idx += 1;
+        if flush_each_line {
+            st.out.flush()?;
+        }
     }
     Ok(0)
+}
+
+#[cfg(test)]
+fn run_script<W: Write>(
+    lines: &[String],
+    trailing_nl: bool,
+    cmds: &mut [Command],
+    suppress_default: bool,
+    out: &mut W,
+) -> io::Result<u8> {
+    let mut src = SliceSource::new(lines, trailing_nl, 0);
+    run_script_source(&mut src, cmds, suppress_default, false, out)
 }
 
 fn read_all_lines<R: BufRead>(mut r: R) -> io::Result<(Vec<String>, bool)> {
@@ -1249,6 +1357,7 @@ fn read_all_lines<R: BufRead>(mut r: R) -> io::Result<(Vec<String>, bool)> {
 pub fn run(args: &[OsString]) -> ExitCode {
     let mut ere = false;
     let mut suppress_default = false;
+    let mut unbuffered = false;
     let mut inplace_ext: Option<String> = None;
     let mut inplace_global = false;
     let mut scripts: Vec<String> = Vec::new();
@@ -1270,7 +1379,8 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     match b[j] {
                         b'E' | b'r' => ere = true,
                         b'n' => suppress_default = true,
-                        b'a' | b'l' | b'u' => {}
+                        b'a' | b'l' => {}
+                        b'u' => unbuffered = true,
                         b'e' | b'f' | b'i' | b'I' => {
                             let opt = b[j];
                             let val = if j + 1 < b.len() {
@@ -1407,19 +1517,19 @@ pub fn run(args: &[OsString]) -> ExitCode {
             while line_idx < all_lines.len() {
                 let fidx = file_of_line[line_idx];
                 line_no += 1;
+                let mut slice_src = SliceSource::new(&all_lines, true, line_idx + 1);
                 let mut st = State {
                     pattern: all_lines[line_idx].clone(),
+                    cur_has_nl: true,
                     hold: std::mem::take(&mut hold),
                     line_no,
-                    is_last: line_idx + 1 == all_lines.len(),
                     sub_done: false,
                     suppress_default,
                     last_re: last_re.take(),
                     append_queue: Vec::new(),
                     write_files: std::mem::take(&mut write_files),
                     out: &mut file_bufs[fidx],
-                    lines: &all_lines,
-                    line_idx,
+                    source: &mut slice_src,
                 };
                 let mut quit_now = false;
                 loop {
@@ -1460,7 +1570,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 line_no = st.line_no;
                 last_re = st.last_re;
                 write_files = st.write_files;
-                line_idx = st.line_idx + 1;
+                line_idx = slice_src.idx;
                 if quit_now {
                     break;
                 }
@@ -1484,19 +1594,21 @@ pub fn run(args: &[OsString]) -> ExitCode {
         }
         for file_os in &positional {
             let path = Path::new(file_os);
-            let (lines, trailing_nl) = match File::open(path).and_then(|f| read_all_lines(BufReader::new(f))) {
-                Ok(l) => l,
+            let f = match File::open(path) {
+                Ok(f) => f,
                 Err(e) => {
                     eprintln!("sed: {}: {e}", path.display());
                     return ExitCode::FAILURE;
                 }
             };
+            let mut src = StreamSource::new(vec![Box::new(BufReader::new(f))]);
             let mut out_buf = Vec::new();
             let mut cmds = base_cmds.clone();
-            if let Err(e) = run_script(&lines, trailing_nl, &mut cmds, suppress_default, &mut out_buf) {
+            if let Err(e) = run_script_source(&mut src, &mut cmds, suppress_default, false, &mut out_buf) {
                 eprintln!("sed: {}: {e}", path.display());
                 return ExitCode::FAILURE;
             }
+            drop(src);
             if !ext.is_empty() {
                 let mut bak = file_os.clone();
                 bak.push(ext);
@@ -1513,44 +1625,19 @@ pub fn run(args: &[OsString]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let mut all_lines = Vec::new();
-    let mut trailing_nl = true;
+    let stdin = io::stdin();
+    let mut readers: Vec<Box<dyn BufRead>> = Vec::new();
     if positional.is_empty() {
         let _ = enter_sandbox();
-        match read_all_lines(BufReader::new(io::stdin().lock())) {
-            Ok((l, tnl)) => {
-                all_lines = l;
-                trailing_nl = tnl;
-            }
-            Err(e) => {
-                eprintln!("sed: stdin: {e}");
-                return ExitCode::FAILURE;
-            }
-        }
+        readers.push(Box::new(BufReader::new(stdin.lock())));
     } else {
         for file_os in &positional {
             if file_os == "-" {
-                match read_all_lines(BufReader::new(io::stdin().lock())) {
-                    Ok((mut l, tnl)) => {
-                        if !l.is_empty() {
-                            trailing_nl = tnl;
-                        }
-                        all_lines.append(&mut l);
-                    }
-                    Err(e) => {
-                        eprintln!("sed: stdin: {e}");
-                        return ExitCode::FAILURE;
-                    }
-                }
+                readers.push(Box::new(BufReader::new(stdin.lock())));
             } else {
                 let path = Path::new(file_os);
-                match File::open(path).and_then(|f| read_all_lines(BufReader::new(f))) {
-                    Ok((mut l, tnl)) => {
-                        if !l.is_empty() {
-                            trailing_nl = tnl;
-                        }
-                        all_lines.append(&mut l);
-                    }
+                match File::open(path) {
+                    Ok(f) => readers.push(Box::new(BufReader::new(f))),
                     Err(e) => {
                         eprintln!("sed: {}: {e}", path.display());
                         return ExitCode::FAILURE;
@@ -1561,9 +1648,11 @@ pub fn run(args: &[OsString]) -> ExitCode {
     }
 
     let stdout = io::stdout();
+    let flush_each_line = unbuffered || stdout.is_terminal();
     let mut out = io::BufWriter::new(stdout.lock());
     let mut cmds = base_cmds;
-    match run_script(&all_lines, trailing_nl, &mut cmds, suppress_default, &mut out) {
+    let mut source = StreamSource::new(readers);
+    match run_script_source(&mut source, &mut cmds, suppress_default, flush_each_line, &mut out) {
         Ok(code) => {
             let _ = out.flush();
             ExitCode::from(code)
