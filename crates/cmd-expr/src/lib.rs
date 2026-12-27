@@ -188,6 +188,12 @@ impl<'a> Parser<'a> {
             }
             return Ok(val);
         }
+        if matches!(
+            tok,
+            ")" | "|" | "&" | "=" | "!=" | "<" | "<=" | ">" | ">=" | "+" | "-" | "*" | "/" | "%" | ":"
+        ) {
+            return Err("syntax error".to_string());
+        }
         if let Ok(n) = tok.parse::<i64>() {
             Ok(Val::Int(n))
         } else {

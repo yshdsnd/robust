@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-date"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-expr"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "regex",
  "robust-core",
@@ -426,7 +426,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-kill"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-ln"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-mkdir"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-pwait"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-stat"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -857,7 +857,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-timeout"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",

@@ -1306,13 +1306,6 @@ fn run_embedded_script(script: &str, prog_name: &str, user_args: &[OsString]) ->
 }
 
 fn main() -> ExitCode {
-    #[cfg(unix)]
-    unsafe {
-        // Restore default SIGPIPE behavior so piping to `head` etc. exits cleanly
-        // without Rust stdout panicking on BrokenPipe.
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-    }
-
     let args: Vec<OsString> = env::args_os().collect();
 
     // argv[0] からファイル名部分を取り出す
@@ -1321,6 +1314,15 @@ fn main() -> ExitCode {
         .and_then(|s| Path::new(s).file_name())
         .and_then(|s| s.to_str())
         .unwrap_or("robust");
+
+    #[cfg(unix)]
+    unsafe {
+        // Restore default SIGPIPE behavior so piping to `head` etc. exits cleanly
+        // without Rust stdout panicking on BrokenPipe. `pwd` explicitly reports EPIPE.
+        if prog_name != "pwd" {
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        }
+    }
 
     // 0. コンパイル時埋め込みスクリプトが設定されている場合は専用バンドルとして起動
     if let Some(script) = EMBEDDED_SCRIPT {

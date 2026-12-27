@@ -86,13 +86,30 @@ fn expand_nanos(fmt: &str, nsec: i64) -> String {
                 i += 2;
                 continue;
             }
-            // Support %3N, %6N, %9N
-            if bytes[i + 1].is_ascii_digit() && i + 2 < bytes.len() && bytes[i + 2] == b'N' {
-                let digits = (bytes[i + 1] - b'0') as usize;
-                if (1..=9).contains(&digits) {
-                    out.push_str(&ns_str[..digits]);
-                    i += 3;
-                    continue;
+            // Support %<width>N (e.g. %3N, %6N, %9N, %12N)
+            if bytes[i + 1].is_ascii_digit() {
+                let mut j = i + 1;
+                while j < bytes.len() && bytes[j].is_ascii_digit() {
+                    j += 1;
+                }
+                if j < bytes.len() && bytes[j] == b'N' {
+                    if let Ok(width) = std::str::from_utf8(&bytes[i + 1..j])
+                        .unwrap_or("")
+                        .parse::<usize>()
+                    {
+                        if width == 0 || width == 9 {
+                            out.push_str(&ns_str);
+                        } else if width < 9 {
+                            out.push_str(&ns_str[..width]);
+                        } else {
+                            for _ in 0..(width - 9) {
+                                out.push('0');
+                            }
+                            out.push_str(&ns_str);
+                        }
+                        i = j + 1;
+                        continue;
+                    }
                 }
             }
         }

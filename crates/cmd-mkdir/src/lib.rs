@@ -51,6 +51,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                         } else {
                             i += 1;
                             if i >= args.len() {
+                                eprintln!("mkdir: option requires an argument -- m");
                                 return Err(None);
                             }
                             args[i].to_str().ok_or(None)?.to_string()
