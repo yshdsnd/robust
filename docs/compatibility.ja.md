@@ -14,7 +14,7 @@ FreeBSD 15.x の公式 ATF/Kyua テストスイート（`/usr/tests`）を用い
 | :--- | :---: | :---: | :--- |
 | `/usr/tests/bin`（`sh` 除く） | 20 | **235 / 236 PASS** | スキップ 37 件（root 権限・`gdate`・sparse FS 依存）。残り 1 件は `chmod:v_flag`（FreeBSD 側の既知バグを期待するテストで、ROBUST は仕様通りに動作） |
 | `/usr/tests/usr.bin` | 51（`unzip` 含む） | **50 / 51 完全 PASS** | `tar` のみ 38/76 PASS（libarchive 固有の非 tar 形式・外部コーデック等を除くコア機能は全通過）。`awk` (52/52), `diff` (32/32), `grep` (59/59), `ncal` (89/89), `sed` (18/18), `sort` (46/46), `unzip` (31/31) 等は 100% PASS |
-| `/usr/tests/sbin/md5` | 1 | **219 / 282 PASS** | BSD 形式は通過。GNU 互換 (`*sum`) の一部オプション・`-x` セルフテストに未実装あり |
+| `/usr/tests/sbin/md5` | 1 | **282 / 282 PASS** | BSD 形式・GNU 互換 (`*sum`, `-b`/`-c`/`--ignore-missing`/`U`/`^` モード)・`-x`/`--self-test` 全通過 |
 | `/usr/tests/usr.sbin/chown` | 1 | 7 skipped | 全件 root 権限必須のため非特権ユーザーではスキップ |
 | FreeBSD 15.2 Jail フル置き換え | 全体 | **起動・運用 PASS** | `/etc/rc`, `service`, `sysrc`, `dbus`, `avahi-daemon`, SSH ログインを CI 含め自動検証 |
 
@@ -54,9 +54,8 @@ FreeBSD の `/etc/rc`・`service`・`sysrc` および一般的な POSIX シェ�
 - `/usr/tests/bin/sh` に含まれる `ash` 特有の細部（複雑な `alias` 展開のエッジケース、一部の `set -o` 特殊オプション、非対話サブシェル内のジョブ制御細部等）については、100% のバグ互換までは追っていません。
 - 対話利用向けの ROBUST 独自拡張（`=cmd` 展開・ゼロ設定 Tab 補完など）はデフォルトまたはオプトインで提供しています。
 
-### `md5` / `sha1` / `sha256` / `sha512`（`/usr/tests/sbin/md5`: 219/282 PASS）
-- FreeBSD BSD 形式のハッシュ計算・検証は互換動作します。
-- GNU 互換モード（`md5sum` / `sha*sum`）の `-b` / `-c` の一部エッジケースおよび `-x` 組み込みセルフテストは未対応です（将来対応可能）。
+### `md5` / `sha1` / `sha256` / `sha512`（`/usr/tests/sbin/md5`: 282/282 PASS）
+- FreeBSD BSD 形式・GNU 互換モード（`md5sum` / `sha*sum` の `-b`/`-c`/`--tag`/`--zero`/`--ignore-missing`/`U`/`^` モード）・`-x`/`--self-test` すべて Kyua テスト全通過です。
 
 ### `ps`
 - FreeBSD 環境でのプロセス一覧・`TT`・`STAT`・`-o` フォーマット・`-J` フィルタ等に対応しています。
@@ -87,4 +86,4 @@ FreeBSD の `/etc/rc`・`service`・`sysrc` および一般的な POSIX シェ�
 | :--- | :--- | :--- |
 | **対応不要（設計上・対象外）** | マルチコール `comm` / `which` 比較、`tar` の非 tar 形式・外部コーデック・`bsdtar` 文字列、`ps --libxo` / `-M/-N`、`chmod:v_flag`（本家バグ再現） | 本ドキュメントに記載のうえ現行仕様を維持 |
 | **実用上問題なし（低優先）** | `sort` の外部マージソート、`diff -l` ページネーション、`rosh` の `ash` 極小エッジケース、`tar` の ACL/xattr/fflags | 実運用で必要になった際に個別検討 |
-| **改善余地あり（中優先）** | `md5`/`sha*sum` の GNU `-c`/`-b` 互換・`-x` セルフテスト、`tar` の `-s` ハードリンク変換・`@archive` | 要望やテスト要件に応じて今後対応可能 |
+| **改善余地あり（中優先）** | `tar` の `-s` ハードリンク変換・`@archive` | 要望やテスト要件に応じて今後対応可能 |
