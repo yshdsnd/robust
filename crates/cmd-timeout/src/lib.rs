@@ -40,9 +40,8 @@ fn parse_duration(s: &str) -> Result<Duration, String> {
             b'm' => 60.0,
             b'h' => 3600.0,
             b'd' => 86400.0,
-            other => {
-                eprintln!("timeout: illegal option -- {}", other as char);
-                return Err("duration unit suffix invalid".to_string())
+            _ => {
+                return Err("duration unit suffix invalid".to_string());
             }
         };
         (&s[..s.len() - 1], m)
@@ -276,7 +275,9 @@ pub fn run(args: &[OsString]) -> CmdResult {
             } else {
                 EXIT_CMD_ERROR
             };
-            eprintln!("timeout: exec({}): {e}", opts.command[0].to_string_lossy());
+            let msg = e.to_string();
+            let clean = msg.split(" (os error ").next().unwrap_or(&msg);
+            eprintln!("timeout: exec({}): {clean}", opts.command[0].to_string_lossy());
             return ExitCode::from(code);
         }
     };
@@ -345,6 +346,12 @@ pub fn run(args: &[OsString]) -> CmdResult {
         ExitCode::from(libc::WEXITSTATUS(status) as u8)
     } else if libc::WIFSIGNALED(status) {
         let sig = libc::WTERMSIG(status);
+        if opts.preserve {
+            unsafe {
+                libc::signal(sig, libc::SIG_DFL);
+                libc::raise(sig);
+            }
+        }
         ExitCode::from((128 + sig) as u8)
     } else {
         ExitCode::FAILURE

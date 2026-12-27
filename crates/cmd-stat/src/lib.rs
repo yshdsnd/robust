@@ -309,6 +309,14 @@ fn format_stat(
             'a' => {
                 if ofmt == Some('S') {
                     format_time(meta.atime(), timefmt)
+                } else if ofmt == Some('F') {
+                    let frac = format!("{:09}", meta.atime_nsec().clamp(0, 999_999_999));
+                    let d = prec.or(width).unwrap_or(9).min(9);
+                    if d == 0 {
+                        format!("{}", meta.atime())
+                    } else {
+                        format!("{}.{}", meta.atime(), &frac[..d])
+                    }
                 } else {
                     format_int(meta.atime() as i128, ofmt.unwrap_or('D'), sharp)
                 }
@@ -316,6 +324,14 @@ fn format_stat(
             'm' => {
                 if ofmt == Some('S') {
                     format_time(meta.mtime(), timefmt)
+                } else if ofmt == Some('F') {
+                    let frac = format!("{:09}", meta.mtime_nsec().clamp(0, 999_999_999));
+                    let d = prec.or(width).unwrap_or(9).min(9);
+                    if d == 0 {
+                        format!("{}", meta.mtime())
+                    } else {
+                        format!("{}.{}", meta.mtime(), &frac[..d])
+                    }
                 } else {
                     format_int(meta.mtime() as i128, ofmt.unwrap_or('D'), sharp)
                 }
@@ -323,6 +339,14 @@ fn format_stat(
             'c' => {
                 if ofmt == Some('S') {
                     format_time(meta.ctime(), timefmt)
+                } else if ofmt == Some('F') {
+                    let frac = format!("{:09}", meta.ctime_nsec().clamp(0, 999_999_999));
+                    let d = prec.or(width).unwrap_or(9).min(9);
+                    if d == 0 {
+                        format!("{}", meta.ctime())
+                    } else {
+                        format!("{}.{}", meta.ctime(), &frac[..d])
+                    }
                 } else {
                     format_int(meta.ctime() as i128, ofmt.unwrap_or('D'), sharp)
                 }
@@ -331,6 +355,13 @@ fn format_stat(
                 let bt = get_birthtime(meta);
                 if ofmt == Some('S') {
                     format_time(bt, timefmt)
+                } else if ofmt == Some('F') {
+                    let d = prec.or(width).unwrap_or(9).min(9);
+                    if d == 0 {
+                        format!("{bt}")
+                    } else {
+                        format!("{bt}.{}", "0".repeat(d))
+                    }
                 } else {
                     format_int(bt as i128, ofmt.unwrap_or('D'), sharp)
                 }

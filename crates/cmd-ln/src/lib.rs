@@ -105,7 +105,9 @@ fn linkit(src: &Path, dst_in: &Path, is_dir: bool, opts: &Options) -> Result<(),
         fs::symlink_metadata(&dst).map(|m| m.is_dir()).unwrap_or(false)
     };
 
-    if target_is_dir && !(opts.big_fflag && opts.sflag) {
+    let dst_s = dst_in.to_string_lossy();
+    let is_dot_or_slash = dst_s.ends_with('/') || dst_s == "." || dst_s == ".." || dst_s.ends_with("/.") || dst_s.ends_with("/..");
+    if target_is_dir && (is_dot_or_slash || !(opts.big_fflag && opts.sflag)) {
         let Some(fname) = src.file_name() else {
             return Err(format!("{}: invalid source path", src.display()));
         };
@@ -182,6 +184,10 @@ pub fn run_link(args: &[OsString]) -> CmdResult {
     }
     let src = Path::new(&rest[0]);
     let dst = Path::new(&rest[1]);
+    if fs::metadata(src).is_ok_and(|m| m.is_dir()) {
+        eprintln!("link: {}: Is a directory", src.display());
+        return ExitCode::FAILURE;
+    }
     if fs::symlink_metadata(dst).is_ok() {
         eprintln!("link: {}: File exists", dst.display());
         return ExitCode::FAILURE;

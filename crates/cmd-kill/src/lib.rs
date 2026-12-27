@@ -130,8 +130,9 @@ pub fn run(args: &[OsString]) -> CmdResult {
             }
         };
         if unsafe { libc::kill(pid, numsig) } != 0 {
-            let err = io::Error::last_os_error();
-            eprintln!("kill: {s}: {err}");
+            let err = io::Error::last_os_error().to_string();
+            let clean = err.split(" (os error ").next().unwrap_or(&err);
+            eprintln!("kill: {s}: {clean}");
             errors = true;
         }
     }
