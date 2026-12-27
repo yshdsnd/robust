@@ -106,6 +106,38 @@ fn parse_tty_list(spec: &str) -> Vec<String> {
         .collect()
 }
 
+fn format_short_tt(tty: &str) -> String {
+    if tty.is_empty() {
+        "-".to_string()
+    } else if tty == "console" {
+        "con".to_string()
+    } else if let Some(rest) = tty.strip_prefix("pts/") {
+        rest.to_string()
+    } else if let Some(rest) = tty.strip_prefix("tty") {
+        rest.to_string()
+    } else {
+        tty.to_string()
+    }
+}
+
+fn format_command_with_comm(args: &str, comm: &str) -> String {
+    if args.is_empty() {
+        return format!("[{comm}]");
+    }
+    #[cfg(target_os = "freebsd")]
+    {
+        if !comm.is_empty() {
+            let first = args.split_whitespace().next().unwrap_or("");
+            let base = first.rsplit('/').next().unwrap_or(first);
+            if base != comm {
+                return format!("{args} ({comm})");
+            }
+        }
+    }
+    let _ = comm;
+    args.to_string()
+}
+
 fn matches_tty_filter(proc_info: &ProcInfo, filters: &[String]) -> bool {
     filters.iter().any(|want| {
         if want.is_empty() {
@@ -114,6 +146,8 @@ fn matches_tty_filter(proc_info: &ProcInfo, filters: &[String]) -> bool {
             false
         } else if proc_info.tty == *want {
             true
+        } else if let Some(short) = proc_info.tty.strip_prefix("pts/") {
+            short == want
         } else if let Some(short) = proc_info.tty.strip_prefix("tty") {
             short == want
         } else {
@@ -178,7 +212,7 @@ fn default_col_meta(key: &str) -> Option<(&'static str, bool)> {
         "jid" => Some(("JID", true)),
         "stat" | "state" => Some(("STAT", false)),
         "tty" => Some(("TTY", false)),
-        "tt" => Some(("TT", false)),
+        "tt" => Some(("TT", true)),
         "vsz" => Some(("VSZ", true)),
         "rss" => Some(("RSS", true)),
         "pcpu" | "%cpu" => Some(("%CPU", true)),
@@ -233,10 +267,11 @@ fn cell_value(
         "gid" | "egid" => p.gid.to_string(),
         "group" => gid_name(p.gid, gid_cache),
         "jid" => p.jid.to_string(),
-        "stat" | "state" => p.stat_char.to_string(),
-        "tty" | "tt" => {
+        "stat" | "state" => p.stat.clone(),
+        "tt" => format_short_tt(&p.tty),
+        "tty" => {
             if p.tty.is_empty() {
-                "??".to_string()
+                "-".to_string()
             } else {
                 p.tty.clone()
             }
@@ -252,10 +287,14 @@ fn cell_value(
             None => p.comm.clone(),
         },
         "args" | "command" | "cmd" => {
-            let text = if comm_only { &p.comm } else { &p.args };
+            let text = if comm_only {
+                p.comm.clone()
+            } else {
+                format_command_with_comm(&p.args, &p.comm)
+            };
             match tree_prefix {
                 Some(pre) => format!("{pre}{text}"),
-                None => text.clone(),
+                None => text,
             }
         }
         _ => String::new(),
@@ -582,7 +621,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     } else if sort_cpu {
         selected.sort_by(|a, b| b.runtime_usec.cmp(&a.runtime_usec).then(a.pid.cmp(&b.pid)));
     } else {
-        selected.sort_by_key(|p| p.pid);
+        selected.sort_by_key(|p| (p.tdev, p.pid));
     }
 
     let ps_kb = page_size_kb();
@@ -611,7 +650,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 p.gid,
                 p.jid,
                 json_quote(tty_str),
-                json_quote(&p.stat_char.to_string()),
+                json_quote(&p.stat),
                 p.vsize / 1024,
                 p.rss_pages.max(0) as u64 * ps_kb,
                 json_quote(&format_runtime(p.runtime_usec)),
@@ -762,7 +801,9 @@ mod tests {
             vsize: 0,
             rss_pages: 0,
             stat_char: 'S',
+            stat: "Ss+".to_string(),
             has_tty: true,
+            tdev: 1,
             tty: "ttys000".to_string(),
             comm: "zsh".to_string(),
             args: "-zsh".to_string(),
