@@ -389,7 +389,7 @@ fn expand_dollar(
         }
         '$' => {
             *i += 1;
-            Ok(std::process::id().to_string())
+            Ok(sh.root_pid.to_string())
         }
         '!' => {
             *i += 1;
@@ -546,7 +546,7 @@ fn expand_braced_param(inner: &str, sh: &mut Shell) -> Result<String, String> {
 fn get_special_or_var(name: &str, sh: &Shell) -> Option<String> {
     match name {
         "?" => Some(sh.last_status.to_string()),
-        "$" => Some(std::process::id().to_string()),
+        "$" => Some(sh.root_pid.to_string()),
         "!" => Some(sh.last_bg_pid.map(|p| p.to_string()).unwrap_or_default()),
         "#" => Some(sh.positional.len().to_string()),
         "@" | "*" => Some(sh.positional.join(" ")),
