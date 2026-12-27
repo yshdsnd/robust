@@ -1,4 +1,4 @@
-#[cfg(target_os = "freebsd")]
+#[cfg(any(target_os = "freebsd", target_os = "macos"))]
 use std::ffi::CStr;
 use std::io;
 
@@ -159,7 +159,81 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
     Ok(out)
 }
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(target_os = "macos")]
+pub fn list_processes(_include_args: bool) -> io::Result<Vec<ProcInfo>> {
+    let mut mib: [libc::c_int; 4] = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0];
+    let mut len: libc::size_t = 0;
+    let rc = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            3,
+            std::ptr::null_mut(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if rc != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let elem_size = std::mem::size_of::<libc::kinfo_proc>();
+    let capacity = (len / elem_size) + 16;
+    let mut kps: Vec<libc::kinfo_proc> = vec![unsafe { std::mem::zeroed() }; capacity];
+    len = capacity * elem_size;
+    let rc = unsafe {
+        libc::sysctl(
+            mib.as_mut_ptr(),
+            3,
+            kps.as_mut_ptr() as *mut libc::c_void,
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if rc != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let count = len / elem_size;
+    let mut out = Vec::with_capacity(count);
+    for kp in &kps[..count] {
+        let pid = kp.kp_proc.p_pid as i32;
+        if pid <= 0 {
+            continue;
+        }
+        let comm = unsafe { CStr::from_ptr(kp.kp_proc.p_comm.as_ptr()) }
+            .to_string_lossy()
+            .into_owned();
+        let stat_char = match kp.kp_proc.p_stat {
+            1 => 'I',
+            2 => 'R',
+            3 => 'S',
+            4 => 'T',
+            5 => 'Z',
+            _ => '?',
+        };
+        out.push(ProcInfo {
+            pid,
+            ppid: kp.kp_eproc.e_ppid as i32,
+            pgid: kp.kp_eproc.e_pgid as i32,
+            sid: 0,
+            uid: kp.kp_eproc.e_ucred.cr_uid as u32,
+            ruid: kp.kp_eproc.e_pcred.p_ruid as u32,
+            gid: kp.kp_eproc.e_ucred.cr_gid as u32,
+            jid: 0,
+            start_sec: kp.kp_proc.p_starttime.tv_sec as i64,
+            start_usec: kp.kp_proc.p_starttime.tv_usec as i64,
+            runtime_usec: 0,
+            vsize: 0,
+            rss_pages: 0,
+            stat_char,
+            args: comm.clone(),
+            comm,
+        });
+    }
+    Ok(out)
+}
+
+#[cfg(not(any(target_os = "freebsd", target_os = "macos")))]
 pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
     let mut out = Vec::new();
     for entry in std::fs::read_dir("/proc")? {
