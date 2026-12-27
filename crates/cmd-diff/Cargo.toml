@@ -1,6 +1,6 @@
 [package]
 name = "cmd-diff"
-version = "0.2.1"
+version = "0.2.2"
 edition.workspace = true
 license.workspace = true
 
@@ -9,4 +9,5 @@ name = "diff"
 path = "src/main.rs"
 
 [dependencies]
+libc.workspace = true
 robust-core = { path = "../robust-core" }
