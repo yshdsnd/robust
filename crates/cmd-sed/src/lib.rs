@@ -174,15 +174,16 @@ fn parse_address(chars: &[char], pos: &mut usize, ere: bool) -> Result<Option<Ad
     }
 }
 
-fn read_text_arg(chars: &[char], pos: &mut usize) -> String {
-    if *pos < chars.len() && chars[*pos] == '\\' {
-        *pos += 1;
+fn read_text_arg(chars: &[char], pos: &mut usize) -> Result<String, String> {
+    skip_ws(chars, pos);
+    if *pos >= chars.len() || chars[*pos] != '\\' {
+        return Err("command expects \\ followed by text".to_string());
     }
-    if *pos < chars.len() && chars[*pos] == '\n' {
-        *pos += 1;
-    } else if *pos < chars.len() && chars[*pos] == ' ' {
-        *pos += 1;
+    *pos += 1;
+    if *pos >= chars.len() || chars[*pos] != '\n' {
+        return Err("command expects \\ followed by newline".to_string());
     }
+    *pos += 1;
     let mut out = String::new();
     while *pos < chars.len() {
         let c = chars[*pos];
@@ -197,7 +198,7 @@ fn read_text_arg(chars: &[char], pos: &mut usize) -> String {
         }
         out.push(c);
     }
-    out
+    Ok(out)
 }
 
 fn read_word_arg(chars: &[char], pos: &mut usize) -> String {
@@ -288,6 +289,9 @@ fn parse_commands(chars: &[char], pos: &mut usize, ere: bool, in_block: bool) ->
                 while *pos < chars.len() && !matches!(chars[*pos], '\n' | ';' | '}') {
                     match chars[*pos] {
                         'g' => {
+                            if nth.is_some() {
+                                return Err("more than one number or 'g' in substitute flags".to_string());
+                            }
                             global = true;
                             *pos += 1;
                         }
@@ -300,15 +304,26 @@ fn parse_commands(chars: &[char], pos: &mut usize, ere: bool, in_block: bool) ->
                             *pos += 1;
                         }
                         '0'..='9' => {
+                            if nth.is_some() || global {
+                                return Err("more than one number or 'g' in substitute flags".to_string());
+                            }
                             let s = *pos;
                             while *pos < chars.len() && chars[*pos].is_ascii_digit() {
                                 *pos += 1;
                             }
-                            nth = chars[s..*pos].iter().collect::<String>().parse().ok();
+                            let parsed = chars[s..*pos].iter().collect::<String>().parse::<usize>().ok();
+                            if matches!(parsed, None | Some(0)) {
+                                return Err("invalid number in substitute flags".to_string());
+                            }
+                            nth = parsed;
                         }
                         'w' => {
                             *pos += 1;
-                            write_file = Some(read_word_arg(chars, pos));
+                            let fname = read_word_arg(chars, pos);
+                            if fname.is_empty() {
+                                return Err("w flag requires a filename".to_string());
+                            }
+                            write_file = Some(fname);
                             break;
                         }
                         ' ' | '\t' => *pos += 1,
@@ -340,6 +355,10 @@ fn parse_commands(chars: &[char], pos: &mut usize, ere: bool, in_block: bool) ->
                 if src.len() != dst.len() {
                     return Err("transform strings are not the same length".to_string());
                 }
+                skip_ws(chars, pos);
+                if *pos < chars.len() && !matches!(chars[*pos], '\n' | ';' | '}' | '#') {
+                    return Err("extra characters at the end of y command".to_string());
+                }
                 Action::Transliterate(src, dst)
             }
             'd' => Action::Delete,
@@ -356,9 +375,9 @@ fn parse_commands(chars: &[char], pos: &mut usize, ere: bool, in_block: bool) ->
                 let code = w.parse::<u8>().unwrap_or(0);
                 Action::QuitNoPrint(code)
             }
-            'a' => Action::Append(read_text_arg(chars, pos)),
-            'i' => Action::Insert(read_text_arg(chars, pos)),
-            'c' => Action::Change(read_text_arg(chars, pos)),
+            'a' => Action::Append(read_text_arg(chars, pos)?),
+            'i' => Action::Insert(read_text_arg(chars, pos)?),
+            'c' => Action::Change(read_text_arg(chars, pos)?),
             '=' => Action::LineNumber,
             'n' => Action::Next,
             'N' => Action::NextAppend,
@@ -392,7 +411,44 @@ fn parse_commands(chars: &[char], pos: &mut usize, ere: bool, in_block: bool) ->
             in_range: false,
         });
     }
+    if !in_block {
+        let mut defined = std::collections::HashSet::new();
+        collect_labels(&cmds, &mut defined);
+        validate_branches(&cmds, &defined)?;
+    }
     Ok(cmds)
+}
+
+fn collect_labels(cmds: &[Command], defined: &mut std::collections::HashSet<String>) {
+    for c in cmds {
+        match &c.action {
+            Action::Label(l) => {
+                defined.insert(l.clone());
+            }
+            Action::Block(sub) => collect_labels(sub, defined),
+            _ => {}
+        }
+    }
+}
+
+fn validate_branches(
+    cmds: &[Command],
+    defined: &std::collections::HashSet<String>,
+) -> Result<(), String> {
+    for c in cmds {
+        match &c.action {
+            Action::Branch(Some(l))
+            | Action::BranchIfSub(Some(l))
+            | Action::BranchIfNoSub(Some(l)) => {
+                if !defined.contains(l) {
+                    return Err(format!("undefined label `{l}'"));
+                }
+            }
+            Action::Block(sub) => validate_branches(sub, defined)?,
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn expand_replacement(repl: &str, caps: &Captures) -> String {

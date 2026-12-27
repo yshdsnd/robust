@@ -61,6 +61,10 @@ fn print_help(prog: &str) {
 }
 
 fn build_regex(patterns: &[String], opts: &Options) -> Result<Regex, String> {
+    if patterns.is_empty() {
+        // Match nothing (even empty lines) when an explicit -f file had zero patterns.
+        return Regex::new(r"[^\s\S]").map_err(|e| e.to_string());
+    }
     let mut parts = Vec::with_capacity(patterns.len());
     for p in patterns {
         let core = match opts.mode {
@@ -374,6 +378,7 @@ fn run_with_mode(args: &[OsString], default_mode: MatchMode) -> ExitCode {
     };
 
     let mut patterns: Vec<String> = Vec::new();
+    let mut had_pattern_opt = false;
     let mut positional: Vec<OsString> = Vec::new();
     let mut i = 0;
     let mut parsing_opts = true;
@@ -466,21 +471,25 @@ fn run_with_mode(args: &[OsString], default_mode: MatchMode) -> ExitCode {
                             };
                             match opt {
                                 b'e' => {
+                                    had_pattern_opt = true;
                                     for line in val.split('\n') {
                                         patterns.push(line.to_string());
                                     }
                                 }
-                                b'f' => match fs::read_to_string(&val) {
-                                    Ok(content) => {
-                                        for line in content.lines() {
-                                            patterns.push(line.to_string());
+                                b'f' => {
+                                    had_pattern_opt = true;
+                                    match fs::read_to_string(&val) {
+                                        Ok(content) => {
+                                            for line in content.lines() {
+                                                patterns.push(line.to_string());
+                                            }
+                                        }
+                                        Err(e) => {
+                                            eprintln!("grep: {val}: {e}");
+                                            return ExitCode::from(2);
                                         }
                                     }
-                                    Err(e) => {
-                                        eprintln!("grep: {val}: {e}");
-                                        return ExitCode::from(2);
-                                    }
-                                },
+                                }
                                 b'm' => match val.parse::<usize>() {
                                     Ok(n) => opts.max_count = Some(n),
                                     Err(_) => {
@@ -532,7 +541,7 @@ fn run_with_mode(args: &[OsString], default_mode: MatchMode) -> ExitCode {
         i += 1;
     }
 
-    if patterns.is_empty() {
+    if !had_pattern_opt && patterns.is_empty() {
         if positional.is_empty() {
             return usage(prog);
         }

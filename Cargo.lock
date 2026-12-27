@@ -234,7 +234,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-diff"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "robust-core",
 ]
@@ -366,7 +366,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-grep"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "regex",
@@ -739,7 +739,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-sed"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "regex",
  "robust-core",
