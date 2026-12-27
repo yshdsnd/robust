@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::ffi::{CString, OsString};
 use std::fs::{self, Metadata};
+use std::io::{self, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -34,7 +35,30 @@ struct Options {
     ignore_nodump: bool,     // -n
     count_links: bool,       // -l
     excludes: Vec<String>,   // -I
+    threshold: Option<i64>,  // -t
     json: bool,              // --json
+}
+
+fn parse_threshold(s: &str) -> Option<i64> {
+    let (neg, rest) = match s.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, s.strip_prefix('+').unwrap_or(s)),
+    };
+    if rest.is_empty() {
+        return None;
+    }
+    let last = rest.as_bytes()[rest.len() - 1];
+    let (num_str, mult): (&str, i64) = match last {
+        b'k' | b'K' => (&rest[..rest.len() - 1], 1024),
+        b'm' | b'M' => (&rest[..rest.len() - 1], 1024 * 1024),
+        b'g' | b'G' => (&rest[..rest.len() - 1], 1024 * 1024 * 1024),
+        b't' | b'T' => (&rest[..rest.len() - 1], 1024i64.pow(4)),
+        b'b' | b'B' => (&rest[..rest.len() - 1], 512),
+        _ => (rest, 1),
+    };
+    let n: i64 = num_str.parse().ok()?;
+    let total = n.checked_mul(mult)?;
+    Some(if neg { -total } else { total })
 }
 
 struct Entry {
@@ -149,7 +173,11 @@ fn walk(
                 return (0, 0);
             }
         }
-        let bytes = meta.size();
+        let bytes = if opts.apparent_size {
+            meta.size().div_ceil(512) * 512
+        } else {
+            meta.size()
+        };
         let blocks = meta.blocks();
         let should_emit = depth == 0
             || (opts.all_files && !opts.summary_only && opts.max_depth.is_none_or(|d| depth <= d));
@@ -163,7 +191,11 @@ fn walk(
         return (bytes, blocks);
     }
 
-    let mut total_bytes = meta.size();
+    let mut total_bytes = if opts.apparent_size {
+        meta.size().div_ceil(512) * 512
+    } else {
+        meta.size()
+    };
     let mut total_blocks = meta.blocks();
 
     match fs::read_dir(path) {
@@ -229,6 +261,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         ignore_nodump: false,
         count_links: false,
         excludes: Vec::new(),
+        threshold: None,
         json: false,
     };
 
@@ -327,6 +360,24 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             opts.excludes.push(val);
                             break;
                         }
+                        b't' => {
+                            let val = if j + 1 < b.len() {
+                                String::from_utf8_lossy(&b[j + 1..]).into_owned()
+                            } else if i + 1 < args.len() {
+                                i += 1;
+                                args[i].to_string_lossy().into_owned()
+                            } else {
+                                return usage();
+                            };
+                            match parse_threshold(&val) {
+                                Some(t) => opts.threshold = Some(t),
+                                None => {
+                                    eprintln!("du: invalid threshold: {val}");
+                                    return ExitCode::FAILURE;
+                                }
+                            }
+                            break;
+                        }
                         other => {
                             eprintln!("du: illegal option -- {}", other as char);
                             return usage()
@@ -354,6 +405,11 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let mut grand_blocks = 0u64;
 
     for target in &targets {
+        if let Some(name) = target.file_name() {
+            if matches_exclude(&name.to_string_lossy(), &opts.excludes) {
+                continue;
+            }
+        }
         let (b, blk) = walk(target, 0, None, &opts, &mut seen, &mut entries, &mut had_err);
         grand_bytes += b;
         grand_blocks += blk;
@@ -388,9 +444,34 @@ pub fn run(args: &[OsString]) -> ExitCode {
         }
         println!("]");
     } else {
+        let mut stdout = io::stdout().lock();
         for e in &entries {
+            if let Some(thresh) = opts.threshold {
+                let raw_bytes = if opts.apparent_size {
+                    e.bytes
+                } else {
+                    e.blocks_512 * 512
+                };
+                let cmp_bytes = match opts.unit {
+                    UnitMode::Blocks(bs) => raw_bytes.div_ceil(bs) * bs,
+                    UnitMode::Human1024 | UnitMode::Human1000 => raw_bytes,
+                };
+                if thresh > 0 && cmp_bytes < thresh as u64 {
+                    continue;
+                }
+                if thresh < 0 && cmp_bytes >= (-thresh) as u64 {
+                    continue;
+                }
+            }
             let sz = format_size(e.bytes, e.blocks_512, opts.apparent_size, opts.unit);
-            println!("{sz}\t{}", e.path.display());
+            if let Err(err) = writeln!(stdout, "{sz}\t{}", e.path.display()) {
+                eprintln!("du: stdout: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if let Err(err) = stdout.flush() {
+            eprintln!("du: stdout: {err}");
+            return ExitCode::FAILURE;
         }
     }
 

@@ -6,6 +6,29 @@ use std::process::ExitCode;
 
 use robust_core::json_quote;
 
+#[cfg(unix)]
+static SIGPIPE_INHERITED_IGN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+// Record whether the parent process explicitly ignored SIGPIPE before Rust's
+// std::rt startup overrides SIGPIPE to SIG_IGN.
+#[cfg(any(target_os = "freebsd", target_os = "linux"))]
+#[used]
+#[unsafe(link_section = ".init_array")]
+static RECORD_SIGPIPE_CTOR: extern "C" fn() = record_inherited_sigpipe;
+
+#[cfg(any(target_os = "freebsd", target_os = "linux"))]
+extern "C" fn record_inherited_sigpipe() {
+    unsafe {
+        let mut old: libc::sigaction = std::mem::zeroed();
+        if libc::sigaction(libc::SIGPIPE, std::ptr::null(), &mut old) == 0
+            && old.sa_sigaction == libc::SIG_IGN
+        {
+            SIGPIPE_INHERITED_IGN.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
 include!(concat!(env!("OUT_DIR"), "/applet_versions.rs"));
 include!(concat!(env!("OUT_DIR"), "/embedded_script.rs"));
 
@@ -1317,9 +1340,10 @@ fn main() -> ExitCode {
 
     #[cfg(unix)]
     unsafe {
-        // Restore default SIGPIPE behavior so piping to `head` etc. exits cleanly
-        // without Rust stdout panicking on BrokenPipe. `pwd` explicitly reports EPIPE.
-        if prog_name != "pwd" {
+        // Restore default SIGPIPE behavior only if the parent process did not
+        // explicitly ignore SIGPIPE (e.g., `trap "" PIPE`), so both `yes | head`
+        // and `EPIPE` error-reporting tests work accurately.
+        if !SIGPIPE_INHERITED_IGN.load(std::sync::atomic::Ordering::Relaxed) {
             libc::signal(libc::SIGPIPE, libc::SIG_DFL);
         }
     }

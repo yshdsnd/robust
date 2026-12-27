@@ -259,17 +259,33 @@ pub fn run(args: &[OsString]) -> CmdResult {
         }
     }
 
-    // No utility -> print environment
+    // No utility -> print environment (unless -P or -C was specified)
     if i >= queue.len() {
+        if altpath.is_some() {
+            eprintln!("env: must specify command with -P");
+            return ExitCode::from(EXIT_CANCELED);
+        }
+        if workdir.is_some() {
+            eprintln!("env: must specify command with -C");
+            return ExitCode::from(EXIT_CANCELED);
+        }
         let stdout = io::stdout();
         let mut out = BufWriter::new(stdout.lock());
         for (k, v) in &env_map {
-            let _ = out.write_all(k.to_string_lossy().as_bytes());
-            let _ = out.write_all(b"=");
-            let _ = out.write_all(v.to_string_lossy().as_bytes());
-            let _ = out.write_all(&[term]);
+            if let Err(e) = out
+                .write_all(k.to_string_lossy().as_bytes())
+                .and_then(|()| out.write_all(b"="))
+                .and_then(|()| out.write_all(v.to_string_lossy().as_bytes()))
+                .and_then(|()| out.write_all(&[term]))
+            {
+                eprintln!("env: stdout: {e}");
+                return ExitCode::FAILURE;
+            }
         }
-        let _ = out.flush();
+        if let Err(e) = out.flush() {
+            eprintln!("env: stdout: {e}");
+            return ExitCode::FAILURE;
+        }
         return ExitCode::SUCCESS;
     }
 

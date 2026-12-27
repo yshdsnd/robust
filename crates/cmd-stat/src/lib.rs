@@ -526,6 +526,39 @@ fn format_stat_json(meta: &Metadata, path: &Path) -> String {
     )
 }
 
+fn canonicalize_readlink_f(path: &Path) -> std::io::Result<(std::path::PathBuf, bool)> {
+    if let Ok(p) = fs::canonicalize(path) {
+        return Ok((p, true));
+    }
+    let mut cur = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(path)
+    };
+    for _ in 0..40 {
+        if let Ok(p) = fs::canonicalize(&cur) {
+            return Ok((p, true));
+        }
+        match fs::read_link(&cur) {
+            Ok(target) => {
+                if target.is_absolute() {
+                    cur = target;
+                } else {
+                    let parent = cur.parent().unwrap_or_else(|| Path::new("/"));
+                    cur = parent.join(target);
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let name = cur
+        .file_name()
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "not found"))?;
+    let parent = cur.parent().unwrap_or_else(|| Path::new("/"));
+    let real_parent = fs::canonicalize(parent)?;
+    Ok((real_parent.join(name), false))
+}
+
 pub fn run_readlink(args: &[OsString]) -> ExitCode {
     let mut canonical = false;
     let mut no_newline = false;
@@ -564,16 +597,19 @@ pub fn run_readlink(args: &[OsString]) -> ExitCode {
     let mut rc = ExitCode::SUCCESS;
     for path in files {
         let res = if canonical {
-            fs::canonicalize(path)
+            canonicalize_readlink_f(path)
         } else {
-            fs::read_link(path)
+            fs::read_link(path).map(|p| (p, true))
         };
         match res {
-            Ok(target) => {
+            Ok((target, existed)) => {
                 if no_newline {
                     print!("{}", target.display());
                 } else {
                     println!("{}", target.display());
+                }
+                if !existed {
+                    rc = ExitCode::FAILURE;
                 }
             }
             Err(_) => {
@@ -592,6 +628,8 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let mut quiet = false;
     let mut ls_f = false;
     let mut show_holes = false;
+    let mut x_mode = false;
+    let mut timefmt_set = false;
     let mut json = false;
     let mut fmt_override: Option<String> = None;
     let mut timefmt = DEFAULT_TIME_FMT.to_string();
@@ -628,7 +666,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                         b'l' => fmt_override = Some(LS_FORMAT.to_string()),
                         b'r' => fmt_override = Some(RAW_FORMAT.to_string()),
                         b's' => fmt_override = Some(SHELL_FORMAT.to_string()),
-                        b'x' => fmt_override = Some(LINUX_FORMAT.to_string()),
+                        b'x' => {
+                            x_mode = true;
+                            fmt_override = Some(LINUX_FORMAT.to_string());
+                        }
                         b'f' => {
                             let val = if j + 1 < b.len() {
                                 String::from_utf8_lossy(&b[j + 1..]).into_owned()
@@ -651,6 +692,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                                 return usage_stat();
                             };
                             timefmt = val;
+                            timefmt_set = true;
                             break;
                         }
                         other => {
@@ -669,6 +711,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
         i += 1;
     }
 
+    if x_mode && !timefmt_set {
+        timefmt = "%a %b %e %T %Y".to_string();
+    }
+
     let fmt = match fmt_override {
         Some(f) => f,
         None if ls_f => LSF_FORMAT.to_string(),
@@ -684,7 +730,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
     for (idx, path) in files.iter().enumerate() {
         let meta = if follow_links {
-            fs::metadata(path)
+            fs::metadata(path).or_else(|_| fs::symlink_metadata(path))
         } else {
             fs::symlink_metadata(path)
         };
