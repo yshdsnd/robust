@@ -1,11 +1,100 @@
-use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
+use std::ffi::{CString, OsString};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::io::FromRawFd;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use robust_core::enter_sandbox;
+
+mod conv_tab;
+
+fn open_interruptible(path: &Path, flags: libc::c_int, mode: libc::c_uint) -> io::Result<File> {
+    let c_path = CString::new(path.as_os_str().as_bytes())
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL byte"))?;
+    let fd = unsafe { libc::open(c_path.as_ptr(), flags | libc::O_CLOEXEC, mode) };
+    if fd < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(unsafe { File::from_raw_fd(fd) })
+    }
+}
+
+static GOT_SIGINT: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn handle_sigint(_sig: libc::c_int) {
+    GOT_SIGINT.store(true, Ordering::SeqCst);
+}
+
+fn install_sigint_handler() -> Option<libc::sigaction> {
+    GOT_SIGINT.store(false, Ordering::SeqCst);
+    unsafe {
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction = handle_sigint as *const () as usize;
+        libc::sigemptyset(&mut sa.sa_mask);
+        // Intentionally omit SA_RESTART so blocking open()/read() returns EINTR.
+        sa.sa_flags = 0;
+        let mut old: libc::sigaction = std::mem::zeroed();
+        if libc::sigaction(libc::SIGINT, &sa, &mut old) == 0 {
+            Some(old)
+        } else {
+            None
+        }
+    }
+}
+
+fn restore_sigint_handler(old: Option<libc::sigaction>) {
+    if let Some(ref sa) = old {
+        unsafe {
+            libc::sigaction(libc::SIGINT, sa, std::ptr::null_mut());
+        }
+    }
+}
+
+fn print_summary(
+    status: StatusMode,
+    start: Instant,
+    in_full: u64,
+    in_part: u64,
+    out_full: u64,
+    out_part: u64,
+    total_bytes: u64,
+) {
+    let elapsed = start.elapsed().as_secs_f64().max(1e-6);
+    match status {
+        StatusMode::None => {}
+        StatusMode::NoXfer => {
+            eprintln!("{in_full}+{in_part} records in");
+            eprintln!("{out_full}+{out_part} records out");
+        }
+        StatusMode::Default | StatusMode::Progress => {
+            if status == StatusMode::Progress {
+                eprintln!();
+            }
+            eprintln!("{in_full}+{in_part} records in");
+            eprintln!("{out_full}+{out_part} records out");
+            eprintln!(
+                "{total_bytes} bytes transferred in {elapsed:.6} secs ({:.0} bytes/sec)",
+                total_bytes as f64 / elapsed
+            );
+        }
+    }
+}
+
+fn terminate_on_sigint() -> ! {
+    unsafe {
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction = libc::SIG_DFL;
+        libc::sigemptyset(&mut sa.sa_mask);
+        sa.sa_flags = 0;
+        libc::sigaction(libc::SIGINT, &sa, std::ptr::null_mut());
+        libc::raise(libc::SIGINT);
+    }
+    std::process::exit(128 + libc::SIGINT);
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum StatusMode {
@@ -15,8 +104,19 @@ enum StatusMode {
     Progress,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CharsetConv {
+    Ascii,
+    Ebcdic,
+    Ibm,
+    OldAscii,
+    OldEbcdic,
+    OldIbm,
+}
+
 #[derive(Debug, Default)]
 struct ConvFlags {
+    charset: Option<CharsetConv>,
     lcase: bool,
     ucase: bool,
     swab: bool,
@@ -63,6 +163,19 @@ fn parse_size(s: &str) -> Result<u64, String> {
 }
 
 fn apply_conversions(buf: &mut [u8], conv: &ConvFlags) {
+    if let Some(cs) = conv.charset {
+        let tab: &[u8; 256] = match cs {
+            CharsetConv::Ascii => &conv_tab::TABLE_ASCII,
+            CharsetConv::Ebcdic => &conv_tab::TABLE_EBCDIC,
+            CharsetConv::Ibm => &conv_tab::TABLE_IBM,
+            CharsetConv::OldAscii => &conv_tab::TABLE_OLDASCII,
+            CharsetConv::OldEbcdic => &conv_tab::TABLE_OLDEBCDIC,
+            CharsetConv::OldIbm => &conv_tab::TABLE_OLDIBM,
+        };
+        for b in buf.iter_mut() {
+            *b = tab[*b as usize];
+        }
+    }
     if conv.lcase {
         for b in buf.iter_mut() {
             if b.is_ascii_uppercase() {
@@ -146,7 +259,15 @@ impl Output {
         if blocks == 0 {
             return Ok(());
         }
-        let offset = blocks.saturating_mul(obs as u64);
+        let offset = blocks
+            .checked_mul(obs as u64)
+            .filter(|&v| v <= i64::MAX as u64)
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("seek offsets cannot be larger than {}", i64::MAX),
+                )
+            })?;
         if let Output::File(f) = self {
             f.seek(SeekFrom::Start(offset))?;
             Ok(())
@@ -239,13 +360,19 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             },
-            "seek" | "oseek" => match parse_size(v) {
-                Ok(n) => seek = n,
-                Err(e) => {
-                    eprintln!("dd: seek: {e}");
+            "seek" | "oseek" => {
+                if v.starts_with('-') {
+                    eprintln!("dd: seek offsets cannot be larger than {}", i64::MAX);
                     return ExitCode::FAILURE;
                 }
-            },
+                match parse_size(v) {
+                    Ok(n) => seek = n,
+                    Err(e) => {
+                        eprintln!("dd: seek: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+            }
             "status" => match v {
                 "none" => status = StatusMode::None,
                 "noxfer" => status = StatusMode::NoXfer,
@@ -258,6 +385,12 @@ pub fn run(args: &[OsString]) -> ExitCode {
             "conv" => {
                 for tok in v.split(',') {
                     match tok {
+                        "ascii" => conv.charset = Some(CharsetConv::Ascii),
+                        "ebcdic" => conv.charset = Some(CharsetConv::Ebcdic),
+                        "ibm" => conv.charset = Some(CharsetConv::Ibm),
+                        "oldascii" => conv.charset = Some(CharsetConv::OldAscii),
+                        "oldebcdic" => conv.charset = Some(CharsetConv::OldEbcdic),
+                        "oldibm" => conv.charset = Some(CharsetConv::OldIbm),
                         "lcase" => conv.lcase = true,
                         "ucase" => conv.ucase = true,
                         "swab" => conv.swab = true,
@@ -282,14 +415,31 @@ pub fn run(args: &[OsString]) -> ExitCode {
         }
     }
 
+    if seek > 0
+        && seek
+            .checked_mul(obs as u64)
+            .is_none_or(|v| v > i64::MAX as u64)
+    {
+        eprintln!("dd: seek offsets cannot be larger than {}", i64::MAX);
+        return ExitCode::FAILURE;
+    }
+
     if in_file.is_none() && out_file.is_none() {
         let _ = enter_sandbox();
     }
 
+    let old_sigint = install_sigint_handler();
+    let start = Instant::now();
+
     let mut input = match in_file {
-        Some(ref p) => match File::open(p) {
+        Some(ref p) => match open_interruptible(p, libc::O_RDONLY, 0) {
             Ok(f) => Input::File(f),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted && GOT_SIGINT.load(Ordering::SeqCst) => {
+                print_summary(status, start, 0, 0, 0, 0, 0);
+                terminate_on_sigint();
+            }
             Err(e) => {
+                restore_sigint_handler(old_sigint);
                 eprintln!("dd: {}: {e}", p.display());
                 return ExitCode::FAILURE;
             }
@@ -299,14 +449,21 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
     let mut output = match out_file {
         Some(ref p) => {
-            let mut oo = OpenOptions::new();
-            oo.write(true).create(true);
+            let mut flags = libc::O_WRONLY | libc::O_CREAT;
             if !conv.notrunc && seek == 0 {
-                oo.truncate(true);
+                flags |= libc::O_TRUNC;
             }
-            match oo.open(p) {
+            match open_interruptible(p, flags, 0o666) {
                 Ok(f) => Output::File(f),
+                Err(e)
+                    if e.kind() == io::ErrorKind::Interrupted
+                        && GOT_SIGINT.load(Ordering::SeqCst) =>
+                {
+                    print_summary(status, start, 0, 0, 0, 0, 0);
+                    terminate_on_sigint();
+                }
                 Err(e) => {
+                    restore_sigint_handler(old_sigint);
                     eprintln!("dd: {}: {e}", p.display());
                     return ExitCode::FAILURE;
                 }
@@ -316,15 +473,20 @@ pub fn run(args: &[OsString]) -> ExitCode {
     };
 
     if let Err(e) = input.skip_blocks(skip, ibs) {
+        if e.kind() == io::ErrorKind::Interrupted && GOT_SIGINT.load(Ordering::SeqCst) {
+            print_summary(status, start, 0, 0, 0, 0, 0);
+            terminate_on_sigint();
+        }
+        restore_sigint_handler(old_sigint);
         eprintln!("dd: skip: {e}");
         return ExitCode::FAILURE;
     }
     if let Err(e) = output.seek_blocks(seek, obs) {
-        eprintln!("dd: seek: {e}");
+        restore_sigint_handler(old_sigint);
+        eprintln!("dd: {e}");
         return ExitCode::FAILURE;
     }
 
-    let start = Instant::now();
     let mut last_progress = start;
     let mut in_full = 0u64;
     let mut in_part = 0u64;
@@ -335,10 +497,14 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
     let mut in_buf = vec![0u8; ibs];
     let mut out_acc: Vec<u8> = Vec::with_capacity(obs);
-    let direct_block = bs_set && !conv.lcase && !conv.ucase && !conv.swab;
+    let direct_block =
+        bs_set && !conv.lcase && !conv.ucase && !conv.swab && conv.charset.is_none();
 
     let mut blocks_read = 0u64;
     loop {
+        if GOT_SIGINT.load(Ordering::SeqCst) {
+            break;
+        }
         if let Some(lim) = count {
             if blocks_read >= lim {
                 break;
@@ -348,7 +514,12 @@ pub fn run(args: &[OsString]) -> ExitCode {
         let n = match input.read_chunk(&mut in_buf) {
             Ok(0) => break,
             Ok(n) => n,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {
+                if GOT_SIGINT.load(Ordering::SeqCst) {
+                    break;
+                }
+                continue;
+            }
             Err(e) => {
                 eprintln!("dd: read error: {e}");
                 had_err = true;
@@ -437,25 +608,20 @@ pub fn run(args: &[OsString]) -> ExitCode {
         had_err = true;
     }
 
-    let elapsed = start.elapsed().as_secs_f64().max(1e-6);
-    match status {
-        StatusMode::None => {}
-        StatusMode::NoXfer => {
-            eprintln!("{in_full}+{in_part} records in");
-            eprintln!("{out_full}+{out_part} records out");
-        }
-        StatusMode::Default | StatusMode::Progress => {
-            if status == StatusMode::Progress {
-                eprintln!();
-            }
-            eprintln!("{in_full}+{in_part} records in");
-            eprintln!("{out_full}+{out_part} records out");
-            eprintln!(
-                "{total_bytes} bytes transferred in {elapsed:.6} secs ({:.0} bytes/sec)",
-                total_bytes as f64 / elapsed
-            );
-        }
+    print_summary(
+        status,
+        start,
+        in_full,
+        in_part,
+        out_full,
+        out_part,
+        total_bytes,
+    );
+
+    if GOT_SIGINT.load(Ordering::SeqCst) {
+        terminate_on_sigint();
     }
+    restore_sigint_handler(old_sigint);
 
     if had_err {
         ExitCode::FAILURE

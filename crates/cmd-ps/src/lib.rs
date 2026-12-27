@@ -37,7 +37,8 @@ fn print_help() {
 const ALL_KEYWORDS: &[&str] = &[
     "%cpu", "%mem", "args", "cmd", "comm", "command", "cputime", "egid", "euid", "gid", "group",
     "jid", "pcpu", "pgid", "pid", "pmem", "ppid", "rss", "ruid", "ruser", "sid", "start",
-    "started", "stat", "state", "stime", "time", "tt", "tty", "ucomm", "uid", "user", "vsz",
+    "started", "stat", "state", "stime", "time", "tpgid", "tsid", "tt", "tty", "ucomm", "uid",
+    "user", "vsz",
 ];
 
 fn print_keywords() -> ExitCode {
@@ -203,6 +204,8 @@ fn default_col_meta(key: &str) -> Option<(&'static str, bool)> {
         "ppid" => Some(("PPID", true)),
         "pgid" => Some(("PGID", true)),
         "sid" => Some(("SID", true)),
+        "tpgid" => Some(("TPGID", true)),
+        "tsid" => Some(("TSID", true)),
         "uid" | "euid" => Some(("UID", true)),
         "ruid" => Some(("RUID", true)),
         "user" => Some(("USER", false)),
@@ -260,6 +263,8 @@ fn cell_value(
         "ppid" => p.ppid.to_string(),
         "pgid" => p.pgid.to_string(),
         "sid" => p.sid.to_string(),
+        "tpgid" => p.tpgid.to_string(),
+        "tsid" => p.tsid.to_string(),
         "uid" | "euid" => p.uid.to_string(),
         "ruid" => p.ruid.to_string(),
         "user" => uid_name(p.uid, uid_cache),
@@ -791,6 +796,8 @@ mod tests {
             ppid: 1,
             pgid: 100,
             sid: 100,
+            tpgid: 100,
+            tsid: 100,
             uid: 501,
             ruid: 501,
             gid: 20,

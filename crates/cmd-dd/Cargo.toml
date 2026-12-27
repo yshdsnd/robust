@@ -1,6 +1,6 @@
 [package]
 name = "cmd-dd"
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 license.workspace = true
 
@@ -9,4 +9,5 @@ name = "dd"
 path = "src/main.rs"
 
 [dependencies]
+libc = "0.2"
 robust-core = { path = "../robust-core" }

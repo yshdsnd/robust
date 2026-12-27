@@ -11,6 +11,8 @@ pub struct ProcInfo {
     pub ppid: i32,
     pub pgid: i32,
     pub sid: i32,
+    pub tpgid: i32,
+    pub tsid: i32,
     pub uid: u32,
     pub ruid: u32,
     pub gid: u32,
@@ -243,6 +245,8 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
             ppid: kp.ki_ppid as i32,
             pgid: kp.ki_pgid as i32,
             sid: kp.ki_sid as i32,
+            tpgid: kp.ki_tpgid as i32,
+            tsid: kp.ki_tsid as i32,
             uid: kp.ki_uid as u32,
             ruid: kp.ki_ruid as u32,
             gid: kp.ki_rgid as u32,
@@ -545,6 +549,8 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
             ppid,
             pgid,
             sid,
+            tpgid: 0,
+            tsid: 0,
             uid,
             ruid,
             gid,
@@ -588,6 +594,7 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
         let pgid = fields[2].parse::<i32>().unwrap_or(0);
         let sid = fields[3].parse::<i32>().unwrap_or(0);
         let tty_nr = fields[4].parse::<i32>().unwrap_or(0);
+        let tpgid = fields[5].parse::<i32>().unwrap_or(0);
         let vsize = fields[20].parse::<u64>().unwrap_or(0);
         let rss_pages = fields[21].parse::<i64>().unwrap_or(0);
         let mut uid = 0u32;
@@ -649,6 +656,8 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
             ppid,
             pgid,
             sid,
+            tpgid,
+            tsid: 0,
             uid,
             ruid,
             gid,

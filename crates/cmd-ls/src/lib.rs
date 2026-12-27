@@ -22,6 +22,7 @@ enum Layout {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SortBy {
     Name,
+    Version,
     Time,
     Size,
     None,
@@ -65,6 +66,7 @@ struct Options {
     kilo_blocks: bool,     // -k
     block_size: u64,       // BLOCKSIZE env (default 512, -k -> 1024)
     numeric_ids: bool,     // -n
+    omit_owner: bool,      // -g
     human: bool,           // -h
     thousands: bool,       // -,
     classify: bool,        // -F
@@ -124,10 +126,18 @@ fn format_flags(flags: u64) -> String {
         (libc::UF_APPEND as u64, "uappnd"),
         (libc::UF_OPAQUE as u64, "opaque"),
         (libc::UF_NOUNLINK as u64, "uunlnk"),
+        (libc::UF_SYSTEM as u64, "usystem"),
+        (libc::UF_SPARSE as u64, "usparse"),
+        (libc::UF_OFFLINE as u64, "uoffline"),
+        (libc::UF_REPARSE as u64, "ureparse"),
+        (libc::UF_ARCHIVE as u64, "uarch"),
+        (libc::UF_READONLY as u64, "urdonly"),
+        (libc::UF_HIDDEN as u64, "uhidden"),
         (libc::SF_ARCHIVED as u64, "arch"),
         (libc::SF_IMMUTABLE as u64, "schg"),
         (libc::SF_APPEND as u64, "sappnd"),
         (libc::SF_NOUNLINK as u64, "sunlnk"),
+        (libc::SF_SNAPSHOT as u64, "snapshot"),
     ];
     for &(bit, name) in table {
         if (flags & bit) != 0 {
@@ -147,21 +157,21 @@ fn format_flags(_flags: u64) -> String {
 }
 
 #[cfg(target_os = "freebsd")]
-fn get_birthtime(meta: &Metadata) -> i64 {
+fn get_birthtime(meta: &Metadata) -> (i64, i64) {
     use std::os::freebsd::fs::MetadataExt as FreeBsdMetadataExt;
-    meta.st_birthtime()
+    (meta.st_birthtime(), meta.st_birthtime_nsec())
 }
 
 #[cfg(not(target_os = "freebsd"))]
-fn get_birthtime(meta: &Metadata) -> i64 {
-    meta.ctime()
+fn get_birthtime(meta: &Metadata) -> (i64, i64) {
+    (meta.ctime(), meta.ctime_nsec())
 }
 
-fn entry_time(meta: &Metadata, tf: TimeField) -> i64 {
+fn entry_time(meta: &Metadata, tf: TimeField) -> (i64, i64) {
     match tf {
-        TimeField::Mtime => meta.mtime(),
-        TimeField::Atime => meta.atime(),
-        TimeField::Ctime => meta.ctime(),
+        TimeField::Mtime => (meta.mtime(), meta.mtime_nsec()),
+        TimeField::Atime => (meta.atime(), meta.atime_nsec()),
+        TimeField::Ctime => (meta.ctime(), meta.ctime_nsec()),
         TimeField::Btime => get_birthtime(meta),
     }
 }
@@ -368,6 +378,101 @@ fn cmp_names(a: &str, b: &str) -> std::cmp::Ordering {
     a.cmp(b)
 }
 
+/// Pure-Rust implementation of FreeBSD/glibc `strverscmp(3)`.
+fn strverscmp(s1: &str, s2: &str) -> std::cmp::Ordering {
+    const S_N: usize = 0x0;
+    const S_I: usize = 0x3;
+    const S_F: usize = 0x6;
+    const S_Z: usize = 0x9;
+
+    const CMP: i8 = 2;
+    const LEN: i8 = 3;
+
+    const NEXT_STATE: [usize; 12] = [
+        S_N, S_I, S_Z, // from S_N
+        S_N, S_I, S_I, // from S_I
+        S_N, S_F, S_F, // from S_F
+        S_N, S_F, S_Z, // from S_Z
+    ];
+
+    const RESULT_TYPE: [i8; 36] = [
+        //          N/N  N/I  N/Z  I/N  I/I  I/Z  Z/N  Z/I  Z/Z
+        CMP, CMP, CMP, CMP, LEN, CMP, CMP, CMP, CMP, // S_N
+        CMP, -1, -1, 1, LEN, LEN, 1, LEN, LEN, // S_I
+        CMP, CMP, CMP, CMP, CMP, CMP, CMP, CMP, CMP, // S_F
+        CMP, 1, 1, -1, CMP, CMP, -1, CMP, CMP, // S_Z
+    ];
+
+    let b1 = s1.as_bytes();
+    let b2 = s2.as_bytes();
+    let mut i = 0usize;
+    let mut state = S_N;
+    let mut diff: i32 = 0;
+
+    while i < b1.len() || i < b2.len() {
+        let c1 = b1.get(i).copied().unwrap_or(0);
+        let c2 = b2.get(i).copied().unwrap_or(0);
+        diff = c1 as i32 - c2 as i32;
+        if diff != 0 {
+            break;
+        }
+        let cls = if c1 == b'0' {
+            2
+        } else if c1.is_ascii_digit() {
+            1
+        } else {
+            0
+        };
+        state = NEXT_STATE[state + cls];
+        i += 1;
+    }
+
+    if diff == 0 {
+        return std::cmp::Ordering::Equal;
+    }
+
+    let c1 = b1.get(i).copied().unwrap_or(0);
+    let c2 = b2.get(i).copied().unwrap_or(0);
+    let cls1 = if c1 == b'0' {
+        2
+    } else if c1.is_ascii_digit() {
+        1
+    } else {
+        0
+    };
+    let cls2 = if c2 == b'0' {
+        2
+    } else if c2.is_ascii_digit() {
+        1
+    } else {
+        0
+    };
+
+    let rtype = RESULT_TYPE[state * 3 + cls1 * 3 + cls2];
+    match rtype {
+        CMP => diff.cmp(&0),
+        LEN => {
+            let mut j = i;
+            let mut d1 = b1.get(j).copied().is_some_and(|b| b.is_ascii_digit());
+            let mut d2 = b2.get(j).copied().is_some_and(|b| b.is_ascii_digit());
+            while d1 && d2 {
+                j += 1;
+                d1 = b1.get(j).copied().is_some_and(|b| b.is_ascii_digit());
+                d2 = b2.get(j).copied().is_some_and(|b| b.is_ascii_digit());
+            }
+            if d1 {
+                std::cmp::Ordering::Greater
+            } else if d2 {
+                std::cmp::Ordering::Less
+            } else {
+                diff.cmp(&0)
+            }
+        }
+        r if r < 0 => std::cmp::Ordering::Less,
+        _ => std::cmp::Ordering::Greater,
+    }
+}
+
 fn sort_entries(entries: &mut [LsEntry], opts: &Options) {
     if opts.sort_by == SortBy::None {
         return;
@@ -384,6 +489,7 @@ fn sort_entries(entries: &mut [LsEntry], opts: &Options) {
         let ord = match opts.sort_by {
             SortBy::None => std::cmp::Ordering::Equal,
             SortBy::Name => cmp_names(&a.name, &b.name),
+            SortBy::Version => strverscmp(&a.name, &b.name),
             SortBy::Size => b
                 .meta
                 .size()
@@ -430,15 +536,11 @@ fn display_entries(
                 e.meta.size(),
                 e.meta.blocks(),
                 e.meta.ino(),
-                entry_time(&e.meta, opts.time_field),
+                entry_time(&e.meta, opts.time_field).0,
                 json_quote(&flags_s),
                 sym_json
             ));
         }
-        return;
-    }
-
-    if entries.is_empty() {
         return;
     }
 
@@ -447,6 +549,9 @@ fn display_entries(
             let total_blocks: u64 = entries.iter().map(|e| e.meta.blocks()).sum();
             let disp = blocks_in_unit(total_blocks, opts);
             println!("total {disp}");
+        }
+        if entries.is_empty() {
+            return;
         }
         let mut rows = Vec::with_capacity(entries.len());
         let mut w_ino = 0;
@@ -477,7 +582,7 @@ fn display_entries(
                 e.meta.size().to_string()
             };
             let time_s = format_time(
-                entry_time(&e.meta, opts.time_field),
+                entry_time(&e.meta, opts.time_field).0,
                 now_sec,
                 opts.full_time,
                 opts.time_fmt.as_deref(),
@@ -502,9 +607,13 @@ fn display_entries(
             if opts.show_blocks {
                 line.push_str(&format!("{blk_s:>w_blk$} "));
             }
-            line.push_str(&format!(
-                "{mode_s} {nlink_s:>w_nlink$} {user_s:<w_user$}  {group_s:<w_group$}  "
-            ));
+            if opts.omit_owner {
+                line.push_str(&format!("{mode_s} {nlink_s:>w_nlink$} {group_s:<w_group$}  "));
+            } else {
+                line.push_str(&format!(
+                    "{mode_s} {nlink_s:>w_nlink$} {user_s:<w_user$}  {group_s:<w_group$}  "
+                ));
+            }
             if opts.show_flags {
                 line.push_str(&format!("{flags_s:<w_flags$} "));
             }
@@ -517,6 +626,10 @@ fn display_entries(
             }
             println!("{line}");
         }
+        return;
+    }
+
+    if entries.is_empty() {
         return;
     }
 
@@ -552,9 +665,27 @@ fn display_entries(
         Layout::MultiCol | Layout::Across => {
             let width = term_width();
             let max_len = labels.iter().map(|(_, l)| *l).max().unwrap_or(1);
-            let col_w = max_len + 2;
+            let col_w = if !opts.color {
+                (max_len + 8) & !7
+            } else {
+                max_len + 1
+            };
             let ncols = (width / col_w).max(1);
             let nrows = labels.len().div_ceil(ncols);
+
+            let push_pad = |line: &mut String, plen: usize, col_w: usize, use_tabs: bool| {
+                if use_tabs {
+                    let mut col = plen;
+                    while col < col_w {
+                        line.push('\t');
+                        col = (col + 8) & !7;
+                    }
+                } else {
+                    let pad = col_w.saturating_sub(plen);
+                    line.push_str(&" ".repeat(pad));
+                }
+            };
+            let use_tabs = !opts.color;
 
             if opts.layout == Layout::MultiCol {
                 for r in 0..nrows {
@@ -565,8 +696,7 @@ fn display_entries(
                             let (ref s, plen) = labels[idx];
                             line.push_str(s);
                             if c + 1 < ncols && (c + 1) * nrows + r < labels.len() {
-                                let pad = col_w.saturating_sub(plen);
-                                line.push_str(&" ".repeat(pad));
+                                push_pad(&mut line, plen, col_w, use_tabs);
                             }
                         }
                     }
@@ -578,8 +708,7 @@ fn display_entries(
                     for (c, (s, plen)) in chunk.iter().enumerate() {
                         line.push_str(s);
                         if c + 1 < chunk.len() {
-                            let pad = col_w.saturating_sub(*plen);
-                            line.push_str(&" ".repeat(pad));
+                            push_pad(&mut line, *plen, col_w, use_tabs);
                         }
                     }
                     println!("{line}");
@@ -720,6 +849,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         kilo_blocks: false,
         block_size: robust_core::human::env_blocksize(),
         numeric_ids: false,
+        omit_owner: false,
         human: false,
         thousands: false,
         classify: false,
@@ -831,7 +961,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                             opts.numeric_ids = true;
                             opts.layout = Layout::Long;
                         }
-                        b'g' => {} // BSD compatibility no-op
+                        b'g' => {
+                            opts.omit_owner = true;
+                            opts.layout = Layout::Long;
+                        }
                         b'h' => opts.human = true,
                         b',' => opts.thousands = true,
                         b'F' => opts.classify = true,
@@ -863,7 +996,8 @@ pub fn run(args: &[OsString]) -> ExitCode {
                         }
                         b'G' => color_mode = ColorMode::Auto,
                         b'q' => opts.name_escape = NameEscape::Question,
-                        b'w' | b'v' => opts.name_escape = NameEscape::Raw,
+                        b'w' => opts.name_escape = NameEscape::Raw,
+                        b'v' => opts.sort_by = SortBy::Version,
                         b'B' => opts.name_escape = NameEscape::Octal,
                         b'b' => opts.name_escape = NameEscape::CEscape,
                         other => {
@@ -962,7 +1096,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         first_section = false;
     }
 
-    let multiple = targets.len() > 1 || opts.recursive;
+    let multiple = targets.len() > 1;
     for dir in &dir_targets {
         list_dir_recursive(
             dir,
@@ -1000,5 +1134,12 @@ mod tests {
     fn mode_and_human_formatting() {
         assert_eq!(format_mode_str((libc::S_IFDIR as u32) | 0o755), "drwxr-xr-x");
         assert_eq!(format_human(1536), "1.5K");
+    }
+
+    #[test]
+    fn version_sort_matches_freebsd() {
+        let mut names = vec!["10", "9", "1", "0", "09", "010", "01", "00", "000"];
+        names.sort_by(|a, b| strverscmp(a, b));
+        assert_eq!(names, vec!["000", "00", "01", "010", "09", "0", "1", "9", "10"]);
     }
 }

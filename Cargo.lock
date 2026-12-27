@@ -99,7 +99,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-chflags"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -218,8 +218,9 @@ dependencies = [
 
 [[package]]
 name = "cmd-dd"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
+ "libc",
  "robust-core",
 ]
 
@@ -491,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-ls"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "libc",
  "robust-core",
@@ -608,7 +609,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-pkill"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "regex",
@@ -639,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-ps"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "libc",
  "robust-core",
@@ -1313,7 +1314,7 @@ dependencies = [
 
 [[package]]
 name = "robust-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "libc",
 ]

@@ -36,6 +36,7 @@ mod imp {
             "uappend" | "uappnd" => Some(libc::UF_APPEND),
             "opaque" => Some(libc::UF_OPAQUE),
             "uunlnk" | "uunlink" => Some(libc::UF_NOUNLINK),
+            "uarch" | "uarchive" => Some(libc::UF_ARCHIVE),
             "archived" | "arch" => Some(libc::SF_ARCHIVED),
             "simmutable" | "schg" | "schange" => Some(libc::SF_IMMUTABLE),
             "sappend" | "sappnd" => Some(libc::SF_APPEND),
