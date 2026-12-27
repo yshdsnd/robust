@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::{self, File, Metadata, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::os::unix::io::AsRawFd;
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 const EX_USAGE: u8 = 64;
@@ -35,6 +36,8 @@ struct Options {
     sym_link: bool,
     verbose: bool,
     one_fs: bool,
+    sort_entries: bool,
+    umask: u32,
 }
 
 fn usage() -> ExitCode {
@@ -86,7 +89,75 @@ fn copy_flags(dst: &Path, meta: &Metadata, is_symlink: bool) -> io::Result<()> {
     robust_core::flags::copy_file_flags(dst, meta, is_symlink)
 }
 
-fn preserve_metadata(dst: &Path, src_meta: &Metadata, is_symlink: bool, no_flags: bool) {
+#[cfg(target_os = "freebsd")]
+fn preserve_acl(src: &Path, dst: &Path, is_symlink: bool) {
+    type AclT = *mut libc::c_void;
+    const ACL_TYPE_ACCESS: libc::c_int = 0x0000_0002;
+    const ACL_TYPE_NFS4: libc::c_int = 0x0000_0004;
+
+    unsafe extern "C" {
+        fn acl_get_file(path: *const libc::c_char, acl_type: libc::c_int) -> AclT;
+        fn acl_get_link_np(path: *const libc::c_char, acl_type: libc::c_int) -> AclT;
+        fn acl_set_file(path: *const libc::c_char, acl_type: libc::c_int, acl: AclT) -> libc::c_int;
+        fn acl_set_link_np(
+            path: *const libc::c_char,
+            acl_type: libc::c_int,
+            acl: AclT,
+        ) -> libc::c_int;
+        fn acl_is_trivial_np(acl: AclT, trivialp: *mut libc::c_int) -> libc::c_int;
+        fn acl_free(obj_p: *mut libc::c_void) -> libc::c_int;
+    }
+
+    let (Ok(c_src), Ok(c_dst)) = (c_path(src), c_path(dst)) else {
+        return;
+    };
+
+    for acl_type in [ACL_TYPE_NFS4, ACL_TYPE_ACCESS] {
+        let acl = unsafe {
+            if is_symlink {
+                acl_get_link_np(c_src.as_ptr(), acl_type)
+            } else {
+                acl_get_file(c_src.as_ptr(), acl_type)
+            }
+        };
+        if acl.is_null() {
+            continue;
+        }
+        let mut trivial: libc::c_int = 0;
+        let check = unsafe { acl_is_trivial_np(acl, &mut trivial) };
+        if check == 0 && trivial == 0 {
+            let rc = unsafe {
+                if is_symlink {
+                    acl_set_link_np(c_dst.as_ptr(), acl_type, acl)
+                } else {
+                    acl_set_file(c_dst.as_ptr(), acl_type, acl)
+                }
+            };
+            if rc != 0 {
+                let err = io::Error::last_os_error();
+                let errno = err.raw_os_error().unwrap_or(0);
+                if errno != libc::EOPNOTSUPP && errno != libc::EINVAL {
+                    eprintln!("cp: acl_set_file: {}: {}", dst.display(), err);
+                }
+            }
+        }
+        unsafe {
+            acl_free(acl);
+        }
+        break;
+    }
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn preserve_acl(_src: &Path, _dst: &Path, _is_symlink: bool) {}
+
+fn preserve_metadata(
+    src: &Path,
+    dst: &Path,
+    src_meta: &Metadata,
+    is_symlink: bool,
+    no_flags: bool,
+) {
     let c = match c_path(dst) {
         Ok(c) => c,
         Err(_) => return,
@@ -133,6 +204,9 @@ fn preserve_metadata(dst: &Path, src_meta: &Metadata, is_symlink: bool, no_flags
             }
         }
     }
+
+    // 5. ACLs (FreeBSD, applied after chmod so NFSv4 ACLs are not overwritten)
+    preserve_acl(src, dst, is_symlink);
 }
 
 fn same_file(a: &Metadata, b: &Metadata) -> bool {
@@ -158,8 +232,64 @@ fn file_basename(p: &Path) -> Option<OsString> {
     trimmed_path.file_name().map(OsString::from)
 }
 
-fn check_existing_dst(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options) -> Result<bool, ()> {
-    let dst_meta = match fs::symlink_metadata(dst) {
+fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    out.push(comp.as_os_str());
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// Reject destination symlinks that escape the recursive destination root.
+fn check_dst_beneath(dst: &Path, dst_root: Option<&Path>) -> Result<(), ()> {
+    let Some(root) = dst_root else {
+        return Ok(());
+    };
+    let Ok(meta) = fs::symlink_metadata(dst) else {
+        return Ok(());
+    };
+    if !meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    let Ok(target) = fs::read_link(dst) else {
+        return Ok(());
+    };
+    let parent_real = dst
+        .parent()
+        .and_then(|p| fs::canonicalize(p).ok())
+        .unwrap_or_else(|| root.to_path_buf());
+    let resolved = if target.is_absolute() {
+        normalize_lexical(&target)
+    } else {
+        normalize_lexical(&parent_real.join(&target))
+    };
+    if !resolved.starts_with(root) {
+        eprintln!("cp: {}: Permission denied", dst.display());
+        return Err(());
+    }
+    Ok(())
+}
+
+fn check_existing_dst(
+    src: &Path,
+    src_meta: &Metadata,
+    dst: &Path,
+    opts: &Options,
+    follow_dst: bool,
+) -> Result<bool, ()> {
+    let dst_meta = match if follow_dst {
+        fs::metadata(dst).or_else(|_| fs::symlink_metadata(dst))
+    } else {
+        fs::symlink_metadata(dst)
+    } {
         Ok(m) => m,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(true),
         Err(e) => {
@@ -171,8 +301,8 @@ fn check_existing_dst(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Option
     if same_file(src_meta, &dst_meta) {
         eprintln!(
             "cp: {} and {} are identical (not copied).",
-            src.display(),
-            dst.display()
+            dst.display(),
+            src.display()
         );
         return Err(());
     }
@@ -195,13 +325,90 @@ fn check_existing_dst(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Option
     }
 }
 
-fn copy_regular_file(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options) -> Result<(), ()> {
-    if !check_existing_dst(src, src_meta, dst, opts)? {
+fn copy_sparse_if_supported(
+    reader: &mut File,
+    writer: &mut File,
+    src_len: u64,
+) -> io::Result<bool> {
+    let dst_is_reg = writer.metadata().map(|m| m.is_file()).unwrap_or(false);
+    if !dst_is_reg || src_len == 0 {
+        return Ok(false);
+    }
+
+    let src_fd = reader.as_raw_fd();
+    let first_hole = unsafe { libc::lseek(src_fd, 0, libc::SEEK_HOLE) };
+    if first_hole < 0 {
+        // Filesystem does not support SEEK_HOLE/SEEK_DATA; fall back.
+        let _ = reader.seek(SeekFrom::Start(0));
+        return Ok(false);
+    }
+    if first_hole as u64 >= src_len {
+        // No holes in source file; use normal sequential copy.
+        let _ = reader.seek(SeekFrom::Start(0));
+        return Ok(false);
+    }
+
+    let mut pos: i64 = 0;
+    let end = src_len as i64;
+    let mut buf = [0u8; 65536];
+
+    while pos < end {
+        let data_start = unsafe { libc::lseek(src_fd, pos as libc::off_t, libc::SEEK_DATA) } as i64;
+        if data_start < 0 {
+            let err = io::Error::last_os_error();
+            if err.raw_os_error() == Some(libc::ENXIO) {
+                // Rest of file is a trailing hole.
+                break;
+            }
+            return Err(err);
+        }
+        if data_start >= end {
+            break;
+        }
+        let hole_start =
+            unsafe { libc::lseek(src_fd, data_start as libc::off_t, libc::SEEK_HOLE) } as i64;
+        let data_end = if hole_start < 0 || hole_start > end {
+            end
+        } else {
+            hole_start
+        };
+
+        reader.seek(SeekFrom::Start(data_start as u64))?;
+        writer.seek(SeekFrom::Start(data_start as u64))?;
+        let mut remaining = (data_end - data_start) as u64;
+        while remaining > 0 {
+            let to_read = remaining.min(buf.len() as u64) as usize;
+            match reader.read(&mut buf[..to_read]) {
+                Ok(0) => break,
+                Ok(n) => {
+                    writer.write_all(&buf[..n])?;
+                    remaining -= n as u64;
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        pos = data_end;
+    }
+
+    writer.set_len(src_len)?;
+    Ok(true)
+}
+
+fn copy_regular_file(
+    src: &Path,
+    src_meta: &Metadata,
+    dst: &Path,
+    opts: &Options,
+    dst_root: Option<&Path>,
+) -> Result<(), ()> {
+    check_dst_beneath(dst, dst_root)?;
+    if !check_existing_dst(src, src_meta, dst, opts, true)? {
         return Ok(());
     }
 
     if opts.hard_link {
-        if fs::symlink_metadata(dst).is_ok() {
+        if opts.overwrite == OverwriteMode::Force && fs::symlink_metadata(dst).is_ok() {
             if let Err(e) = fs::remove_file(dst) {
                 eprintln!("cp: {}: {}", dst.display(), e);
                 return Err(());
@@ -218,7 +425,7 @@ fn copy_regular_file(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options
     }
 
     if opts.sym_link {
-        if fs::symlink_metadata(dst).is_ok() {
+        if opts.overwrite == OverwriteMode::Force && fs::symlink_metadata(dst).is_ok() {
             if let Err(e) = fs::remove_file(dst) {
                 eprintln!("cp: {}: {}", dst.display(), e);
                 return Err(());
@@ -275,20 +482,34 @@ fn copy_regular_file(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options
         }
     };
 
-    let mut buf = [0u8; 65536];
-    loop {
-        match reader.read(&mut buf) {
-            Ok(0) => break,
-            Ok(n) => {
-                if let Err(e) = writer.write_all(&buf[..n]) {
-                    eprintln!("cp: {}: {}", dst.display(), e);
+    let did_sparse = if src_meta.is_file() {
+        match copy_sparse_if_supported(&mut reader, &mut writer, src_meta.size()) {
+            Ok(done) => done,
+            Err(e) => {
+                eprintln!("cp: {}: {}", dst.display(), e);
+                return Err(());
+            }
+        }
+    } else {
+        false
+    };
+
+    if !did_sparse {
+        let mut buf = [0u8; 65536];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if let Err(e) = writer.write_all(&buf[..n]) {
+                        eprintln!("cp: {}: {}", dst.display(), e);
+                        return Err(());
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    eprintln!("cp: {}: {}", src.display(), e);
                     return Err(());
                 }
-            }
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => {
-                eprintln!("cp: {}: {}", src.display(), e);
-                return Err(());
             }
         }
     }
@@ -296,7 +517,7 @@ fn copy_regular_file(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options
     drop(writer);
 
     if opts.preserve {
-        preserve_metadata(dst, src_meta, false, opts.no_flags);
+        preserve_metadata(src, dst, src_meta, false, opts.no_flags);
     }
 
     if opts.verbose {
@@ -306,7 +527,7 @@ fn copy_regular_file(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options
 }
 
 fn copy_symlink(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options) -> Result<(), ()> {
-    if !check_existing_dst(src, src_meta, dst, opts)? {
+    if !check_existing_dst(src, src_meta, dst, opts, false)? {
         return Ok(());
     }
 
@@ -331,7 +552,7 @@ fn copy_symlink(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options) -> 
     }
 
     if opts.preserve {
-        preserve_metadata(dst, src_meta, true, opts.no_flags);
+        preserve_metadata(src, dst, src_meta, true, opts.no_flags);
     }
 
     if opts.verbose {
@@ -341,7 +562,7 @@ fn copy_symlink(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options) -> 
 }
 
 fn copy_fifo(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options) -> Result<(), ()> {
-    if !check_existing_dst(src, src_meta, dst, opts)? {
+    if !check_existing_dst(src, src_meta, dst, opts, false)? {
         return Ok(());
     }
 
@@ -366,7 +587,7 @@ fn copy_fifo(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options) -> Res
     }
 
     if opts.preserve {
-        preserve_metadata(dst, src_meta, false, opts.no_flags);
+        preserve_metadata(src, dst, src_meta, false, opts.no_flags);
     }
 
     if opts.verbose {
@@ -375,13 +596,17 @@ fn copy_fifo(src: &Path, src_meta: &Metadata, dst: &Path, opts: &Options) -> Res
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn copy_entry(
     src: &Path,
     dst: &Path,
     opts: &Options,
     is_cmdline: bool,
+    follow_dst_dir: bool,
     root_dev: Option<u64>,
     ancestors: &mut HashSet<(u64, u64)>,
+    created_dst_root: &mut Option<(u64, u64)>,
+    dst_root: Option<&Path>,
 ) -> Result<(), ()> {
     let follow = match opts.symlink_mode {
         SymlinkMode::Logical => true,
@@ -420,29 +645,39 @@ fn copy_entry(
         }
 
         let dir_key = (src_meta.dev(), src_meta.ino());
+        // Skip the newly created top-level destination directory if encountered
+        // while recursing (e.g. `cp -R foo foo` or `cp -R foo foo/moo`).
+        if !is_cmdline && *created_dst_root == Some(dir_key) {
+            return Ok(());
+        }
         if ancestors.contains(&dir_key) {
-            eprintln!("cp: {}: directory cycle detected", src.display());
+            eprintln!("cp: {}: directory causes a cycle", src.display());
             return Err(());
         }
 
-        let created = match fs::symlink_metadata(dst) {
+        let dst_meta_res = if follow_dst_dir {
+            fs::metadata(dst)
+        } else {
+            fs::symlink_metadata(dst)
+        };
+        let created = match dst_meta_res {
             Ok(dst_meta) => {
                 if !dst_meta.is_dir() {
-                    eprintln!("cp: {}: not a directory", dst.display());
+                    eprintln!("cp: {}: Not a directory", dst.display());
                     return Err(());
                 }
                 if same_file(&src_meta, &dst_meta) {
                     eprintln!(
                         "cp: {} and {} are identical (not copied).",
-                        src.display(),
-                        dst.display()
+                        dst.display(),
+                        src.display()
                     );
                     return Err(());
                 }
                 false
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let mode = (src_meta.mode() & 0o777) | 0o700;
+                let mode = ((src_meta.mode() & 0o777) & !opts.umask) | 0o700;
                 if let Err(mk_err) = fs::create_dir(dst) {
                     eprintln!("cp: {}: {}", dst.display(), mk_err);
                     return Err(());
@@ -459,38 +694,51 @@ fn copy_entry(
             }
         };
 
-        // Also record dst dir in ancestors to prevent copying dir into itself
-        let dst_key = fs::metadata(dst).ok().map(|m| (m.dev(), m.ino()));
-        ancestors.insert(dir_key);
-        if let Some(dk) = dst_key {
-            ancestors.insert(dk);
+        if created && is_cmdline && created_dst_root.is_none() {
+            *created_dst_root = fs::metadata(dst).ok().map(|m| (m.dev(), m.ino()));
         }
+
+        let owned_dst_root: Option<PathBuf> = if dst_root.is_none() {
+            fs::canonicalize(dst).ok()
+        } else {
+            None
+        };
+        let cur_dst_root = dst_root.or(owned_dst_root.as_deref());
+
+        ancestors.insert(dir_key);
 
         let mut had_err = false;
         match fs::read_dir(src) {
             Ok(entries) => {
+                let mut children: Vec<(OsString, PathBuf)> = Vec::new();
                 for entry in entries {
                     match entry {
-                        Ok(ent) => {
-                            let child_src = ent.path();
-                            let child_dst = dst.join(ent.file_name());
-                            if copy_entry(
-                                &child_src,
-                                &child_dst,
-                                opts,
-                                false,
-                                Some(dev),
-                                ancestors,
-                            )
-                            .is_err()
-                            {
-                                had_err = true;
-                            }
-                        }
+                        Ok(ent) => children.push((ent.file_name(), ent.path())),
                         Err(e) => {
                             eprintln!("cp: {}: {}", src.display(), e);
                             had_err = true;
                         }
+                    }
+                }
+                if opts.sort_entries {
+                    children.sort_by(|a, b| a.0.cmp(&b.0));
+                }
+                for (name, child_src) in children {
+                    let child_dst = dst.join(name);
+                    if copy_entry(
+                        &child_src,
+                        &child_dst,
+                        opts,
+                        false,
+                        false,
+                        Some(dev),
+                        ancestors,
+                        created_dst_root,
+                        cur_dst_root,
+                    )
+                    .is_err()
+                    {
+                        had_err = true;
                     }
                 }
             }
@@ -501,14 +749,11 @@ fn copy_entry(
         }
 
         ancestors.remove(&dir_key);
-        if let Some(dk) = dst_key {
-            ancestors.remove(&dk);
-        }
 
         if opts.preserve {
-            preserve_metadata(dst, &src_meta, false, opts.no_flags);
+            preserve_metadata(src, dst, &src_meta, false, opts.no_flags);
         } else if created {
-            let mode = src_meta.mode() & 0o777;
+            let mode = (src_meta.mode() & 0o777) & !opts.umask;
             let _ = fs::set_permissions(dst, fs::Permissions::from_mode(mode));
         }
 
@@ -519,7 +764,7 @@ fn copy_entry(
         return copy_fifo(src, &src_meta, dst, opts);
     }
 
-    copy_regular_file(src, &src_meta, dst, opts)
+    copy_regular_file(src, &src_meta, dst, opts, dst_root)
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
@@ -535,6 +780,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let mut sym_link = false;
     let mut verbose = false;
     let mut one_fs = false;
+    let mut sort_entries = false;
 
     let mut operands: Vec<&OsStr> = Vec::new();
     let mut parsing_opts = true;
@@ -573,6 +819,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     Some("--symbolic-link") => sym_link = true,
                     Some("--verbose") => verbose = true,
                     Some("--one-file-system") => one_fs = true,
+                    Some("--sort") => sort_entries = true,
                     _ => return usage(),
                 }
                 continue;
@@ -659,6 +906,12 @@ pub fn run(args: &[OsString]) -> ExitCode {
         SymlinkMode::Logical
     };
 
+    let cur_umask = unsafe {
+        let m = libc::umask(0);
+        libc::umask(m);
+        m as u32
+    };
+
     let opts = Options {
         recursive,
         symlink_mode,
@@ -669,6 +922,8 @@ pub fn run(args: &[OsString]) -> ExitCode {
         sym_link,
         verbose,
         one_fs,
+        sort_entries,
+        umask: cur_umask,
     };
 
     let target_os = *operands.last().unwrap();
@@ -706,7 +961,20 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
         let _ = src_trailing_slash;
         let mut ancestors = HashSet::new();
-        return if copy_entry(src_path, target_path, &opts, true, None, &mut ancestors).is_ok() {
+        let mut created_dst_root = None;
+        return if copy_entry(
+            src_path,
+            target_path,
+            &opts,
+            true,
+            false,
+            None,
+            &mut ancestors,
+            &mut created_dst_root,
+            None,
+        )
+        .is_ok()
+        {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE
@@ -727,7 +995,8 @@ pub fn run(args: &[OsString]) -> ExitCode {
         .map(|m| m.is_dir())
         .unwrap_or(false);
 
-        let dst_path: PathBuf = if src_trailing_slash && src_is_dir && opts.recursive {
+        let follow_dst_dir = src_trailing_slash && src_is_dir && opts.recursive;
+        let dst_path: PathBuf = if follow_dst_dir {
             target_path.to_path_buf()
         } else if let Some(base) = file_basename(src_path) {
             target_path.join(base)
@@ -736,7 +1005,20 @@ pub fn run(args: &[OsString]) -> ExitCode {
         };
 
         let mut ancestors = HashSet::new();
-        if copy_entry(src_path, &dst_path, &opts, true, None, &mut ancestors).is_err() {
+        let mut created_dst_root = None;
+        if copy_entry(
+            src_path,
+            &dst_path,
+            &opts,
+            true,
+            follow_dst_dir,
+            None,
+            &mut ancestors,
+            &mut created_dst_root,
+            None,
+        )
+        .is_err()
+        {
             had_err = true;
         }
     }
