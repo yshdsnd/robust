@@ -177,6 +177,23 @@ pub fn bre_to_ere(bre: &str) -> String {
                 }
                 i += 1;
             }
+            '^' => {
+                let is_anchor = i == 0 || (i >= 2 && chars[i - 2] == '\\' && chars[i - 1] == '(');
+                if is_anchor {
+                    out.push('^');
+                } else {
+                    out.push_str("\\^");
+                }
+            }
+            '$' => {
+                let is_anchor = i + 1 == chars.len()
+                    || (i + 2 < chars.len() && chars[i + 1] == '\\' && chars[i + 2] == ')');
+                if is_anchor {
+                    out.push('$');
+                } else {
+                    out.push_str("\\$");
+                }
+            }
             '(' | ')' | '{' | '}' | '+' | '?' | '|' => {
                 out.push('\\');
                 out.push(c);
