@@ -826,12 +826,14 @@ dependencies = [
 
 [[package]]
 name = "cmd-tar"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cmd-bzip2",
+ "cmd-compress",
  "cmd-gzip",
  "cmd-xz",
  "cmd-zstd",
+ "libc",
  "tar",
 ]
 
