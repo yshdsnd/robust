@@ -6,7 +6,7 @@
 
 FreeBSD ユーザーランドの基本コマンドを Pure Rust で実装した、極小 Jail・レスキュー環境・最小コンテナ向けの BSD 互換ワンバイナリツールキットです。
 
-> **全 171 アプレット**を Pure Rust（C コンパイラ・外部 FFI ビルド依存ゼロ）で実装。ゼロ設定補完付き POSIX 互換シェル **`rosh`**、Markdown プレビュー付き軽量コンソールエディタ **`rustee`**、FreeBSD 互換 TUI ダイアログ **`bsddialog`/`dialog`**、Windows Shift_JIS 自動 UTF-8 変換対応 **`unzip`**、オプトインの **ROBUST 独自拡張を備えた 51 コマンド**、FreeBSD 上で **Capsicum サンドボックス対応の 79 コマンド**を含みます。FreeBSD 15.2 Jail のフル置き換え起動（`/etc/rc`、`service`、`dbus`、`avahi-daemon`、SSH ログイン）および GitHub Actions FreeBSD 15 VM + Jail CI で自動検証済みです。
+> **全 172 アプレット**を Pure Rust（C コンパイラ・外部 FFI ビルド依存ゼロ）で実装。ゼロ設定補完付き POSIX 互換シェル **`rosh`**、Markdown プレビュー付き軽量コンソールエディタ **`rustee`**、FreeBSD 互換 TUI ダイアログ **`bsddialog`/`dialog`**、Windows Shift_JIS 自動 UTF-8 変換対応 **`unzip`**、オプトインの **ROBUST 独自拡張を備えた 51 コマンド**、FreeBSD 上で **Capsicum サンドボックス対応の 79 コマンド**を含みます。FreeBSD 15.2 Jail のフル置き換え起動（`/etc/rc`、`service`、`dbus`、`avahi-daemon`、SSH ログイン）および GitHub Actions FreeBSD 15 VM + Jail CI で自動検証済みです。
 
 ## 主な特徴
 
@@ -28,7 +28,7 @@ FreeBSD ユーザーランドの基本コマンドを Pure Rust で実装した�
 ### ビルド
 
 ```sh
-# 1. マルチコールバイナリ（全 171 アプレット入り）
+# 1. マルチコールバイナリ（全 172 アプレット入り）
 cargo build --release -p robust-cli
 
 # 2. 対話型 TUI ビルダー（ROBUST 自身の bsddialog でジャンル別・カスタム選択・配布パッケージ生成）
@@ -88,7 +88,7 @@ ls -l
 ps --tree
 ```
 
-## 収録アプレット（全 171 コマンド）
+## 収録アプレット（全 172 コマンド）
 
 | カテゴリ | 主なコマンド |
 | :--- | :--- |
@@ -105,6 +105,7 @@ ps --tree
 ## ドキュメント
 
 ### ユーザー向けドキュメント
+- [FreeBSD 互換性リスト (日本語)](docs/compatibility.ja.md) / [Compatibility List (English)](docs/compatibility.md) — FreeBSD 公式 Kyua テスト結果、本家コマンドとの既知の差異・意図的な制限事項
 - [拡張コマンド & `rosh` / `rustee` / `bsddialog` リファレンス (日本語)](docs/extensions-reference.ja.md) — `robust` 本体オプション、全 51 拡張アプレット、`less --md`、`rosh`、`rustee`、`bsddialog` の使い方ガイド
 - [Extension, `rosh`, `rustee` & `bsddialog` Reference (English)](docs/extensions-reference.md)
 - [ジャンル別ビルド・TUI ビルダー・スクリプト埋め込みガイド](docs/bundling-and-profiles.md) — プロファイル別ビルド、チェックボックス選択、単一バイナリバンドル、配布パッケージ生成

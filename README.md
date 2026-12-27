@@ -6,7 +6,7 @@
 
 A Pure-Rust, FreeBSD-compatible userland toolkit packaged as a single multicall binary (or individual standalone binaries), built for minimal FreeBSD Jails, rescue environments, and lightweight containers.
 
-> **171 applets** implemented in Pure Rust (zero C/FFI build dependencies) — including **`rosh`** (a POSIX-compatible shell with zero-config completion), **`rustee`** (a minimal console text editor with Markdown preview), **`bsddialog`/`dialog`** (a Pure-Rust TUI dialog utility), **`unzip`** (with automatic Windows Shift_JIS filename decoding), **51 commands with opt-in ROBUST extensions**, and **79 Capsicum-sandboxed commands** on FreeBSD. Tested with full FreeBSD 15.2 Jail boot (`/etc/rc`, `service`, `dbus`, `avahi-daemon`, SSH login) and automated FreeBSD 15 VM + Jail CI.
+> **172 applets** implemented in Pure Rust (zero C/FFI build dependencies) — including **`rosh`** (a POSIX-compatible shell with zero-config completion), **`rustee`** (a minimal console text editor with Markdown preview), **`bsddialog`/`dialog`** (a Pure-Rust TUI dialog utility), **`unzip`** (with automatic Windows Shift_JIS filename decoding), **51 commands with opt-in ROBUST extensions**, and **79 Capsicum-sandboxed commands** on FreeBSD. Tested with full FreeBSD 15.2 Jail boot (`/etc/rc`, `service`, `dbus`, `avahi-daemon`, SSH login) and automated FreeBSD 15 VM + Jail CI.
 
 ## Highlights
 
@@ -28,7 +28,7 @@ A Pure-Rust, FreeBSD-compatible userland toolkit packaged as a single multicall 
 ### Build
 
 ```sh
-# 1. Full multicall binary (all 171 applets)
+# 1. Full multicall binary (all 172 applets)
 cargo build --release -p robust-cli
 
 # 2. Genre-based or interactive TUI custom build (uses ROBUST's own bsddialog)
@@ -88,7 +88,7 @@ ls -l
 ps --tree
 ```
 
-## Included Applets (171 Total)
+## Included Applets (172 Total)
 
 | Category | Examples |
 | :--- | :--- |
@@ -105,6 +105,7 @@ Run `robust --list --long` for the complete list with categories, Capsicum statu
 ## Documentation
 
 ### User Documentation
+- [FreeBSD Compatibility List (English)](docs/compatibility.md) / [互換性リスト (日本語)](docs/compatibility.ja.md) — Kyua test suite results, known differences from FreeBSD base utilities, and intentional omissions
 - [Extension, `rosh`, `rustee` & `bsddialog` Reference (English)](docs/extensions-reference.md) — Complete guide to `robust` CLI flags, all 51 extended commands, `less --md`, `rosh`, `rustee`, and `bsddialog`
 - [拡張コマンド & `rosh` / `rustee` / `bsddialog` リファレンス (日本語)](docs/extensions-reference.ja.md)
 - [Genre Profiles, TUI Builder & Script Bundling Guide (日本語)](docs/bundling-and-profiles.md) — Category builds, custom checklist builds, compile-time script embedding, and distribution packaging
