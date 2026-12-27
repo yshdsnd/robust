@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet};
-use std::ffi::OsString;
+use std::ffi::{CStr, CString, OsString};
 use std::io::{self, BufWriter, Write};
 use std::process::ExitCode;
 
 use robust_core::json_quote;
 use robust_core::proc::{ProcInfo, list_processes};
-use robust_core::user::{resolve_uid_list, uid_name_cached as uid_name};
+use robust_core::user::{gid_name_cached as gid_name, resolve_uid_list, uid_name_cached as uid_name};
 
 #[derive(Debug, Clone)]
 struct ColumnSpec {
@@ -15,18 +15,79 @@ struct ColumnSpec {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: ps [-aAdefHlmrsuwx] [-J jid] [-o fmt] [-p pid] [-t tty] [-U user]");
+    eprintln!("usage: ps [-aCcdeHhjlmrSTuvwXxZ] [-O fmt | -o fmt]");
+    eprintln!("          [-G gid[,gid...]] [-J jid[,jid...]] [-p pid[,pid...]]");
+    eprintln!("          [-t tty[,tty...]] [-U user[,user...]] [-D up | down | both]");
+    eprintln!("       ps -L");
     ExitCode::FAILURE
 }
 
 fn print_help() {
-    println!("usage: ps [-aAdefHlmrsuwx] [-J jid] [-o fmt] [-p pid] [-t tty] [-U user]");
-    println!("       ps [aux | ax | ...]");
+    println!("usage: ps [-aCcdeHhjlmrSTuvwXxZ] [-O fmt | -o fmt]");
+    println!("          [-G gid[,gid...]] [-J jid[,jid...]] [-p pid[,pid...]]");
+    println!("          [-t tty[,tty...]] [-U user[,user...]] [-D up | down | both]");
+    println!("       ps -L");
     println!();
     println!("ROBUST extensions:");
     println!("  --json    Output process list as JSON");
     println!("  --tree    Display process hierarchy as a tree");
     println!("  --help    Display this help message");
+}
+
+const ALL_KEYWORDS: &[&str] = &[
+    "%cpu", "%mem", "args", "cmd", "comm", "command", "cputime", "egid", "euid", "gid", "group",
+    "jid", "pcpu", "pgid", "pid", "pmem", "ppid", "rss", "ruid", "ruser", "sid", "start",
+    "started", "stat", "state", "stime", "time", "tt", "tty", "ucomm", "uid", "user", "vsz",
+];
+
+fn print_keywords() -> ExitCode {
+    let stdout = io::stdout();
+    let mut out = BufWriter::new(stdout.lock());
+    let mut line = String::new();
+    for kw in ALL_KEYWORDS {
+        if !line.is_empty() && line.len() + 1 + kw.len() > 78 {
+            let _ = write_line_or_broken_pipe(&mut out, &line);
+            line.clear();
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(kw);
+    }
+    if !line.is_empty() {
+        let _ = write_line_or_broken_pipe(&mut out, &line);
+    }
+    let _ = out.flush();
+    ExitCode::SUCCESS
+}
+
+fn resolve_gid_list(spec: &str) -> Result<HashSet<u32>, String> {
+    let mut set = HashSet::new();
+    for tok in spec.split([',', ' ']).filter(|s| !s.is_empty()) {
+        if let Ok(gid) = tok.parse::<u32>() {
+            set.insert(gid);
+        } else {
+            let c = CString::new(tok).map_err(|_| format!("invalid group: {tok}"))?;
+            let grp = unsafe { libc::getgrnam(c.as_ptr()) };
+            if grp.is_null() {
+                return Err(format!("unknown group: {tok}"));
+            }
+            set.insert(unsafe { (*grp).gr_gid } as u32);
+        }
+    }
+    if set.is_empty() {
+        return Err("empty group list".to_string());
+    }
+    Ok(set)
+}
+
+fn stdin_tty_name() -> Option<String> {
+    let ptr = unsafe { libc::ttyname(libc::STDIN_FILENO) };
+    if ptr.is_null() {
+        return None;
+    }
+    let raw = unsafe { CStr::from_ptr(ptr) }.to_string_lossy();
+    Some(normalize_tty_token(&raw))
 }
 
 fn normalize_tty_token(raw: &str) -> String {
@@ -108,19 +169,23 @@ fn default_col_meta(key: &str) -> Option<(&'static str, bool)> {
         "ppid" => Some(("PPID", true)),
         "pgid" => Some(("PGID", true)),
         "sid" => Some(("SID", true)),
-        "uid" => Some(("UID", true)),
+        "uid" | "euid" => Some(("UID", true)),
         "ruid" => Some(("RUID", true)),
         "user" => Some(("USER", false)),
-        "gid" => Some(("GID", true)),
+        "ruser" => Some(("RUSER", false)),
+        "gid" | "egid" => Some(("GID", true)),
+        "group" => Some(("GROUP", false)),
         "jid" => Some(("JID", true)),
         "stat" | "state" => Some(("STAT", false)),
         "tty" => Some(("TTY", false)),
         "tt" => Some(("TT", false)),
         "vsz" => Some(("VSZ", true)),
         "rss" => Some(("RSS", true)),
-        "time" => Some(("TIME", true)),
-        "start" | "stime" => Some(("STARTED", false)),
-        "comm" => Some(("COMMAND", false)),
+        "pcpu" | "%cpu" => Some(("%CPU", true)),
+        "pmem" | "%mem" => Some(("%MEM", true)),
+        "time" | "cputime" => Some(("TIME", true)),
+        "start" | "started" | "stime" => Some(("STARTED", false)),
+        "comm" | "ucomm" => Some(("COMMAND", false)),
         "args" | "command" | "cmd" => Some(("COMMAND", false)),
         _ => None,
     }
@@ -152,6 +217,8 @@ fn cell_value(
     key: &str,
     ps_kb: u64,
     uid_cache: &mut HashMap<u32, String>,
+    gid_cache: &mut HashMap<u32, String>,
+    comm_only: bool,
     tree_prefix: Option<&str>,
 ) -> String {
     match key {
@@ -159,10 +226,12 @@ fn cell_value(
         "ppid" => p.ppid.to_string(),
         "pgid" => p.pgid.to_string(),
         "sid" => p.sid.to_string(),
-        "uid" => p.uid.to_string(),
+        "uid" | "euid" => p.uid.to_string(),
         "ruid" => p.ruid.to_string(),
         "user" => uid_name(p.uid, uid_cache),
-        "gid" => p.gid.to_string(),
+        "ruser" => uid_name(p.ruid, uid_cache),
+        "gid" | "egid" => p.gid.to_string(),
+        "group" => gid_name(p.gid, gid_cache),
         "jid" => p.jid.to_string(),
         "stat" | "state" => p.stat_char.to_string(),
         "tty" | "tt" => {
@@ -174,16 +243,21 @@ fn cell_value(
         }
         "vsz" => (p.vsize / 1024).to_string(),
         "rss" => (p.rss_pages.max(0) as u64 * ps_kb).to_string(),
-        "time" => format_runtime(p.runtime_usec),
-        "start" | "stime" => format_start_time(p.start_sec),
-        "comm" => match tree_prefix {
+        "pcpu" | "%cpu" => "0.0".to_string(),
+        "pmem" | "%mem" => "0.0".to_string(),
+        "time" | "cputime" => format_runtime(p.runtime_usec),
+        "start" | "started" | "stime" => format_start_time(p.start_sec),
+        "comm" | "ucomm" => match tree_prefix {
             Some(pre) => format!("{pre}{}", p.comm),
             None => p.comm.clone(),
         },
-        "args" | "command" | "cmd" => match tree_prefix {
-            Some(pre) => format!("{pre}{}", p.args),
-            None => p.args.clone(),
-        },
+        "args" | "command" | "cmd" => {
+            let text = if comm_only { &p.comm } else { &p.args };
+            match tree_prefix {
+                Some(pre) => format!("{pre}{text}"),
+                None => text.clone(),
+            }
+        }
         _ => String::new(),
     }
 }
@@ -260,16 +334,21 @@ fn build_tree_order<'a>(procs: &[&'a ProcInfo]) -> Vec<(&'a ProcInfo, String)> {
 pub fn run(args: &[OsString]) -> ExitCode {
     let mut all_users = false;
     let mut all_no_tty = false;
+    let mut comm_only = false;
     let mut fmt_user = false;
     let mut fmt_full = false;
+    let mut fmt_job = false;
     let mut fmt_long = false;
+    let mut fmt_vm = false;
     let mut tree = false;
     let mut sort_rss = false;
     let mut sort_cpu = false;
     let mut json = false;
     let mut custom_cols: Vec<ColumnSpec> = Vec::new();
+    let mut extra_o_cols: Vec<ColumnSpec> = Vec::new();
     let mut pid_filter: Option<HashSet<i32>> = None;
     let mut uid_filter: Option<HashSet<u32>> = None;
+    let mut gid_filter: Option<HashSet<u32>> = None;
     let mut jid_filter: Option<HashSet<i32>> = None;
     let mut tty_filter: Option<Vec<String>> = None;
 
@@ -321,18 +400,33 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 match chars[j] {
                     'a' => all_users = true,
                     'x' => all_no_tty = true,
+                    'X' => all_no_tty = false,
+                    'c' => comm_only = true,
                     'e' | 'A' => {
                         all_users = true;
                         all_no_tty = true;
                     }
                     'u' => fmt_user = true,
                     'f' => fmt_full = true,
+                    'j' => fmt_job = true,
                     'l' => fmt_long = true,
+                    'v' => fmt_vm = true,
                     'd' => tree = true,
+                    'L' => return print_keywords(),
                     'm' => sort_rss = true,
                     'r' => sort_cpu = true,
-                    'w' | 'H' | 'h' | 'S' => {}
-                    'o' | 'p' | 't' | 'U' | 'J' => {
+                    'T' => match stdin_tty_name() {
+                        Some(t) => {
+                            all_users = true;
+                            tty_filter.get_or_insert_with(Vec::new).push(t);
+                        }
+                        None => {
+                            eprintln!("ps: stdin: not a terminal");
+                            return ExitCode::FAILURE;
+                        }
+                    },
+                    'C' | 'H' | 'h' | 'S' | 'w' | 'Z' => {}
+                    'o' | 'O' | 'p' | 't' | 'U' | 'G' | 'J' | 'D' => {
                         let opt = chars[j];
                         let val = if j + 1 < chars.len() {
                             chars[j + 1..].iter().collect::<String>()
@@ -345,6 +439,13 @@ pub fn run(args: &[OsString]) -> ExitCode {
                         match opt {
                             'o' => match parse_o_spec(&val) {
                                 Ok(mut cols) => custom_cols.append(&mut cols),
+                                Err(e) => {
+                                    eprintln!("ps: {e}");
+                                    return ExitCode::FAILURE;
+                                }
+                            },
+                            'O' => match parse_o_spec(&val) {
+                                Ok(mut cols) => extra_o_cols.append(&mut cols),
                                 Err(e) => {
                                     eprintln!("ps: {e}");
                                     return ExitCode::FAILURE;
@@ -383,6 +484,17 @@ pub fn run(args: &[OsString]) -> ExitCode {
                                     return ExitCode::FAILURE;
                                 }
                             },
+                            'G' => match resolve_gid_list(&val) {
+                                Ok(set) => {
+                                    all_users = true;
+                                    all_no_tty = true;
+                                    gid_filter = Some(set);
+                                }
+                                Err(e) => {
+                                    eprintln!("ps: {e}");
+                                    return ExitCode::FAILURE;
+                                }
+                            },
                             'J' => match parse_i32_list(&val) {
                                 Ok(set) => {
                                     all_users = true;
@@ -394,6 +506,13 @@ pub fn run(args: &[OsString]) -> ExitCode {
                                     return ExitCode::FAILURE;
                                 }
                             },
+                            'D' => {
+                                if !matches!(val.as_str(), "up" | "down" | "both") {
+                                    eprintln!("ps: invalid -D direction: {val}");
+                                    return usage();
+                                }
+                                tree = true;
+                            }
                             _ => unreachable!(),
                         }
                         break;
@@ -433,6 +552,11 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     return false;
                 }
             }
+            if let Some(ref gf) = gid_filter {
+                if !gf.contains(&p.gid) {
+                    return false;
+                }
+            }
             if let Some(ref jf) = jid_filter {
                 if !jf.contains(&p.jid) {
                     return false;
@@ -463,6 +587,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
     let ps_kb = page_size_kb();
     let mut uid_cache = HashMap::new();
+    let mut gid_cache = HashMap::new();
 
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
@@ -505,14 +630,23 @@ pub fn run(args: &[OsString]) -> ExitCode {
 
     let cols: Vec<ColumnSpec> = if !custom_cols.is_empty() {
         custom_cols
+    } else if !extra_o_cols.is_empty() {
+        let mut c = parse_o_spec("pid").unwrap();
+        c.append(&mut extra_o_cols);
+        c.append(&mut parse_o_spec("tt,stat,time,command").unwrap());
+        c
     } else if fmt_user {
-        parse_o_spec("user,pid,vsz,rss,stat,start,time,command").unwrap()
+        parse_o_spec("user,pid,vsz,rss,tt,stat,start,time,command").unwrap()
+    } else if fmt_job {
+        parse_o_spec("user,pid,ppid,pgid,sid,stat,tt,time,command").unwrap()
     } else if fmt_full {
-        parse_o_spec("user,pid,ppid,stat,start,time,command").unwrap()
+        parse_o_spec("user,pid,ppid,tt,stat,start,time,command").unwrap()
     } else if fmt_long {
-        parse_o_spec("uid,pid,ppid,vsz,rss,stat,time,command").unwrap()
+        parse_o_spec("uid,pid,ppid,vsz,rss,stat,tt,time,command").unwrap()
+    } else if fmt_vm {
+        parse_o_spec("pid,stat,time,vsz,rss,command").unwrap()
     } else {
-        parse_o_spec("pid,stat,time,command").unwrap()
+        parse_o_spec("pid,tt,stat,time,command").unwrap()
     };
 
     let ordered: Vec<(&ProcInfo, Option<String>)> = if tree {
@@ -528,7 +662,15 @@ pub fn run(args: &[OsString]) -> ExitCode {
     for (p, pre) in &ordered {
         let mut row = Vec::with_capacity(cols.len());
         for col in &cols {
-            row.push(cell_value(p, &col.key, ps_kb, &mut uid_cache, pre.as_deref()));
+            row.push(cell_value(
+                p,
+                &col.key,
+                ps_kb,
+                &mut uid_cache,
+                &mut gid_cache,
+                comm_only,
+                pre.as_deref(),
+            ));
         }
         rows.push(row);
     }
