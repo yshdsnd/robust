@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-bintrans"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "robust-core",
 ]
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-csplit"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "regex",
  "robust-core",
@@ -420,7 +420,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-jot"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "robust-core",
 ]
@@ -618,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-pr"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
  "robust-core",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "cmd-ps"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "libc",
  "robust-core",
@@ -1315,7 +1315,7 @@ dependencies = [
 
 [[package]]
 name = "robust-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "libc",
 ]

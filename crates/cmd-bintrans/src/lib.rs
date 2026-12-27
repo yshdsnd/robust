@@ -380,6 +380,11 @@ pub fn run_uudecode(args: &[OsString], default_b64: bool) -> CmdResult {
     }
 
     let files = &args[i..];
+    let in_name = files
+        .first()
+        .filter(|p| *p != "-")
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "stdin".to_string());
     let reader: Box<dyn Read> = if let Some(p) = files.first() {
         if p == "-" {
             Box::new(io::stdin())
@@ -440,6 +445,15 @@ pub fn run_uudecode(args: &[OsString], default_b64: bool) -> CmdResult {
         return ExitCode::FAILURE;
     }
 
+    let dest_name = if to_stdout {
+        "stdout".to_string()
+    } else {
+        output_file
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| target_name.clone())
+    };
+
     let mut decoded = Vec::new();
     if is_b64 {
         let mut b64_buf = Vec::new();
@@ -472,8 +486,9 @@ pub fn run_uudecode(args: &[OsString], default_b64: bool) -> CmdResult {
                 break;
             }
             let bytes = trimmed.as_bytes();
-            if bytes.is_empty() {
-                continue;
+            if bytes.is_empty() || !(32..=96).contains(&bytes[0]) {
+                eprintln!("uudecode: {in_name}: {dest_name}: character out of range: [32-96]");
+                return ExitCode::FAILURE;
             }
             let n = uu_dec_byte(bytes[0]) as usize;
             if n == 0 {
@@ -483,6 +498,14 @@ pub fn run_uudecode(args: &[OsString], default_b64: bool) -> CmdResult {
             for chunk in bytes[1..].chunks(4) {
                 if chunk.len() < 4 {
                     break;
+                }
+                for &b in chunk {
+                    if !(32..=96).contains(&b) {
+                        eprintln!(
+                            "uudecode: {in_name}: {dest_name}: character out of range: [32-96]"
+                        );
+                        return ExitCode::FAILURE;
+                    }
                 }
                 let c0 = uu_dec_byte(chunk[0]);
                 let c1 = uu_dec_byte(chunk[1]);
@@ -534,9 +557,152 @@ pub fn run_uudecode(args: &[OsString], default_b64: bool) -> CmdResult {
     ExitCode::SUCCESS
 }
 
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        _ => None,
+    }
+}
+
+pub fn qp_decode(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i] == b'=' {
+            if i + 2 < input.len() && input[i + 1] == b'\r' && input[i + 2] == b'\n' {
+                i += 3;
+                continue;
+            }
+            if i + 1 < input.len() && input[i + 1] == b'\n' {
+                i += 2;
+                continue;
+            }
+            if i + 2 < input.len() {
+                if let (Some(hi), Some(lo)) = (hex_val(input[i + 1]), hex_val(input[i + 2])) {
+                    out.push((hi << 4) | lo);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(input[i]);
+        i += 1;
+    }
+    out
+}
+
+pub fn qp_encode(input: &[u8]) -> Vec<u8> {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = Vec::with_capacity(input.len() + input.len() / 8);
+    let mut col = 0usize;
+    let mut i = 0;
+    while i < input.len() {
+        let b = input[i];
+        if b == b'\n' {
+            out.push(b'\n');
+            col = 0;
+            i += 1;
+            continue;
+        }
+        let at_eol = i + 1 >= input.len() || input[i + 1] == b'\n' || input[i + 1] == b'\r';
+        let needs_enc = b == b'='
+            || b > 0x7e
+            || (b < 0x20 && b != b'\t')
+            || (at_eol && matches!(b, b' ' | b'\t' | b'.'));
+        if needs_enc {
+            if col + 3 > 75 {
+                out.extend_from_slice(b"=\r\n");
+                col = 0;
+            }
+            out.push(b'=');
+            out.push(HEX[(b >> 4) as usize]);
+            out.push(HEX[(b & 0x0f) as usize]);
+            col += 3;
+        } else {
+            if col + 1 > 75 {
+                out.extend_from_slice(b"=\r\n");
+                col = 0;
+            }
+            out.push(b);
+            col += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+pub fn run_qp(args: &[OsString]) -> CmdResult {
+    let mut decode = false;
+    let mut output_file: Option<OsString> = None;
+    let mut i = 0;
+
+    while i < args.len() {
+        let s = args[i].to_string_lossy();
+        if s == "--" {
+            i += 1;
+            break;
+        }
+        if !s.starts_with('-') || s == "-" {
+            break;
+        }
+        match s.as_ref() {
+            "-u" | "-d" => decode = true,
+            "-o" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("usage: bintrans qp [-u] [-o outputfile] [file]");
+                    return ExitCode::from(64);
+                }
+                output_file = Some(args[i].clone());
+            }
+            _ => {
+                eprintln!("bintrans: illegal option -- {}", s.chars().nth(1).unwrap_or('?'));
+                eprintln!("usage: bintrans qp [-u] [-o outputfile] [file]");
+                return ExitCode::from(64);
+            }
+        }
+        i += 1;
+    }
+
+    let mut data = Vec::new();
+    let read_res = match args.get(i) {
+        Some(p) if p != "-" => File::open(Path::new(p)).and_then(|mut f| f.read_to_end(&mut data)),
+        _ => io::stdin().read_to_end(&mut data),
+    };
+    if let Err(e) = read_res {
+        eprintln!("bintrans: {e}");
+        return ExitCode::FAILURE;
+    }
+
+    let res = if decode {
+        qp_decode(&data)
+    } else {
+        qp_encode(&data)
+    };
+
+    let mut writer: Box<dyn Write> = match output_file {
+        Some(ref p) => match File::create(Path::new(p)) {
+            Ok(f) => Box::new(BufWriter::new(f)),
+            Err(e) => {
+                eprintln!("bintrans: {}: {e}", p.to_string_lossy());
+                return ExitCode::FAILURE;
+            }
+        },
+        None => Box::new(BufWriter::new(io::stdout())),
+    };
+
+    if let Err(e) = writer.write_all(&res).and_then(|()| writer.flush()) {
+        eprintln!("bintrans: {e}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
 pub fn run(args: &[OsString]) -> CmdResult {
     let Some(sub) = args.first().and_then(|s| s.to_str()) else {
-        eprintln!("usage: bintrans <uuencode | uudecode | b64encode | b64decode | base64> ...");
+        eprintln!("usage: bintrans <uuencode | uudecode | b64encode | b64decode | base64 | qp> ...");
         return ExitCode::from(64);
     };
     match sub {
@@ -545,8 +711,9 @@ pub fn run(args: &[OsString]) -> CmdResult {
         "b64encode" => run_uuencode(&args[1..], true),
         "uudecode" => run_uudecode(&args[1..], false),
         "b64decode" => run_uudecode(&args[1..], true),
+        "qp" | "quoted-printable" => run_qp(&args[1..]),
         _ => {
-            eprintln!("usage: bintrans <uuencode | uudecode | b64encode | b64decode | base64> ...");
+            eprintln!("usage: bintrans <uuencode | uudecode | b64encode | b64decode | base64 | qp> ...");
             ExitCode::from(64)
         }
     }

@@ -134,12 +134,35 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
     Ok(opts)
 }
 
-fn format_item(x: f64, opts: &Options, prec: usize) -> String {
+fn format_sci(x: f64, prec: usize, upper: bool) -> String {
+    let raw = if upper {
+        format!("{x:.prec$E}")
+    } else {
+        format!("{x:.prec$e}")
+    };
+    let sep = if upper { 'E' } else { 'e' };
+    if let Some((mant, exp_str)) = raw.split_once(sep) {
+        let (sign, digits) = if let Some(rest) = exp_str.strip_prefix('-') {
+            ('-', rest)
+        } else {
+            ('+', exp_str.strip_prefix('+').unwrap_or(exp_str))
+        };
+        if digits.len() < 2 {
+            format!("{mant}{sep}{sign}0{digits}")
+        } else {
+            format!("{mant}{sep}{sign}{digits}")
+        }
+    } else {
+        raw
+    }
+}
+
+fn format_item(x: f64, opts: &Options, prec: usize) -> Result<String, &'static str> {
     if opts.boring {
-        return opts.word.clone().unwrap_or_default();
+        return Ok(opts.word.clone().unwrap_or_default());
     }
     if let Some(ref w) = opts.word {
-        // Simple printf-like formatting for %d/%i/%u/%x/%X/%o/%c/%f/%g
+        // Printf-like formatting for %d/%i/%u/%x/%X/%o/%c/%e/%E/%f/%g
         let mut out = String::new();
         let bytes = w.as_bytes();
         let mut i = 0;
@@ -151,18 +174,25 @@ fn format_item(x: f64, opts: &Options, prec: usize) -> String {
                 continue;
             }
             i += 1;
-            if i < bytes.len() && bytes[i] == b'%' {
+            if i >= bytes.len() {
+                out.push('%');
+                break;
+            }
+            if bytes[i] == b'%' {
                 out.push('%');
                 i += 1;
                 continue;
             }
             used = true;
             let mut zero_pad = false;
+            let mut left_align = false;
             let mut width: usize = 0;
             let mut fprec: Option<usize> = None;
             while i < bytes.len() && matches!(bytes[i], b'0' | b'-' | b'+' | b' ' | b'#') {
                 if bytes[i] == b'0' {
                     zero_pad = true;
+                } else if bytes[i] == b'-' {
+                    left_align = true;
                 }
                 i += 1;
             }
@@ -183,41 +213,73 @@ fn format_item(x: f64, opts: &Options, prec: usize) -> String {
                 let conv = bytes[i];
                 i += 1;
                 let s = match conv {
-                    b'd' | b'i' => format!("{}", x.round() as i64),
-                    b'u' => format!("{}", x.round() as u64),
-                    b'x' => format!("{:x}", x.round() as u64),
-                    b'X' => format!("{:X}", x.round() as u64),
-                    b'o' => format!("{:o}", x.round() as u64),
-                    b'c' => ((x.round() as u8) as char).to_string(),
+                    b'd' | b'i' => {
+                        if x > i32::MAX as f64 || x < i32::MIN as f64 {
+                            return Err("range error in conversion");
+                        }
+                        format!("{}", x as i64)
+                    }
+                    b'u' | b'x' | b'X' | b'o' => {
+                        if x < 0.0 || x > u32::MAX as f64 {
+                            return Err("range error in conversion");
+                        }
+                        let v = x as u64;
+                        match conv {
+                            b'u' => format!("{v}"),
+                            b'x' => format!("{v:x}"),
+                            b'X' => format!("{v:X}"),
+                            _ => format!("{v:o}"),
+                        }
+                    }
+                    b'c' => ((x as i64 as u8) as char).to_string(),
+                    b'e' => format_sci(x, fprec.unwrap_or(6), false),
+                    b'E' => format_sci(x, fprec.unwrap_or(6), true),
                     b'f' | b'F' => {
                         let p = fprec.unwrap_or(prec);
                         format!("{x:.p$}")
                     }
+                    b'g' | b'G' => {
+                        if let Some(p) = fprec {
+                            format!("{x:.p$}")
+                        } else {
+                            format!("{x}")
+                        }
+                    }
                     _ => format!("{x:.prec$}"),
                 };
                 if s.len() < width {
-                    let pad = if zero_pad { '0' } else { ' ' };
-                    for _ in 0..(width - s.len()) {
-                        out.push(pad);
+                    let pad_len = width - s.len();
+                    if left_align {
+                        out.push_str(&s);
+                        for _ in 0..pad_len {
+                            out.push(' ');
+                        }
+                    } else {
+                        let pad = if zero_pad { '0' } else { ' ' };
+                        for _ in 0..pad_len {
+                            out.push(pad);
+                        }
+                        out.push_str(&s);
                     }
+                } else {
+                    out.push_str(&s);
                 }
-                out.push_str(&s);
             }
         }
         if !used {
             if opts.chardata {
-                out.push((x.round() as u8) as char);
+                out.push((x as i64 as u8) as char);
             } else {
                 out.push_str(&format!("{x:.prec$}"));
             }
         }
-        return out;
+        return Ok(out);
     }
 
     if opts.chardata {
-        ((x.round() as u8) as char).to_string()
+        Ok(((x as i64 as u8) as char).to_string())
     } else {
-        format!("{x:.prec$}")
+        Ok(format!("{x:.prec$}"))
     }
 }
 
@@ -408,7 +470,13 @@ pub fn run(args: &[OsString]) -> CmdResult {
             } else {
                 lo + frac * (hi - lo)
             };
-            let s = format_item(val, &opts, prec);
+            let s = match format_item(val, &opts, prec) {
+                Ok(s) => s,
+                Err(msg) => {
+                    eprintln!("jot: {msg}");
+                    return ExitCode::FAILURE;
+                }
+            };
             if out.write_all(s.as_bytes()).is_err() {
                 return ExitCode::FAILURE;
             }
@@ -426,9 +494,15 @@ pub fn run(args: &[OsString]) -> CmdResult {
     }
 
     let count = if reps <= 0 { i64::MAX } else { reps };
+    let mut x = begin;
     for i in 0..count {
-        let x = begin + (i as f64) * step;
-        let s = format_item(x, &opts, prec);
+        let s = match format_item(x, &opts, prec) {
+            Ok(s) => s,
+            Err(msg) => {
+                eprintln!("jot: {msg}");
+                return ExitCode::FAILURE;
+            }
+        };
         if out.write_all(s.as_bytes()).is_err() {
             return ExitCode::FAILURE;
         }
@@ -437,6 +511,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 return ExitCode::FAILURE;
             }
         }
+        x += step;
     }
 
     if !opts.nofinalnl && count > 0 {
@@ -456,13 +531,13 @@ mod tests {
     #[test]
     fn format_item_variants() {
         let opts = Options::default();
-        assert_eq!(format_item(5.0, &opts, 0), "5");
-        assert_eq!(format_item(1.5, &opts, 2), "1.50");
+        assert_eq!(format_item(5.0, &opts, 0).unwrap(), "5");
+        assert_eq!(format_item(1.5, &opts, 2).unwrap(), "1.50");
 
         let copts = Options {
             chardata: true,
             ..Options::default()
         };
-        assert_eq!(format_item(65.0, &copts, 0), "A");
+        assert_eq!(format_item(65.0, &copts, 0).unwrap(), "A");
     }
 }
