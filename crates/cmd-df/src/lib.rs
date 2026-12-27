@@ -1,4 +1,6 @@
-use std::ffi::{CStr, CString, OsString};
+#[cfg(target_os = "freebsd")]
+use std::ffi::CStr;
+use std::ffi::{CString, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::ExitCode;
