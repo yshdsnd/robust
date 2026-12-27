@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::env;
 use std::ffi::{CString, OsString};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, Read, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::io::{AsRawFd, IntoRawFd, RawFd};
@@ -18,6 +18,178 @@ use crate::parser::{Parser, is_valid_name, split_assignment};
 
 /// Optional callback injected by `robust-cli` (Phase B) to dispatch built-in ROBUST applets.
 pub type AppletRunner = fn(&str, &[OsString]) -> Option<ExitCode>;
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static PENDING_SIGNALS: AtomicU64 = AtomicU64::new(0);
+
+extern "C" fn rosh_trap_handler(sig: libc::c_int) {
+    if (1..64).contains(&sig) {
+        PENDING_SIGNALS.fetch_or(1u64 << (sig as u32), Ordering::SeqCst);
+    }
+}
+
+fn parse_trap_signal(spec: &str) -> Option<(i32, &'static str)> {
+    let upper = spec.to_ascii_uppercase();
+    let trimmed = upper.strip_prefix("SIG").unwrap_or(&upper);
+    if trimmed == "0" || trimmed == "EXIT" {
+        return Some((0, "EXIT"));
+    }
+    let num = robust_core::signal::parse_signal(spec)?;
+    if num <= 0 || num >= 64 {
+        return None;
+    }
+    let canon = robust_core::signal::SIGNAL_NAMES
+        .iter()
+        .copied()
+        .find(|&name| robust_core::signal::parse_signal(name) == Some(num))?;
+    Some((num, canon))
+}
+
+fn install_trap_signal(sig: i32, action: Option<&str>) {
+    if sig <= 0 || sig >= 64 {
+        return;
+    }
+    unsafe {
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        libc::sigemptyset(&mut sa.sa_mask);
+        sa.sa_flags = 0;
+        sa.sa_sigaction = match action {
+            None => libc::SIG_DFL,
+            Some("") => libc::SIG_IGN,
+            Some(_) => rosh_trap_handler as *const () as usize,
+        };
+        libc::sigaction(sig as libc::c_int, &sa, std::ptr::null_mut());
+    }
+}
+
+fn is_shell_keyword(s: &str) -> bool {
+    matches!(
+        s,
+        "!" | "{"
+            | "}"
+            | "case"
+            | "do"
+            | "done"
+            | "elif"
+            | "else"
+            | "esac"
+            | "fi"
+            | "for"
+            | "if"
+            | "in"
+            | "then"
+            | "until"
+            | "while"
+    )
+}
+
+fn is_special_builtin(s: &str) -> bool {
+    matches!(
+        s,
+        ":" | "."
+            | "break"
+            | "continue"
+            | "eval"
+            | "exec"
+            | "exit"
+            | "export"
+            | "readonly"
+            | "return"
+            | "set"
+            | "shift"
+            | "times"
+            | "trap"
+            | "unset"
+    )
+}
+
+fn normalize_logical_path(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            std::path::Component::RootDir => out.push("/"),
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+                if out.as_os_str().is_empty() {
+                    out.push("/");
+                }
+            }
+            std::path::Component::Normal(p) => out.push(p),
+            std::path::Component::Prefix(p) => out.push(p.as_os_str()),
+        }
+    }
+    if out.as_os_str().is_empty() {
+        out.push("/");
+    }
+    out
+}
+
+/// Split a `read` line according to POSIX IFS rules, honoring backslash-escaped characters.
+fn split_read_fields(chars: &[(char, bool)], ifs: &str, nvars: usize) -> Vec<String> {
+    let is_ifs = |c: char| ifs.contains(c);
+    let is_ifs_ws = |c: char| matches!(c, ' ' | '\t' | '\n') && is_ifs(c);
+    let is_ifs_nonws = |c: char| !matches!(c, ' ' | '\t' | '\n') && is_ifs(c);
+
+    let len = chars.len();
+    let mut pos = 0usize;
+
+    // Skip leading unescaped IFS whitespace
+    while pos < len && !chars[pos].1 && is_ifs_ws(chars[pos].0) {
+        pos += 1;
+    }
+
+    let mut fields = Vec::with_capacity(nvars);
+    for idx in 0..nvars {
+        if idx + 1 == nvars {
+            let mut end = len;
+            while end > pos && !chars[end - 1].1 && is_ifs_ws(chars[end - 1].0) {
+                end -= 1;
+            }
+            if end > pos && !chars[end - 1].1 && is_ifs_nonws(chars[end - 1].0) {
+                let mut probe = end - 1;
+                while probe > pos && !chars[probe - 1].1 && is_ifs_ws(chars[probe - 1].0) {
+                    probe -= 1;
+                }
+                let prev_is_nonws =
+                    probe > pos && !chars[probe - 1].1 && is_ifs_nonws(chars[probe - 1].0);
+                let has_internal_sep = chars[pos..probe]
+                    .iter()
+                    .any(|&(c, esc)| !esc && is_ifs(c));
+                if !prev_is_nonws && !has_internal_sep {
+                    end = probe;
+                }
+            }
+            let val: String = chars[pos..end].iter().map(|&(c, _)| c).collect();
+            fields.push(val);
+            break;
+        }
+
+        if pos >= len {
+            fields.push(String::new());
+            continue;
+        }
+
+        let start = pos;
+        while pos < len && (chars[pos].1 || !is_ifs(chars[pos].0)) {
+            pos += 1;
+        }
+        let val: String = chars[start..pos].iter().map(|&(c, _)| c).collect();
+        fields.push(val);
+
+        while pos < len && !chars[pos].1 && is_ifs_ws(chars[pos].0) {
+            pos += 1;
+        }
+        if pos < len && !chars[pos].1 && is_ifs_nonws(chars[pos].0) {
+            pos += 1;
+            while pos < len && !chars[pos].1 && is_ifs_ws(chars[pos].0) {
+                pos += 1;
+            }
+        }
+    }
+    fields
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct ShellOpts {
@@ -105,6 +277,7 @@ pub struct Shell {
     pub posix_sh_mode: bool,
     pub history: Vec<String>,
     pub getopts_char_pos: usize,
+    pub root_pid: u32,
 }
 
 impl Shell {
@@ -184,6 +357,7 @@ impl Shell {
             posix_sh_mode: false,
             history: Vec::new(),
             getopts_char_pos: 0,
+            root_pid: std::process::id(),
         }
     }
 
@@ -398,6 +572,62 @@ impl Shell {
         self.exec_list(&list, in_cond)
     }
 
+    pub fn reset_traps_for_subshell(&mut self) {
+        PENDING_SIGNALS.store(0, Ordering::SeqCst);
+        let keys: Vec<String> = self.traps.keys().cloned().collect();
+        for k in keys {
+            if k == "EXIT" {
+                self.traps.remove(&k);
+            } else if let Some(act) = self.traps.get(&k) {
+                if !act.is_empty() {
+                    if let Some((sig, _)) = parse_trap_signal(&k) {
+                        install_trap_signal(sig, None);
+                    }
+                    self.traps.remove(&k);
+                }
+            }
+        }
+    }
+
+    pub fn run_pending_traps(&mut self) -> Result<Flow, String> {
+        let mask = PENDING_SIGNALS.swap(0, Ordering::SeqCst);
+        if mask == 0 {
+            return Ok(Flow::None);
+        }
+        for sig in 1..64i32 {
+            if (mask & (1u64 << (sig as u32))) == 0 {
+                continue;
+            }
+            let Some((_, canon)) = parse_trap_signal(&sig.to_string()) else {
+                continue;
+            };
+            if let Some(act) = self.traps.get(canon).cloned() {
+                if !act.is_empty() {
+                    let saved = self.last_status;
+                    let flow = self.eval_str(&act)?;
+                    if let Flow::Exit(c) = flow {
+                        return Ok(Flow::Exit(c));
+                    }
+                    self.last_status = saved;
+                }
+            }
+        }
+        Ok(Flow::None)
+    }
+
+    pub fn run_exit_trap(&mut self, exit_code: i32) -> i32 {
+        let _ = self.run_pending_traps();
+        if let Some(act) = self.traps.remove("EXIT") {
+            if !act.is_empty() {
+                self.last_status = exit_code;
+                if let Ok(Flow::Exit(c)) = self.eval_str(&act) {
+                    return c;
+                }
+            }
+        }
+        exit_code
+    }
+
     /// Capture stdout of a command string for `$(...)` and `` `...` ``.
     pub fn capture_command(&mut self, cmd_src: &str) -> Result<String, String> {
         let mut fds = [0i32; 2];
@@ -418,6 +648,7 @@ impl Shell {
                 libc::dup2(fds[1], libc::STDOUT_FILENO);
                 libc::close(fds[1]);
             }
+            self.reset_traps_for_subshell();
             let code = match self.eval_str(cmd_src) {
                 Ok(Flow::Exit(c)) | Ok(Flow::Return(c)) => c,
                 Ok(_) => self.last_status,
@@ -426,6 +657,7 @@ impl Shell {
                     1
                 }
             };
+            let code = self.run_exit_trap(code);
             let _ = io::stdout().flush();
             let _ = io::stderr().flush();
             unsafe { libc::_exit(code & 0xff) };
@@ -459,6 +691,7 @@ impl Shell {
                     return Err(format!("fork: {}", io::Error::last_os_error()));
                 }
                 if pid == 0 {
+                    self.reset_traps_for_subshell();
                     let code = match self.exec_and_or(&item.and_or, false) {
                         Ok(Flow::Exit(c)) => c,
                         Ok(_) => self.last_status,
@@ -467,6 +700,7 @@ impl Shell {
                             1
                         }
                     };
+                    let code = self.run_exit_trap(code);
                     let _ = io::stdout().flush();
                     let _ = io::stderr().flush();
                     unsafe { libc::_exit(code & 0xff) };
@@ -489,6 +723,10 @@ impl Shell {
                 let flow = self.exec_and_or(&item.and_or, in_cond)?;
                 if !matches!(flow, Flow::None) {
                     return Ok(flow);
+                }
+                let trap_flow = self.run_pending_traps()?;
+                if !matches!(trap_flow, Flow::None) {
+                    return Ok(trap_flow);
                 }
             }
         }
@@ -643,6 +881,7 @@ impl Shell {
                     return Err(format!("fork: {}", io::Error::last_os_error()));
                 }
                 if pid == 0 {
+                    self.reset_traps_for_subshell();
                     if let Err(e) = self.apply_redirs(redirs) {
                         eprintln!("rosh: {e}");
                         unsafe { libc::_exit(1) };
@@ -655,12 +894,19 @@ impl Shell {
                             1
                         }
                     };
+                    let code = self.run_exit_trap(code);
                     let _ = io::stdout().flush();
                     let _ = io::stderr().flush();
                     unsafe { libc::_exit(code & 0xff) };
                 }
                 let mut status: libc::c_int = 0;
-                unsafe { libc::waitpid(pid, &mut status, 0) };
+                loop {
+                    let r = unsafe { libc::waitpid(pid, &mut status, 0) };
+                    if r < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    break;
+                }
                 self.last_status = wait_status_to_code(status);
                 Ok(Flow::None)
             }
@@ -1292,13 +1538,44 @@ impl Shell {
             }
             "cd" => {
                 let mut i = 0;
-                while i < args.len() && matches!(args[i].as_str(), "-L" | "-P" | "--") {
-                    let is_end = args[i] == "--";
-                    i += 1;
-                    if is_end {
-                        break;
+                let mut physical = false;
+                while i < args.len() {
+                    match args[i].as_str() {
+                        "-L" => {
+                            physical = false;
+                            i += 1;
+                        }
+                        "-P" => {
+                            physical = true;
+                            i += 1;
+                        }
+                        "--" => {
+                            i += 1;
+                            break;
+                        }
+                        s if s.starts_with('-') && s.len() > 1 => {
+                            let mut ok = true;
+                            for ch in s[1..].chars() {
+                                match ch {
+                                    'L' => physical = false,
+                                    'P' => physical = true,
+                                    _ => {
+                                        eprintln!("cd: illegal option -- {ch}");
+                                        self.last_status = 2;
+                                        ok = false;
+                                        break;
+                                    }
+                                }
+                            }
+                            if !ok {
+                                return Ok(Flow::None);
+                            }
+                            i += 1;
+                        }
+                        _ => break,
                     }
                 }
+                let mut print_dir = false;
                 let target = if i >= args.len() {
                     match self.get_var("HOME") {
                         Some(h) => h,
@@ -1309,11 +1586,9 @@ impl Shell {
                         }
                     }
                 } else if args[i] == "-" {
+                    print_dir = true;
                     match self.get_var("OLDPWD") {
-                        Some(old) => {
-                            let _ = writeln!(io::stdout(), "{old}");
-                            old
-                        }
+                        Some(old) => old,
                         None => {
                             eprintln!("cd: OLDPWD not set");
                             self.last_status = 1;
@@ -1324,14 +1599,44 @@ impl Shell {
                     args[i].clone()
                 };
 
-                let old_pwd = env::current_dir()
-                    .map(|p| p.to_string_lossy().into_owned())
+                let old_pwd = self
+                    .get_var("PWD")
+                    .or_else(|| env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()))
                     .unwrap_or_default();
-                match env::set_current_dir(&target) {
+
+                let logical_target = if !physical {
+                    let base = if Path::new(&target).is_absolute() {
+                        PathBuf::from(&target)
+                    } else {
+                        PathBuf::from(&old_pwd).join(&target)
+                    };
+                    Some(normalize_logical_path(&base))
+                } else {
+                    None
+                };
+
+                let chdir_path: &Path = if let Some(ref lp) = logical_target {
+                    lp.as_path()
+                } else {
+                    Path::new(&target)
+                };
+
+                match env::set_current_dir(chdir_path) {
                     Ok(()) => {
+                        let new_pwd = if physical {
+                            env::current_dir()
+                                .map(|p| p.to_string_lossy().into_owned())
+                                .unwrap_or_else(|_| target.clone())
+                        } else {
+                            logical_target
+                                .unwrap()
+                                .to_string_lossy()
+                                .into_owned()
+                        };
                         let _ = self.set_var("OLDPWD", &old_pwd);
-                        if let Ok(new_pwd) = env::current_dir() {
-                            let _ = self.set_var("PWD", &new_pwd.to_string_lossy());
+                        let _ = self.set_var("PWD", &new_pwd);
+                        if print_dir {
+                            let _ = writeln!(io::stdout(), "{new_pwd}");
                         }
                         self.last_status = 0;
                     }
@@ -1737,6 +2042,10 @@ impl Shell {
                                 i += 1;
                             }
                         }
+                        "--" => {
+                            i += 1;
+                            break;
+                        }
                         _ => break,
                     }
                 }
@@ -1745,45 +2054,75 @@ impl Shell {
                 } else {
                     vec!["REPLY"]
                 };
-                let mut line = String::new();
-                let n = io::stdin()
-                    .lock()
-                    .read_line(&mut line)
-                    .unwrap_or(0);
-                if n == 0 {
-                    self.last_status = 1;
-                    return Ok(Flow::None);
-                }
-                if line.ends_with('\n') {
-                    line.pop();
-                    if line.ends_with('\r') {
-                        line.pop();
-                    }
-                }
-                let processed = if raw_mode {
-                    line
-                } else {
-                    line.replace("\\", "")
-                };
-                let ifs = self.get_var("IFS").unwrap_or_else(|| " \t\n".to_string());
-                if var_names.len() == 1 {
-                    let trimmed = processed.trim_matches(|c| ifs.contains(c));
-                    self.set_var(var_names[0], trimmed)?;
-                } else {
-                    let mut rest = processed.trim_start_matches(|c| ifs.contains(c));
-                    for (idx, &vn) in var_names.iter().enumerate() {
-                        if idx + 1 == var_names.len() {
-                            self.set_var(vn, rest.trim_end_matches(|c| ifs.contains(c)))?;
-                        } else if let Some(pos) = rest.find(|c| ifs.contains(c)) {
-                            self.set_var(vn, &rest[..pos])?;
-                            rest = rest[pos..].trim_start_matches(|c| ifs.contains(c));
-                        } else {
-                            self.set_var(vn, rest)?;
-                            rest = "";
+
+                let mut raw_bytes: Vec<u8> = Vec::new();
+                let mut chars: Vec<(char, bool)> = Vec::new();
+                let mut eof = false;
+                let mut escaping = false;
+                loop {
+                    let mut b = [0u8; 1];
+                    let n = unsafe {
+                        libc::read(libc::STDIN_FILENO, b.as_mut_ptr() as *mut libc::c_void, 1)
+                    };
+                    if n <= 0 {
+                        if n < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                            continue;
                         }
+                        if raw_bytes.is_empty() && chars.is_empty() {
+                            eof = true;
+                        }
+                        break;
+                    }
+                    let byte = b[0];
+                    if byte == b'\n' {
+                        if !raw_mode && escaping {
+                            escaping = false;
+                            continue;
+                        }
+                        break;
+                    }
+                    if !raw_mode && escaping {
+                        raw_bytes.push(byte);
+                        let s = String::from_utf8_lossy(&raw_bytes);
+                        for c in s.chars() {
+                            chars.push((c, true));
+                        }
+                        raw_bytes.clear();
+                        escaping = false;
+                        continue;
+                    }
+                    if !raw_mode && byte == b'\\' {
+                        if !raw_bytes.is_empty() {
+                            let s = String::from_utf8_lossy(&raw_bytes);
+                            for c in s.chars() {
+                                chars.push((c, false));
+                            }
+                            raw_bytes.clear();
+                        }
+                        escaping = true;
+                        continue;
+                    }
+                    raw_bytes.push(byte);
+                    if let Ok(s) = std::str::from_utf8(&raw_bytes) {
+                        for c in s.chars() {
+                            chars.push((c, false));
+                        }
+                        raw_bytes.clear();
                     }
                 }
-                self.last_status = 0;
+                if !raw_bytes.is_empty() {
+                    let s = String::from_utf8_lossy(&raw_bytes);
+                    for c in s.chars() {
+                        chars.push((c, false));
+                    }
+                }
+
+                let ifs = self.get_var("IFS").unwrap_or_else(|| " \t\n".to_string());
+                let fields = split_read_fields(&chars, &ifs, var_names.len());
+                for (vn, val) in var_names.iter().zip(fields.into_iter()) {
+                    self.set_var(vn, &val)?;
+                }
+                self.last_status = if eof { 1 } else { 0 };
                 Ok(Flow::None)
             }
             "jobs" => {
@@ -1912,21 +2251,53 @@ impl Shell {
                 Ok(Flow::None)
             }
             "trap" => {
-                if args.is_empty() {
-                    for (sig, act) in &self.traps {
-                        let _ = writeln!(io::stdout(), "trap -- '{act}' {sig}");
+                let mut idx = 0;
+                if args.get(idx).map(String::as_str) == Some("--") {
+                    idx += 1;
+                }
+                if idx >= args.len() || (args[idx] == "-p" && idx + 1 == args.len()) {
+                    let mut keys: Vec<&String> = self.traps.keys().collect();
+                    keys.sort();
+                    for sig in keys {
+                        if let Some(act) = self.traps.get(sig) {
+                            let escaped = act.replace('\'', "'\\''");
+                            let _ = writeln!(io::stdout(), "trap -- '{escaped}' {sig}");
+                        }
                     }
-                } else if args.len() >= 2 {
-                    let act = &args[0];
-                    for sig in &args[1..] {
-                        if act == "-" {
-                            self.traps.remove(sig);
-                        } else {
-                            self.traps.insert(sig.clone(), act.clone());
+                    self.last_status = 0;
+                    return Ok(Flow::None);
+                }
+
+                let rest = &args[idx..];
+                let first_is_reset = rest.len() == 1
+                    || rest[0].bytes().all(|b| b.is_ascii_digit());
+                let (act_opt, sigs): (Option<&str>, &[String]) = if first_is_reset {
+                    (None, rest)
+                } else if rest[0] == "-" {
+                    (None, &rest[1..])
+                } else {
+                    (Some(rest[0].as_str()), &rest[1..])
+                };
+
+                let mut rc = 0;
+                for sig_spec in sigs {
+                    let Some((sig_num, canon)) = parse_trap_signal(sig_spec) else {
+                        eprintln!("trap: {sig_spec}: bad trap");
+                        rc = 1;
+                        continue;
+                    };
+                    match act_opt {
+                        None => {
+                            self.traps.remove(canon);
+                            install_trap_signal(sig_num, None);
+                        }
+                        Some(act) => {
+                            self.traps.insert(canon.to_string(), act.to_string());
+                            install_trap_signal(sig_num, Some(act));
                         }
                     }
                 }
-                self.last_status = 0;
+                self.last_status = rc;
                 Ok(Flow::None)
             }
             "type" => {
@@ -2033,14 +2404,47 @@ impl Shell {
             "command" => {
                 let mut i = 0;
                 let mut force_path = false;
-                let mut describe = false;
+                let mut describe_v = false;
+                let mut describe_cap_v = false;
                 while i < args.len() {
                     match args[i].as_str() {
                         "-p" => force_path = true,
-                        "-v" | "-V" => describe = true,
+                        "-v" => {
+                            describe_v = true;
+                            describe_cap_v = false;
+                        }
+                        "-V" => {
+                            describe_cap_v = true;
+                            describe_v = false;
+                        }
                         "--" => {
                             i += 1;
                             break;
+                        }
+                        s if s.starts_with('-') && s.len() > 1 => {
+                            let mut bad = false;
+                            for ch in s[1..].chars() {
+                                match ch {
+                                    'p' => force_path = true,
+                                    'v' => {
+                                        describe_v = true;
+                                        describe_cap_v = false;
+                                    }
+                                    'V' => {
+                                        describe_cap_v = true;
+                                        describe_v = false;
+                                    }
+                                    _ => {
+                                        eprintln!("command: illegal option -- {ch}");
+                                        self.last_status = 2;
+                                        bad = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if bad {
+                                return Ok(Flow::None);
+                            }
                         }
                         _ => break,
                     }
@@ -2050,25 +2454,89 @@ impl Shell {
                     self.last_status = 0;
                     return Ok(Flow::None);
                 }
-                let target = &args[i];
-                if describe {
-                    if is_builtin(target) {
-                        let _ = writeln!(io::stdout(), "{target}");
-                        self.last_status = 0;
-                    } else if !force_path && self.prefer_builtin && self.has_applet(target) {
-                        let _ = writeln!(io::stdout(), "{target}");
-                        self.last_status = 0;
-                    } else if let Some(p) = self.find_in_path(target) {
-                        let _ = writeln!(io::stdout(), "{}", p.display());
-                        self.last_status = 0;
-                    } else if !force_path && self.has_applet(target) {
-                        let _ = writeln!(io::stdout(), "{target}");
-                        self.last_status = 0;
+                if describe_v || describe_cap_v {
+                    let mut rc = 0;
+                    let saved_path = if force_path {
+                        let prev = self.get_var("PATH");
+                        let _ = self.set_var("PATH", "/bin:/usr/bin");
+                        Some(prev)
                     } else {
-                        self.last_status = 127;
+                        None
+                    };
+                    for target in &args[i..] {
+                        if let Some(val) = self.aliases.get(target) {
+                            if describe_cap_v {
+                                let _ = writeln!(io::stdout(), "{target} is an alias for {val}");
+                            } else {
+                                let escaped = val.replace('\'', "'\\''");
+                                let _ = writeln!(io::stdout(), "alias {target}='{escaped}'");
+                            }
+                        } else if is_shell_keyword(target) {
+                            if describe_cap_v {
+                                let _ = writeln!(io::stdout(), "{target} is a shell keyword");
+                            } else {
+                                let _ = writeln!(io::stdout(), "{target}");
+                            }
+                        } else if is_special_builtin(target) {
+                            if describe_cap_v {
+                                let _ =
+                                    writeln!(io::stdout(), "{target} is a special shell builtin");
+                            } else {
+                                let _ = writeln!(io::stdout(), "{target}");
+                            }
+                        } else if self.funcs.contains_key(target) {
+                            if describe_cap_v {
+                                let _ = writeln!(io::stdout(), "{target} is a shell function");
+                            } else {
+                                let _ = writeln!(io::stdout(), "{target}");
+                            }
+                        } else if is_builtin(target) {
+                            if describe_cap_v {
+                                let _ = writeln!(io::stdout(), "{target} is a shell builtin");
+                            } else {
+                                let _ = writeln!(io::stdout(), "{target}");
+                            }
+                        } else if !force_path && self.prefer_builtin && self.has_applet(target) {
+                            if describe_cap_v {
+                                let _ =
+                                    writeln!(io::stdout(), "{target} is a ROBUST built-in applet");
+                            } else {
+                                let _ = writeln!(io::stdout(), "{target}");
+                            }
+                        } else if let Some(p) = self.find_in_path(target) {
+                            if describe_cap_v {
+                                let _ = writeln!(io::stdout(), "{target} is {}", p.display());
+                            } else {
+                                let _ = writeln!(io::stdout(), "{}", p.display());
+                            }
+                        } else if !force_path && self.has_applet(target) {
+                            if describe_cap_v {
+                                let _ =
+                                    writeln!(io::stdout(), "{target} is a ROBUST built-in applet");
+                            } else {
+                                let _ = writeln!(io::stdout(), "{target}");
+                            }
+                        } else {
+                            if describe_cap_v {
+                                let _ = writeln!(io::stdout(), "{target}: not found");
+                            }
+                            rc = 127;
+                        }
                     }
+                    if let Some(prev) = saved_path {
+                        match prev {
+                            Some(v) => {
+                                let _ = self.set_var("PATH", &v);
+                            }
+                            None => {
+                                let _ = self.unset_var("PATH");
+                            }
+                        }
+                    }
+                    self.last_status = rc;
                     return Ok(Flow::None);
                 }
+                let target = &args[i];
                 if !force_path && is_builtin(target) {
                     return self.exec_builtin(target, &args[i + 1..], in_cond);
                 }

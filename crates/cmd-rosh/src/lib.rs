@@ -156,6 +156,7 @@ pub fn run_with_integration(
                 2
             }
         };
+        let code = sh.run_exit_trap(code);
         sh.run_logout_files(login, norc);
         return ExitCode::from((code & 0xff) as u8);
     }
@@ -186,6 +187,7 @@ pub fn run_with_integration(
                 2
             }
         };
+        let code = sh.run_exit_trap(code);
         sh.run_logout_files(login, norc);
         return ExitCode::from((code & 0xff) as u8);
     }
@@ -218,6 +220,7 @@ pub fn run_with_integration(
                 2
             }
         };
+        let code = sh.run_exit_trap(code);
         sh.run_logout_files(login, norc);
         return ExitCode::from((code & 0xff) as u8);
     }
@@ -256,8 +259,9 @@ pub fn run_with_integration(
     }
 
     sh.save_history();
+    let final_code = sh.run_exit_trap(exit_code.unwrap_or(sh.last_status));
     sh.run_logout_files(login, norc);
-    ExitCode::from((exit_code.unwrap_or(sh.last_status) & 0xff) as u8)
+    ExitCode::from((final_code & 0xff) as u8)
 }
 
 #[cfg(test)]
