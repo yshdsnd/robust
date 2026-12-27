@@ -9,6 +9,40 @@ use std::process::ExitCode;
 use hash::{HashAlgo, Hasher};
 use robust_core::{CmdResult, json_quote};
 
+fn expected_hex_len(algo: HashAlgo) -> usize {
+    match algo {
+        HashAlgo::Md5 => 32,
+        HashAlgo::Sha1 => 40,
+        HashAlgo::Sha224 => 56,
+        HashAlgo::Sha256 => 64,
+        HashAlgo::Sha384 => 96,
+        HashAlgo::Sha512 => 128,
+    }
+}
+
+fn self_test_expected(algo: HashAlgo) -> &'static str {
+    match algo {
+        HashAlgo::Md5 => "900150983cd24fb0d6963f7d28e17f72",
+        HashAlgo::Sha1 => "a9993e364706816aba3e25717850c26c9cd0d89d",
+        HashAlgo::Sha224 => "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7",
+        HashAlgo::Sha256 => "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        HashAlgo::Sha384 => "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7",
+        HashAlgo::Sha512 => "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+    }
+}
+
+fn run_self_test(algo: HashAlgo) -> CmdResult {
+    let got = hash_bytes(algo, b"abc");
+    let exp = self_test_expected(algo);
+    println!("{} (\"abc\") = {got}", algo.bsd_name());
+    if got == exp {
+        ExitCode::SUCCESS
+    } else {
+        eprintln!("{}: self-test failed: expected {exp}, got {got}", algo.bsd_name());
+        ExitCode::FAILURE
+    }
+}
+
 fn hash_reader<R: Read>(algo: HashAlgo, mut reader: R, echo: bool) -> io::Result<String> {
     let mut hasher = Hasher::new(algo);
     let mut buf = [0u8; 64 * 1024];
@@ -74,6 +108,9 @@ fn run_bsd(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
             print_bsd_help(prog);
             return ExitCode::SUCCESS;
         }
+        if s == "--self-test" {
+            return run_self_test(algo);
+        }
         if s == "--json" {
             json = true;
             i += 1;
@@ -86,6 +123,7 @@ fn run_bsd(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
                 'p' => pflag = true,
                 'q' => qflag = true,
                 'r' => rflag = true,
+                'x' => return run_self_test(algo),
                 'c' | 's' => {
                     let flag = chars[idx];
                     let rest: String = chars[idx + 1..].iter().collect();
@@ -223,29 +261,125 @@ fn run_bsd(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
     exit_code
 }
 
-fn parse_check_line(line: &str) -> Option<(String, String)> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CheckMode {
+    Raw,
+    UniversalNewlines, // 'U'
+    Bits,              // '^'
+}
+
+fn hash_file_with_mode(algo: HashAlgo, path: &str, mode: CheckMode) -> io::Result<String> {
+    let mut f = File::open(path)?;
+    match mode {
+        CheckMode::Raw => hash_reader(algo, f, false),
+        CheckMode::UniversalNewlines => {
+            let mut raw = Vec::new();
+            f.read_to_end(&mut raw)?;
+            let mut norm = Vec::with_capacity(raw.len());
+            let mut i = 0;
+            while i < raw.len() {
+                if raw[i] == b'\r' {
+                    norm.push(b'\n');
+                    if i + 1 < raw.len() && raw[i + 1] == b'\n' {
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                } else {
+                    norm.push(raw[i]);
+                    i += 1;
+                }
+            }
+            Ok(hash_bytes(algo, &norm))
+        }
+        CheckMode::Bits => {
+            let mut raw = Vec::new();
+            f.read_to_end(&mut raw)?;
+            let mut packed = Vec::new();
+            let mut cur: u8 = 0;
+            let mut nbits: u8 = 0;
+            for &b in &raw {
+                if b == b'0' || b == b'1' {
+                    cur = (cur << 1) | (b - b'0');
+                    nbits += 1;
+                    if nbits == 8 {
+                        packed.push(cur);
+                        cur = 0;
+                        nbits = 0;
+                    }
+                }
+            }
+            Ok(hash_bytes(algo, &packed))
+        }
+    }
+}
+
+enum ParsedCheckLine {
+    Skip,
+    Malformed,
+    Entry {
+        fname: String,
+        expected: String,
+        mode: CheckMode,
+    },
+}
+
+fn parse_check_line(line: &str, algo: HashAlgo) -> ParsedCheckLine {
     let trimmed = line.trim_end_matches(['\n', '\r']);
     if trimmed.is_empty() || trimmed.starts_with('#') {
-        return None;
+        return ParsedCheckLine::Skip;
     }
+    let hex_len = expected_hex_len(algo);
+    let is_valid_hex = |s: &str| s.len() == hex_len && s.bytes().all(|b| b.is_ascii_hexdigit());
+
     // BSD tag format: ALG (filename) = hex
     if let Some((left, right)) = trimmed.split_once(") = ") {
         if let Some((_, fname)) = left.split_once(" (") {
-            return Some((fname.to_string(), right.trim().to_string()));
+            let hex = right.trim();
+            if is_valid_hex(hex) && !fname.is_empty() {
+                return ParsedCheckLine::Entry {
+                    fname: fname.to_string(),
+                    expected: hex.to_string(),
+                    mode: CheckMode::Raw,
+                };
+            }
+            return ParsedCheckLine::Malformed;
         }
     }
-    // GNU format: hex  filename or hex *filename
+    // GNU / BSD-reverse / Perl format:
+    //   hex  filename  (text)
+    //   hex *filename  (binary)
+    //   hex ^filename  (bits)
+    //   hex Ufilename  (universal newlines)
+    //   hex filename   (BSD -r)
     if let Some((hex, rest)) = trimmed.split_once(' ') {
-        let fname = rest.strip_prefix(' ').or_else(|| rest.strip_prefix('*')).unwrap_or(rest);
-        if !hex.is_empty() && !fname.is_empty() {
-            return Some((fname.to_string(), hex.to_string()));
+        if is_valid_hex(hex) && !rest.is_empty() {
+            let (mode, fname) = if let Some(f) = rest.strip_prefix(' ') {
+                (CheckMode::Raw, f)
+            } else if let Some(f) = rest.strip_prefix('*') {
+                (CheckMode::Raw, f)
+            } else if let Some(f) = rest.strip_prefix('^') {
+                (CheckMode::Bits, f)
+            } else if let Some(f) = rest.strip_prefix('U') {
+                (CheckMode::UniversalNewlines, f)
+            } else {
+                (CheckMode::Raw, rest)
+            };
+            if !fname.is_empty() {
+                return ParsedCheckLine::Entry {
+                    fname: fname.to_string(),
+                    expected: hex.to_string(),
+                    mode,
+                };
+            }
         }
     }
-    None
+    ParsedCheckLine::Malformed
 }
 
 fn run_sum_mode(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
     let mut check = false;
+    let mut binary = false;
     let mut quiet = false;
     let mut status_only = false;
     let mut tag = false;
@@ -271,12 +405,14 @@ fn run_sum_mode(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
                 }
                 "--json" => json = true,
                 "--check" => check = true,
+                "--binary" => binary = true,
+                "--text" => binary = false,
                 "--quiet" => quiet = true,
                 "--status" => status_only = true,
                 "--tag" => tag = true,
                 "--zero" => zero = true,
                 "--ignore-missing" => ignore_missing = true,
-                "--binary" | "--text" | "--warn" => {}
+                "--warn" => {}
                 _ => {
                     eprintln!("usage: {prog} [-bctwz] [file ...]");
                     return ExitCode::FAILURE;
@@ -287,10 +423,12 @@ fn run_sum_mode(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
         }
         for ch in s[1..].chars() {
             match ch {
+                'b' => binary = true,
+                't' => binary = false,
                 'c' => check = true,
                 'q' => quiet = true,
                 'z' => zero = true,
-                'b' | 't' | 'w' => {}
+                'w' => {}
                 other => {
                     eprintln!("{prog}: illegal option -- {other}");
                     eprintln!("usage: {prog} [-bctwz] [file ...]");
@@ -309,6 +447,8 @@ fn run_sum_mode(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
 
     if check {
         let mut failed = 0usize;
+        let mut malformed = 0usize;
+        let mut open_failed = 0usize;
         for cf in &files {
             let reader: Box<dyn Read> = if cf == "-" {
                 Box::new(io::stdin())
@@ -326,10 +466,19 @@ fn run_sum_mode(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
                 let Ok(line) = line_res else {
                     break;
                 };
-                let Some((fname, expected)) = parse_check_line(&line) else {
-                    continue;
+                let (fname, expected, mode) = match parse_check_line(&line, algo) {
+                    ParsedCheckLine::Skip => continue,
+                    ParsedCheckLine::Malformed => {
+                        malformed += 1;
+                        continue;
+                    }
+                    ParsedCheckLine::Entry {
+                        fname,
+                        expected,
+                        mode,
+                    } => (fname, expected, mode),
                 };
-                match File::open(&fname).and_then(|f| hash_reader(algo, f, false)) {
+                match hash_file_with_mode(algo, &fname, mode) {
                     Ok(actual) => {
                         if actual.eq_ignore_ascii_case(&expected) {
                             if !quiet && !status_only {
@@ -346,25 +495,34 @@ fn run_sum_mode(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
                         if ignore_missing && e.kind() == io::ErrorKind::NotFound {
                             continue;
                         }
-                        failed += 1;
+                        open_failed += 1;
                         if !status_only {
                             eprintln!("{prog}: {fname}: {e}");
-                            println!("{fname}: FAILED open or read");
                         }
                     }
                 }
             }
         }
-        if failed > 0 {
-            if !status_only {
-                eprintln!("{prog}: WARNING: {failed} computed checksum(s) did NOT match");
+        if !status_only {
+            if malformed == 1 {
+                eprintln!("{prog}: WARNING: 1 line is improperly formatted");
+            } else if malformed > 1 {
+                eprintln!("{prog}: WARNING: {malformed} lines are improperly formatted");
             }
+            if failed == 1 {
+                eprintln!("{prog}: WARNING: 1 computed checksum did NOT match");
+            } else if failed > 1 {
+                eprintln!("{prog}: WARNING: {failed} computed checksums did NOT match");
+            }
+        }
+        if failed > 0 || malformed > 0 || open_failed > 0 {
             return ExitCode::FAILURE;
         }
         return ExitCode::SUCCESS;
     }
 
     let term = if zero { '\0' } else { '\n' };
+    let mode_char = if binary { '*' } else { ' ' };
     let mut exit_code = ExitCode::SUCCESS;
     let mut json_items: Vec<(String, String)> = Vec::new();
 
@@ -383,7 +541,7 @@ fn run_sum_mode(algo: HashAlgo, prog: &str, args: &[OsString]) -> CmdResult {
                 } else if tag {
                     print!("{} ({name}) = {digest}{term}", algo.bsd_name());
                 } else {
-                    print!("{digest}  {name}{term}");
+                    print!("{digest} {mode_char}{name}{term}");
                 }
             }
             Err(e) => {
