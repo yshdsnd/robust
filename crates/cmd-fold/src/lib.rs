@@ -97,6 +97,7 @@ fn parse_args(args: &[OsString]) -> Result<(FoldOptions, Vec<OsString>), ParseEr
                         } else {
                             i += 1;
                             if i >= args.len() {
+                                eprintln!("fold: option requires an argument -- w");
                                 return Err(ParseError::Usage);
                             }
                             args[i]

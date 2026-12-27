@@ -31,6 +31,7 @@ pub struct Counts {
     pub words: u64,
     pub chars_or_bytes: u64,
     pub longest_line: u64,
+    pub had_ilseq: bool,
 }
 
 fn parse_args(args: &[OsString]) -> Result<(WcOptions, Vec<OsString>), ()> {
@@ -152,6 +153,7 @@ pub fn count_reader<R: Read>(mut reader: R, opts: WcOptions) -> io::Result<Count
                         }
                     }
                     // Consume 1 invalid byte
+                    counts.had_ilseq = true;
                     let bad_idx = e.valid_up_to();
                     let b = slice[bad_idx];
                     counts.chars_or_bytes += 1;
@@ -309,6 +311,9 @@ pub fn run(args: &[OsString]) -> CmdResult {
         let stdin = io::stdin();
         match count_reader(stdin.lock(), opts) {
             Ok(c) => {
+                if c.had_ilseq {
+                    eprintln!("wc: stdin: Illegal byte sequence");
+                }
                 let res = if opts.json {
                     write_count_json_obj(&mut out, opts, c, None)
                         .and_then(|()| writeln!(out))
@@ -359,6 +364,9 @@ pub fn run(args: &[OsString]) -> CmdResult {
 
         match count_res {
             Ok(c) => {
+                if c.had_ilseq {
+                    eprintln!("wc: {}: Illegal byte sequence", path.display());
+                }
                 total.lines += c.lines;
                 total.words += c.words;
                 total.chars_or_bytes += c.chars_or_bytes;

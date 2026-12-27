@@ -380,8 +380,6 @@ fn build_default_format(opts: &Options) -> String {
         } else {
             format!("%0{width}.{prec}f")
         }
-    } else if prec > 0 {
-        format!("%.{prec}f")
     } else {
         "%g".to_string()
     }

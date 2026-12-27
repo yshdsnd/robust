@@ -118,6 +118,7 @@ fn query_const(name: &str) -> Option<i64> {
 
 pub fn run(args: &[OsString]) -> ExitCode {
     let mut show_all = false;
+    let mut prog_env: Option<String> = None;
     let mut operands: Vec<&OsString> = Vec::new();
 
     let mut i = 0;
@@ -136,13 +137,15 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     match b[j] {
                         b'a' => show_all = true,
                         b'v' => {
-                            if j + 1 >= b.len() {
-                                if i + 1 < args.len() {
-                                    i += 1;
-                                } else {
-                                    return usage();
-                                }
-                            }
+                            let val = if j + 1 < b.len() {
+                                String::from_utf8_lossy(&b[j + 1..]).into_owned()
+                            } else if i + 1 < args.len() {
+                                i += 1;
+                                args[i].to_string_lossy().into_owned()
+                            } else {
+                                return usage();
+                            };
+                            prog_env = Some(val);
                             break;
                         }
                         other => {
@@ -159,6 +162,35 @@ pub fn run(args: &[OsString]) -> ExitCode {
         }
         operands.push(&args[i]);
         i += 1;
+    }
+
+    if let Some(ref spec) = prog_env {
+        let is_64 = std::mem::size_of::<usize>() == 8;
+        let supported = if is_64 {
+            matches!(
+                spec.as_str(),
+                "POSIX_V6_LP64_OFF64"
+                    | "POSIX_V7_LP64_OFF64"
+                    | "XBS5_LP64_OFF64"
+                    | "POSIX_V6_LPBIG_OFFBIG"
+                    | "POSIX_V7_LPBIG_OFFBIG"
+                    | "XBS5_LPBIG_OFFBIG"
+            )
+        } else {
+            matches!(
+                spec.as_str(),
+                "POSIX_V6_ILP32_OFF32"
+                    | "POSIX_V7_ILP32_OFF32"
+                    | "XBS5_ILP32_OFF32"
+                    | "POSIX_V6_ILP32_OFFBIG"
+                    | "POSIX_V7_ILP32_OFFBIG"
+                    | "XBS5_ILP32_OFFBIG"
+            )
+        };
+        if !supported {
+            eprintln!("getconf: programming environment {spec} is not supported");
+            return ExitCode::from(69);
+        }
     }
 
     if show_all {

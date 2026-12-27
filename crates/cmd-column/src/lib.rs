@@ -11,6 +11,7 @@ struct Options {
     tflag: bool,
     xflag: bool,
     sep: String,
+    max_cols: Option<usize>,
     files: Vec<OsString>,
 }
 
@@ -28,6 +29,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
     let mut tflag = false;
     let mut xflag = false;
     let mut sep = "\t ".to_string();
+    let mut max_cols: Option<usize> = None;
     let mut i = 0;
 
     while i < args.len() {
@@ -62,7 +64,11 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
                             termwidth = val.parse().map_err(|_| usage())?;
                         }
                         'l' => {
-                            let _: usize = val.parse().map_err(|_| usage())?;
+                            let n: usize = val.parse().map_err(|_| usage())?;
+                            if n == 0 {
+                                return Err(usage());
+                            }
+                            max_cols = Some(n);
                         }
                         's' => sep = val,
                         _ => unreachable!(),
@@ -84,6 +90,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
         tflag,
         xflag,
         sep,
+        max_cols,
         files: args[i..].to_vec(),
     })
 }
@@ -104,17 +111,43 @@ fn read_lines<R: Read>(reader: R, lines: &mut Vec<String>) -> io::Result<()> {
     Ok(())
 }
 
-fn print_table<W: Write>(out: &mut W, lines: &[String], sep: &str) -> io::Result<()> {
+fn print_table<W: Write>(
+    out: &mut W,
+    lines: &[String],
+    sep: &str,
+    max_cols: Option<usize>,
+) -> io::Result<()> {
     let sep_chars: Vec<char> = sep.chars().collect();
     let mut rows: Vec<Vec<String>> = Vec::with_capacity(lines.len());
     let mut widths: Vec<usize> = Vec::new();
 
     for line in lines {
-        let cols: Vec<String> = line
-            .split(|c| sep_chars.contains(&c))
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .collect();
+        let mut cols: Vec<String> = Vec::new();
+        if let Some(limit) = max_cols {
+            let mut rest = line.trim_start_matches(|c| sep_chars.contains(&c));
+            while !rest.is_empty() {
+                if cols.len() + 1 >= limit {
+                    cols.push(rest.to_string());
+                    break;
+                }
+                if let Some(pos) = rest.find(|c| sep_chars.contains(&c)) {
+                    cols.push(rest[..pos].to_string());
+                    rest = rest[pos..].trim_start_matches(|c| sep_chars.contains(&c));
+                } else {
+                    cols.push(rest.to_string());
+                    break;
+                }
+            }
+        } else {
+            cols = line
+                .split(|c| sep_chars.contains(&c))
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect();
+        }
+        if cols.is_empty() {
+            continue;
+        }
         for (i, col) in cols.iter().enumerate() {
             let w = col.chars().count();
             if i >= widths.len() {
@@ -228,7 +261,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
     let res = if opts.tflag {
-        print_table(&mut out, &lines, &opts.sep)
+        print_table(&mut out, &lines, &opts.sep, opts.max_cols)
     } else {
         print_columns(&mut out, &lines, opts.termwidth, opts.xflag)
     };

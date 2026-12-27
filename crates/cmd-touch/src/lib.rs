@@ -18,9 +18,36 @@ struct Options {
     mflag: bool,
     cflag: bool,
     hflag: bool,
+    adjust: Option<i64>,
     ref_file: Option<OsString>,
     timestamp: Option<(i64, i64)>,
     files: Vec<OsString>,
+}
+
+/// Parse FreeBSD `-A [-][[hh]mm]SS` relative adjustment into signed seconds.
+fn parse_adjust_seconds(s: &str) -> Option<i64> {
+    let (neg, digits) = match s.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, s),
+    };
+    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let (hh, mm, ss): (i64, i64, i64) = match digits.len() {
+        2 => (0, 0, digits.parse().ok()?),
+        4 => (0, digits[0..2].parse().ok()?, digits[2..4].parse().ok()?),
+        6 => (
+            digits[0..2].parse().ok()?,
+            digits[2..4].parse().ok()?,
+            digits[4..6].parse().ok()?,
+        ),
+        _ => return None,
+    };
+    if mm >= 60 || ss >= 60 {
+        return None;
+    }
+    let total = hh * 3600 + mm * 60 + ss;
+    Some(if neg { -total } else { total })
 }
 
 /// Parse POSIX `[[CC]YY]MMDDhhmm[.SS]` timestamp into UTC/local epoch seconds via `libc::mktime`.
@@ -69,8 +96,9 @@ fn parse_posix_timestamp(s: &str) -> Option<(i64, i64)> {
     tm.tm_min = min;
     tm.tm_sec = sec;
     tm.tm_isdst = -1;
+    tm.tm_wday = -1;
     let t = unsafe { libc::mktime(&mut tm) };
-    if t == -1 {
+    if t == -1 && tm.tm_wday == -1 {
         return None;
     }
     Some((t as i64, 0))
@@ -117,12 +145,13 @@ fn parse_iso_timestamp(s: &str) -> Option<(i64, i64)> {
     tm.tm_min = min;
     tm.tm_sec = sec;
     tm.tm_isdst = -1;
+    tm.tm_wday = -1;
     let t = if is_utc {
         unsafe { libc::timegm(&mut tm) }
     } else {
         unsafe { libc::mktime(&mut tm) }
     };
-    if t == -1 {
+    if t == -1 && tm.tm_wday == -1 {
         return None;
     }
     Some((t as i64, nsec))
@@ -138,6 +167,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
     let mut mflag = false;
     let mut cflag = false;
     let mut hflag = false;
+    let mut adjust: Option<i64> = None;
     let mut ref_file: Option<OsString> = None;
     let mut timestamp: Option<(i64, i64)> = None;
     let mut i = 0;
@@ -170,7 +200,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                         mflag = true;
                         j += 1;
                     }
-                    b'r' | b't' | b'd' => {
+                    b'A' | b'r' | b't' | b'd' => {
                         let flag = bytes[j];
                         let val_os: OsString = if j + 1 < bytes.len() {
                             #[cfg(unix)]
@@ -190,6 +220,14 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
                             args[i].clone()
                         };
                         match flag {
+                            b'A' => {
+                                let s = val_os.to_str().ok_or(None)?;
+                                let adj = parse_adjust_seconds(s).ok_or_else(|| {
+                                    Some(format!("invalid argument to -A: {s}"))
+                                })?;
+                                adjust = Some(adj);
+                                cflag = true;
+                            }
                             b'r' => ref_file = Some(val_os),
                             b't' => {
                                 let s = val_os.to_str().ok_or(None)?;
@@ -234,6 +272,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, Option<String>> {
         mflag,
         cflag,
         hflag,
+        adjust,
         ref_file,
         timestamp,
         files,
@@ -344,7 +383,50 @@ pub fn run(args: &[OsString]) -> CmdResult {
             }
         }
 
-        if let Err(e) = set_file_times(path, atime, mtime, opts.hflag) {
+        let (cur_atime, cur_mtime) = if let Some(adj) = opts.adjust {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                let meta = if opts.hflag {
+                    fs::symlink_metadata(path)
+                } else {
+                    fs::metadata(path)
+                };
+                match meta {
+                    Ok(m) => {
+                        let a = match atime {
+                            TimeVal::Omit => TimeVal::Omit,
+                            TimeVal::Exact(s, ns) => TimeVal::Exact(s.saturating_add(adj), ns),
+                            TimeVal::Now => {
+                                TimeVal::Exact(m.atime().saturating_add(adj), m.atime_nsec())
+                            }
+                        };
+                        let mt = match mtime {
+                            TimeVal::Omit => TimeVal::Omit,
+                            TimeVal::Exact(s, ns) => TimeVal::Exact(s.saturating_add(adj), ns),
+                            TimeVal::Now => {
+                                TimeVal::Exact(m.mtime().saturating_add(adj), m.mtime_nsec())
+                            }
+                        };
+                        (a, mt)
+                    }
+                    Err(e) => {
+                        eprintln!("touch: {}: {e}", path.display());
+                        exit_code = ExitCode::FAILURE;
+                        continue;
+                    }
+                }
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = adj;
+                (atime, mtime)
+            }
+        } else {
+            (atime, mtime)
+        };
+
+        if let Err(e) = set_file_times(path, cur_atime, cur_mtime, opts.hflag) {
             eprintln!("touch: {}: {e}", path.display());
             exit_code = ExitCode::FAILURE;
         }
