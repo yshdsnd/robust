@@ -160,50 +160,64 @@ pub fn list_processes(include_args: bool) -> io::Result<Vec<ProcInfo>> {
 }
 
 #[cfg(target_os = "macos")]
+unsafe extern "C" {
+    fn proc_listallpids(buffer: *mut libc::c_void, buffersize: libc::c_int) -> libc::c_int;
+    fn proc_pidinfo(
+        pid: libc::c_int,
+        flavor: libc::c_int,
+        arg: u64,
+        buffer: *mut libc::c_void,
+        buffersize: libc::c_int,
+    ) -> libc::c_int;
+}
+
+#[cfg(target_os = "macos")]
 pub fn list_processes(_include_args: bool) -> io::Result<Vec<ProcInfo>> {
-    let mut mib: [libc::c_int; 4] = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0];
-    let mut len: libc::size_t = 0;
-    let rc = unsafe {
-        libc::sysctl(
-            mib.as_mut_ptr(),
-            3,
-            std::ptr::null_mut(),
-            &mut len,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if rc != 0 {
+    let nbytes = unsafe { proc_listallpids(std::ptr::null_mut(), 0) };
+    if nbytes <= 0 {
         return Err(io::Error::last_os_error());
     }
-    let elem_size = std::mem::size_of::<libc::kinfo_proc>();
-    let capacity = (len / elem_size) + 16;
-    let mut kps: Vec<libc::kinfo_proc> = vec![unsafe { std::mem::zeroed() }; capacity];
-    len = capacity * elem_size;
-    let rc = unsafe {
-        libc::sysctl(
-            mib.as_mut_ptr(),
-            3,
-            kps.as_mut_ptr() as *mut libc::c_void,
-            &mut len,
-            std::ptr::null_mut(),
-            0,
+    let count = (nbytes as usize) / std::mem::size_of::<libc::pid_t>() + 64;
+    let mut pids: Vec<libc::pid_t> = vec![0; count];
+    let ret = unsafe {
+        proc_listallpids(
+            pids.as_mut_ptr() as *mut libc::c_void,
+            (pids.len() * std::mem::size_of::<libc::pid_t>()) as libc::c_int,
         )
     };
-    if rc != 0 {
+    if ret <= 0 {
         return Err(io::Error::last_os_error());
     }
-    let count = len / elem_size;
-    let mut out = Vec::with_capacity(count);
-    for kp in &kps[..count] {
-        let pid = kp.kp_proc.p_pid as i32;
+    let npids = (ret as usize) / std::mem::size_of::<libc::pid_t>();
+    let mut out = Vec::with_capacity(npids);
+
+    for &pid in &pids[..npids] {
         if pid <= 0 {
             continue;
         }
-        let comm = unsafe { CStr::from_ptr(kp.kp_proc.p_comm.as_ptr()) }
+        let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+        let info_size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+        let got = unsafe {
+            proc_pidinfo(
+                pid,
+                libc::PROC_PIDTBSDINFO,
+                0,
+                &mut info as *mut libc::proc_bsdinfo as *mut libc::c_void,
+                info_size,
+            )
+        };
+        if got < info_size {
+            continue;
+        }
+        let comm_ptr = if info.pbi_name[0] != 0 {
+            info.pbi_name.as_ptr()
+        } else {
+            info.pbi_comm.as_ptr()
+        };
+        let comm = unsafe { CStr::from_ptr(comm_ptr) }
             .to_string_lossy()
             .into_owned();
-        let stat_char = match kp.kp_proc.p_stat {
+        let stat_char = match info.pbi_status {
             1 => 'I',
             2 => 'R',
             3 => 'S',
@@ -212,16 +226,16 @@ pub fn list_processes(_include_args: bool) -> io::Result<Vec<ProcInfo>> {
             _ => '?',
         };
         out.push(ProcInfo {
-            pid,
-            ppid: kp.kp_eproc.e_ppid as i32,
-            pgid: kp.kp_eproc.e_pgid as i32,
+            pid: info.pbi_pid as i32,
+            ppid: info.pbi_ppid as i32,
+            pgid: info.pbi_pgid as i32,
             sid: 0,
-            uid: kp.kp_eproc.e_ucred.cr_uid as u32,
-            ruid: kp.kp_eproc.e_pcred.p_ruid as u32,
-            gid: kp.kp_eproc.e_ucred.cr_gid as u32,
+            uid: info.pbi_uid as u32,
+            ruid: info.pbi_ruid as u32,
+            gid: info.pbi_gid as u32,
             jid: 0,
-            start_sec: kp.kp_proc.p_starttime.tv_sec as i64,
-            start_usec: kp.kp_proc.p_starttime.tv_usec as i64,
+            start_sec: info.pbi_start_tvsec as i64,
+            start_usec: info.pbi_start_tvusec as i64,
             runtime_usec: 0,
             vsize: 0,
             rss_pages: 0,
