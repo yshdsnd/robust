@@ -57,6 +57,7 @@ pub enum Tok {
     Dollar,
     Pipe,
     LParen,
+    CallLParen,
     RParen,
     LBrace,
     RBrace,
@@ -68,52 +69,109 @@ pub enum Tok {
     Eof,
 }
 
+pub fn bytes_to_awk_str(bytes: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match std::str::from_utf8(&bytes[i..]) {
+            Ok(valid) => {
+                out.push_str(valid);
+                break;
+            }
+            Err(e) => {
+                let valid_len = e.valid_up_to();
+                if valid_len > 0 {
+                    out.push_str(unsafe {
+                        std::str::from_utf8_unchecked(&bytes[i..i + valid_len])
+                    });
+                    i += valid_len;
+                }
+                let err_len = e.error_len().unwrap_or(bytes.len() - i);
+                for &b in &bytes[i..i + err_len] {
+                    if b >= 0x80 {
+                        out.push(char::from_u32(0xEF00 + b as u32).unwrap());
+                    } else {
+                        out.push(b as char);
+                    }
+                }
+                i += err_len;
+            }
+        }
+    }
+    out
+}
+
+pub fn awk_str_to_bytes(s: &str) -> Vec<u8> {
+    if !s.chars().any(|c| ('\u{ef80}'..='\u{efff}').contains(&c)) {
+        return s.as_bytes().to_vec();
+    }
+    let mut buf = Vec::with_capacity(s.len());
+    let mut cbuf = [0u8; 4];
+    for c in s.chars() {
+        let code = c as u32;
+        if (0xEF80..=0xEFFF).contains(&code) {
+            buf.push((code - 0xEF00) as u8);
+        } else {
+            buf.extend_from_slice(c.encode_utf8(&mut cbuf).as_bytes());
+        }
+    }
+    buf
+}
+
 pub fn unescape_awk_str(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+    let mut out: Vec<u8> = Vec::with_capacity(s.len());
     let chars: Vec<char> = s.chars().collect();
     let mut i = 0;
+    let mut cbuf = [0u8; 4];
     while i < chars.len() {
         if chars[i] == '\\' && i + 1 < chars.len() {
             i += 1;
             match chars[i] {
+                '\n' => {
+                    // Escaped newline inside string literal is a line continuation
+                    i += 1;
+                }
                 'n' => {
-                    out.push('\n');
+                    out.push(b'\n');
                     i += 1;
                 }
                 't' => {
-                    out.push('\t');
+                    out.push(b'\t');
                     i += 1;
                 }
                 'r' => {
-                    out.push('\r');
+                    out.push(b'\r');
                     i += 1;
                 }
                 'b' => {
-                    out.push('\x08');
+                    out.push(0x08);
                     i += 1;
                 }
                 'f' => {
-                    out.push('\x0c');
+                    out.push(0x0c);
                     i += 1;
                 }
                 'a' => {
-                    out.push('\x07');
+                    out.push(0x07);
                     i += 1;
                 }
                 'v' => {
-                    out.push('\x0b');
+                    out.push(0x0b);
                     i += 1;
                 }
                 '\\' => {
-                    out.push('\\');
+                    out.push(b'\\');
                     i += 1;
                 }
                 '"' => {
-                    out.push('"');
+                    out.push(b'"');
                     i += 1;
                 }
                 '/' => {
-                    out.push('/');
+                    out.push(b'/');
                     i += 1;
                 }
                 'x' => {
@@ -124,7 +182,7 @@ pub fn unescape_awk_str(s: &str) -> String {
                         i += 1;
                     }
                     if let Ok(v) = u8::from_str_radix(&hex, 16) {
-                        out.push(v as char);
+                        out.push(v);
                     }
                 }
                 c if ('0'..='7').contains(&c) => {
@@ -133,21 +191,21 @@ pub fn unescape_awk_str(s: &str) -> String {
                         oct.push(chars[i]);
                         i += 1;
                     }
-                    if let Ok(v) = u8::from_str_radix(&oct, 8) {
-                        out.push(v as char);
+                    if let Ok(v) = u16::from_str_radix(&oct, 8) {
+                        out.push((v & 0xff) as u8);
                     }
                 }
                 other => {
-                    out.push(other);
+                    out.extend_from_slice(other.encode_utf8(&mut cbuf).as_bytes());
                     i += 1;
                 }
             }
         } else {
-            out.push(chars[i]);
+            out.extend_from_slice(chars[i].encode_utf8(&mut cbuf).as_bytes());
             i += 1;
         }
     }
-    out
+    bytes_to_awk_str(&out)
 }
 
 fn can_end_expr(tok: Option<&Tok>) -> bool {
@@ -379,7 +437,16 @@ pub fn lex(src: &str) -> Result<Vec<Tok>, String> {
             ':' => Tok::Colon,
             '$' => Tok::Dollar,
             '|' => Tok::Pipe,
-            '(' => Tok::LParen,
+            '(' => {
+                let adj_ident = matches!(toks.last(), Some(Tok::Ident(_)))
+                    && i > 0
+                    && (chars[i - 1].is_ascii_alphanumeric() || chars[i - 1] == '_');
+                if adj_ident {
+                    Tok::CallLParen
+                } else {
+                    Tok::LParen
+                }
+            }
             ')' => Tok::RParen,
             '{' => Tok::LBrace,
             '}' => Tok::RBrace,
