@@ -199,8 +199,6 @@ const APPLETS: &[AppletInfo] = &[
     applet("false", "misc", false, &[]),
     #[cfg(feature = "grep")]
     applet("fgrep", "text", true, EXT_JSON_HELP),
-    #[cfg(feature = "grep")]
-    applet("rgrep", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "find")]
     applet("find", "file", false, EXT_JSON_HELP),
     #[cfg(feature = "fmt")]
@@ -319,6 +317,8 @@ const APPLETS: &[AppletInfo] = &[
     applet("renice", "process", false, &[]),
     #[cfg(feature = "rev")]
     applet("rev", "text", false, &["--grapheme", "--help"]),
+    #[cfg(feature = "grep")]
+    applet("rgrep", "text", true, EXT_JSON_HELP),
     #[cfg(feature = "rm")]
     applet("rm", "file", false, &[]),
     #[cfg(feature = "rmdir")]
