@@ -1,6 +1,6 @@
 [package]
 name = "cmd-sed"
-version = "0.2.1"
+version = "0.2.2"
 edition.workspace = true
 license.workspace = true
 
@@ -9,5 +9,6 @@ name = "sed"
 path = "src/main.rs"
 
 [dependencies]
+libc = { workspace = true }
 regex.workspace = true
 robust-core = { path = "../robust-core" }

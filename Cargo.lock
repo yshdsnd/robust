@@ -739,8 +739,9 @@ dependencies = [
 
 [[package]]
 name = "cmd-sed"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
+ "libc",
  "regex",
  "robust-core",
 ]
@@ -1315,7 +1316,7 @@ dependencies = [
 
 [[package]]
 name = "robust-core"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "libc",
 ]
