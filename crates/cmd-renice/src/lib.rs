@@ -25,7 +25,7 @@ fn parse_num(com: &str, s: &str) -> Result<i32, ()> {
 
 fn do_nice(which: libc::c_int, who: libc::id_t, prio: i32, incr: bool) -> bool {
     unsafe {
-        #[cfg(target_os = "freebsd")]
+        #[cfg(any(target_os = "freebsd", target_os = "macos"))]
         {
             *libc::__error() = 0;
         }
@@ -156,7 +156,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
             }
         };
 
-        if !do_nice(which, who, prio, incr) {
+        if !do_nice(which as libc::c_int, who, prio, incr) {
             errs = true;
         }
         i += 1;

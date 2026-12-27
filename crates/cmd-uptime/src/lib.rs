@@ -27,7 +27,7 @@ fn get_uptime_secs(now_sec: i64) -> u64 {
             2,
             &mut boottime as *mut libc::timeval as *mut libc::c_void,
             &mut len,
-            std::ptr::null(),
+            std::ptr::null_mut() as _,
             0,
         )
     };
