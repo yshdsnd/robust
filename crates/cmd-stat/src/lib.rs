@@ -45,6 +45,77 @@ fn get_flags(_meta: &Metadata) -> u64 {
 }
 
 #[cfg(target_os = "freebsd")]
+fn format_flags_str(flags: u64) -> String {
+    if flags == 0 {
+        return "-".to_string();
+    }
+    let mut parts = Vec::new();
+    let table: &[(u64, &str)] = &[
+        (libc::UF_NODUMP as u64, "nodump"),
+        (libc::UF_IMMUTABLE as u64, "uchg"),
+        (libc::UF_APPEND as u64, "uappnd"),
+        (libc::UF_OPAQUE as u64, "opaque"),
+        (libc::UF_NOUNLINK as u64, "uunlnk"),
+        (libc::UF_SYSTEM as u64, "usystem"),
+        (libc::UF_SPARSE as u64, "usparse"),
+        (libc::UF_OFFLINE as u64, "uoffline"),
+        (libc::UF_REPARSE as u64, "ureparse"),
+        (libc::UF_ARCHIVE as u64, "uarch"),
+        (libc::UF_READONLY as u64, "urdonly"),
+        (libc::UF_HIDDEN as u64, "uhidden"),
+        (libc::SF_ARCHIVED as u64, "arch"),
+        (libc::SF_IMMUTABLE as u64, "schg"),
+        (libc::SF_APPEND as u64, "sappnd"),
+        (libc::SF_NOUNLINK as u64, "sunlnk"),
+        (libc::SF_SNAPSHOT as u64, "snapshot"),
+    ];
+    for &(bit, name) in table {
+        if (flags & bit) != 0 {
+            parts.push(name);
+        }
+    }
+    if parts.is_empty() {
+        format!("{flags:#o}")
+    } else {
+        parts.join(",")
+    }
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn format_flags_str(_flags: u64) -> String {
+    "-".to_string()
+}
+
+fn format_holes(path: &Path, size: u64) -> Result<String, std::io::Error> {
+    use std::os::unix::io::AsRawFd;
+    let file = fs::File::open(path)?;
+    let fd = file.as_raw_fd();
+    let mut parts: Vec<String> = Vec::new();
+    let mut pos: i64 = 0;
+    let end = size as i64;
+
+    #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
+    while pos < end {
+        let hole = unsafe { libc::lseek(fd, pos as libc::off_t, libc::SEEK_HOLE) } as i64;
+        if hole < 0 || hole >= end {
+            break;
+        }
+        let data = unsafe { libc::lseek(fd, hole as libc::off_t, libc::SEEK_DATA) } as i64;
+        let hole_end = if data < 0 { end } else { data.min(end) };
+        if hole_end > hole {
+            parts.push(format!("{hole}-{}", hole_end - 1));
+        }
+        if data < 0 || data >= end {
+            break;
+        }
+        pos = data;
+    }
+
+    parts.push(size.to_string());
+    Ok(format!("{} {}", parts.join(","), path.display()))
+}
+
+#[cfg(target_os = "freebsd")]
 fn get_birthtime(meta: &Metadata) -> i64 {
     use std::os::freebsd::fs::MetadataExt as FreeBsdMetadataExt;
     meta.st_birthtime()
@@ -337,7 +408,13 @@ fn format_stat(
             }
             'k' => format_int(meta.blksize() as i128, ofmt.unwrap_or('D'), sharp),
             'b' => format_int(meta.blocks() as i128, ofmt.unwrap_or('D'), sharp),
-            'f' => format_int(get_flags(meta) as i128, ofmt.unwrap_or('U'), sharp),
+            'f' => {
+                if ofmt == Some('S') {
+                    format_flags_str(get_flags(meta))
+                } else {
+                    format_int(get_flags(meta) as i128, ofmt.unwrap_or('U'), sharp)
+                }
+            }
             'N' => path.to_string_lossy().into_owned(),
             'R' => fs::canonicalize(path)
                 .map(|p| p.to_string_lossy().into_owned())
@@ -483,6 +560,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let mut no_newline = false;
     let mut quiet = false;
     let mut ls_f = false;
+    let mut show_holes = false;
     let mut json = false;
     let mut fmt_override: Option<String> = None;
     let mut timefmt = DEFAULT_TIME_FMT.to_string();
@@ -513,6 +591,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     match b[j] {
                         b'F' => ls_f = true,
                         b'L' => follow_links = true,
+                        b'h' => show_holes = true,
                         b'n' => no_newline = true,
                         b'q' => quiet = true,
                         b'l' => fmt_override = Some(LS_FORMAT.to_string()),
@@ -580,7 +659,23 @@ pub fn run(args: &[OsString]) -> ExitCode {
         };
         match meta {
             Ok(m) => {
-                if json {
+                if show_holes {
+                    match format_holes(path, m.size()) {
+                        Ok(s) => {
+                            if no_newline {
+                                print!("{s}");
+                            } else {
+                                println!("{s}");
+                            }
+                        }
+                        Err(e) => {
+                            if !quiet {
+                                eprintln!("stat: {}: {}", path.display(), e);
+                            }
+                            rc = ExitCode::FAILURE;
+                        }
+                    }
+                } else if json {
                     json_entries.push(format_stat_json(&m, path));
                 } else {
                     let s = format_stat(&m, path, &fmt, &timefmt, idx + 1);
