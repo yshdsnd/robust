@@ -172,14 +172,27 @@ fn run_common(args: &[OsString], is_pgrep: bool) -> ExitCode {
                                     }
                                 },
                                 b'g' => match parse_i32_list(&val) {
-                                    Ok(s) => pgrps = Some(s),
+                                    Ok(mut s) => {
+                                        if s.remove(&0) {
+                                            s.insert(unsafe { libc::getpgrp() });
+                                        }
+                                        pgrps = Some(s);
+                                    }
                                     Err(e) => {
                                         eprintln!("{prog}: {e}");
                                         return ExitCode::from(2);
                                     }
                                 },
                                 b's' => match parse_i32_list(&val) {
-                                    Ok(s) => sids = Some(s),
+                                    Ok(mut s) => {
+                                        if s.remove(&0) {
+                                            let cur_sid = unsafe { libc::getsid(0) };
+                                            if cur_sid >= 0 {
+                                                s.insert(cur_sid);
+                                            }
+                                        }
+                                        sids = Some(s);
+                                    }
                                     Err(e) => {
                                         eprintln!("{prog}: {e}");
                                         return ExitCode::from(2);

@@ -57,22 +57,28 @@ pub fn run(args: &[OsString]) -> CmdResult {
         }
         if args.len() == 2 {
             let s = args[1].to_string_lossy();
-            if !s.bytes().next().is_some_and(|b| b.is_ascii_digit()) {
-                return usage();
-            }
-            let mut num = match s.parse::<i32>() {
-                Ok(n) => n,
-                Err(_) => {
-                    eprintln!("kill: invalid signal number: {s}");
-                    return ExitCode::from(2);
+            if s.bytes().next().is_some_and(|b| b.is_ascii_digit()) {
+                let mut num = match s.parse::<i32>() {
+                    Ok(n) => n,
+                    Err(_) => {
+                        eprintln!("kill: invalid signal number: {s}");
+                        return ExitCode::from(2);
+                    }
+                };
+                if num >= 128 {
+                    num -= 128;
                 }
-            };
-            if num >= 128 {
-                num -= 128;
+                match sig_to_name(num) {
+                    Some(name) => {
+                        println!("{name}");
+                        return ExitCode::SUCCESS;
+                    }
+                    None => return nosig(&s),
+                }
             }
-            match sig_to_name(num) {
-                Some(name) => {
-                    println!("{name}");
+            match core_parse_signal(&s) {
+                Some(num) => {
+                    println!("{num}");
                     return ExitCode::SUCCESS;
                 }
                 None => return nosig(&s),

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
+use std::io::{self, BufWriter, Write};
 use std::process::ExitCode;
 
 use robust_core::json_quote;
@@ -14,18 +15,58 @@ struct ColumnSpec {
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: ps [-aAdefHlmrsuwx] [-J jid] [-o fmt] [-p pid] [-U user]");
+    eprintln!("usage: ps [-aAdefHlmrsuwx] [-J jid] [-o fmt] [-p pid] [-t tty] [-U user]");
     ExitCode::FAILURE
 }
 
 fn print_help() {
-    println!("usage: ps [-aAdefHlmrsuwx] [-J jid] [-o fmt] [-p pid] [-U user]");
+    println!("usage: ps [-aAdefHlmrsuwx] [-J jid] [-o fmt] [-p pid] [-t tty] [-U user]");
     println!("       ps [aux | ax | ...]");
     println!();
     println!("ROBUST extensions:");
     println!("  --json    Output process list as JSON");
     println!("  --tree    Display process hierarchy as a tree");
     println!("  --help    Display this help message");
+}
+
+fn normalize_tty_token(raw: &str) -> String {
+    let s = raw.strip_prefix("/dev/").unwrap_or(raw);
+    match s {
+        "?" | "??" | "-" => String::new(),
+        "co" => "console".to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn parse_tty_list(spec: &str) -> Vec<String> {
+    spec.split([',', ' '])
+        .filter(|s| !s.is_empty())
+        .map(normalize_tty_token)
+        .collect()
+}
+
+fn matches_tty_filter(proc_info: &ProcInfo, filters: &[String]) -> bool {
+    filters.iter().any(|want| {
+        if want.is_empty() {
+            !proc_info.has_tty || proc_info.tty.is_empty()
+        } else if !proc_info.has_tty || proc_info.tty.is_empty() {
+            false
+        } else if proc_info.tty == *want {
+            true
+        } else if let Some(short) = proc_info.tty.strip_prefix("tty") {
+            short == want
+        } else {
+            false
+        }
+    })
+}
+
+fn write_line_or_broken_pipe<W: Write>(w: &mut W, line: &str) -> io::Result<bool> {
+    match writeln!(w, "{line}") {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 fn parse_i32_list(spec: &str) -> Result<HashSet<i32>, String> {
@@ -73,6 +114,8 @@ fn default_col_meta(key: &str) -> Option<(&'static str, bool)> {
         "gid" => Some(("GID", true)),
         "jid" => Some(("JID", true)),
         "stat" | "state" => Some(("STAT", false)),
+        "tty" => Some(("TTY", false)),
+        "tt" => Some(("TT", false)),
         "vsz" => Some(("VSZ", true)),
         "rss" => Some(("RSS", true)),
         "time" => Some(("TIME", true)),
@@ -122,6 +165,13 @@ fn cell_value(
         "gid" => p.gid.to_string(),
         "jid" => p.jid.to_string(),
         "stat" | "state" => p.stat_char.to_string(),
+        "tty" | "tt" => {
+            if p.tty.is_empty() {
+                "??".to_string()
+            } else {
+                p.tty.clone()
+            }
+        }
         "vsz" => (p.vsize / 1024).to_string(),
         "rss" => (p.rss_pages.max(0) as u64 * ps_kb).to_string(),
         "time" => format_runtime(p.runtime_usec),
@@ -221,6 +271,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let mut pid_filter: Option<HashSet<i32>> = None;
     let mut uid_filter: Option<HashSet<u32>> = None;
     let mut jid_filter: Option<HashSet<i32>> = None;
+    let mut tty_filter: Option<Vec<String>> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -281,7 +332,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     'm' => sort_rss = true,
                     'r' => sort_cpu = true,
                     'w' | 'H' | 'h' | 'S' => {}
-                    'o' | 'p' | 'U' | 'J' => {
+                    'o' | 'p' | 't' | 'U' | 'J' => {
                         let opt = chars[j];
                         let val = if j + 1 < chars.len() {
                             chars[j + 1..].iter().collect::<String>()
@@ -310,6 +361,17 @@ pub fn run(args: &[OsString]) -> ExitCode {
                                     return ExitCode::FAILURE;
                                 }
                             },
+                            't' => {
+                                let ttys = parse_tty_list(&val);
+                                if ttys.is_empty() {
+                                    return usage();
+                                }
+                                all_users = true;
+                                if ttys.iter().any(|t| t.is_empty()) {
+                                    all_no_tty = true;
+                                }
+                                tty_filter.get_or_insert_with(Vec::new).extend(ttys);
+                            }
                             'U' => match resolve_uid_list(&val) {
                                 Ok(set) => {
                                     all_users = true;
@@ -376,7 +438,12 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     return false;
                 }
             }
-            if !all_users && p.uid != my_uid && p.ruid != my_uid {
+            if let Some(ref tf) = tty_filter {
+                if !matches_tty_filter(p, tf) {
+                    return false;
+                }
+            }
+            if !all_users && p.uid != my_uid {
                 return false;
             }
             if !all_no_tty && !p.has_tty {
@@ -397,13 +464,19 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let ps_kb = page_size_kb();
     let mut uid_cache = HashMap::new();
 
+    let stdout = io::stdout();
+    let mut out = BufWriter::new(stdout.lock());
+
     if json {
-        println!("[");
+        if !matches!(write_line_or_broken_pipe(&mut out, "["), Ok(true)) {
+            return ExitCode::SUCCESS;
+        }
         for (idx, p) in selected.iter().enumerate() {
             let user = uid_name(p.uid, &mut uid_cache);
             let comma = if idx + 1 < selected.len() { "," } else { "" };
-            println!(
-                "  {{\"pid\":{},\"ppid\":{},\"pgid\":{},\"sid\":{},\"uid\":{},\"user\":{},\"gid\":{},\"jid\":{},\"stat\":{},\"vsz_kb\":{},\"rss_kb\":{},\"time\":{},\"comm\":{},\"args\":{}}}{}",
+            let tty_str = if p.tty.is_empty() { "??" } else { p.tty.as_str() };
+            let line = format!(
+                "  {{\"pid\":{},\"ppid\":{},\"pgid\":{},\"sid\":{},\"uid\":{},\"user\":{},\"gid\":{},\"jid\":{},\"tty\":{},\"stat\":{},\"vsz_kb\":{},\"rss_kb\":{},\"time\":{},\"comm\":{},\"args\":{}}}{}",
                 p.pid,
                 p.ppid,
                 p.pgid,
@@ -412,6 +485,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 json_quote(&user),
                 p.gid,
                 p.jid,
+                json_quote(tty_str),
                 json_quote(&p.stat_char.to_string()),
                 p.vsize / 1024,
                 p.rss_pages.max(0) as u64 * ps_kb,
@@ -420,8 +494,12 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 json_quote(&p.args),
                 comma
             );
+            if !matches!(write_line_or_broken_pipe(&mut out, &line), Ok(true)) {
+                return ExitCode::SUCCESS;
+            }
         }
-        println!("]");
+        let _ = write_line_or_broken_pipe(&mut out, "]");
+        let _ = out.flush();
         return ExitCode::SUCCESS;
     }
 
@@ -479,7 +557,9 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 line.push_str(&format!("{:<w$}", col.header, w = widths[idx]));
             }
         }
-        println!("{}", line.trim_end());
+        if !matches!(write_line_or_broken_pipe(&mut out, line.trim_end()), Ok(true)) {
+            return ExitCode::SUCCESS;
+        }
     }
 
     for row in &rows {
@@ -496,8 +576,11 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 line.push_str(&format!("{:<w$}", cell, w = widths[idx]));
             }
         }
-        println!("{line}");
+        if !matches!(write_line_or_broken_pipe(&mut out, &line), Ok(true)) {
+            return ExitCode::SUCCESS;
+        }
     }
+    let _ = out.flush();
 
     if rows.is_empty() {
         ExitCode::FAILURE
@@ -512,10 +595,49 @@ mod tests {
 
     #[test]
     fn parse_custom_o_spec() {
-        let cols = parse_o_spec("pid=PROC,comm=").unwrap();
-        assert_eq!(cols.len(), 2);
+        let cols = parse_o_spec("pid=PROC,tty,tt,comm=").unwrap();
+        assert_eq!(cols.len(), 4);
         assert_eq!(cols[0].header, "PROC");
-        assert_eq!(cols[1].header, "");
+        assert_eq!(cols[1].header, "TTY");
+        assert_eq!(cols[2].header, "TT");
+        assert_eq!(cols[3].header, "");
+    }
+
+    #[test]
+    fn tty_filter_matching() {
+        let p_tty = ProcInfo {
+            pid: 100,
+            ppid: 1,
+            pgid: 100,
+            sid: 100,
+            uid: 501,
+            ruid: 501,
+            gid: 20,
+            jid: 0,
+            start_sec: 0,
+            start_usec: 0,
+            runtime_usec: 0,
+            vsize: 0,
+            rss_pages: 0,
+            stat_char: 'S',
+            has_tty: true,
+            tty: "ttys000".to_string(),
+            comm: "zsh".to_string(),
+            args: "-zsh".to_string(),
+        };
+        let p_notty = ProcInfo {
+            has_tty: false,
+            tty: String::new(),
+            ..p_tty.clone()
+        };
+        assert!(matches_tty_filter(&p_tty, &parse_tty_list("ttys000")));
+        assert!(matches_tty_filter(&p_tty, &parse_tty_list("/dev/ttys000")));
+        assert!(matches_tty_filter(&p_tty, &parse_tty_list("s000")));
+        assert!(!matches_tty_filter(&p_tty, &parse_tty_list("ttys001")));
+        assert!(!matches_tty_filter(&p_tty, &parse_tty_list("?")));
+        assert!(matches_tty_filter(&p_notty, &parse_tty_list("?")));
+        assert!(matches_tty_filter(&p_notty, &parse_tty_list("??")));
+        assert!(!matches_tty_filter(&p_notty, &parse_tty_list("ttys000")));
     }
 
     #[test]

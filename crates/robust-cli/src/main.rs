@@ -1306,6 +1306,13 @@ fn run_embedded_script(script: &str, prog_name: &str, user_args: &[OsString]) ->
 }
 
 fn main() -> ExitCode {
+    #[cfg(unix)]
+    unsafe {
+        // Restore default SIGPIPE behavior so piping to `head` etc. exits cleanly
+        // without Rust stdout panicking on BrokenPipe.
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
+
     let args: Vec<OsString> = env::args_os().collect();
 
     // argv[0] からファイル名部分を取り出す
