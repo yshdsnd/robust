@@ -115,8 +115,35 @@ impl Shell {
             vars.insert(k.clone(), v);
             exported.insert(k);
         }
-        if !vars.contains_key("IFS") {
-            vars.insert("IFS".to_string(), " \t\n".to_string());
+        // POSIX/FreeBSD security: never inherit IFS from the environment on startup.
+        vars.insert("IFS".to_string(), " \t\n".to_string());
+        exported.remove("IFS");
+
+        // POSIX/FreeBSD: validate inherited PWD against "."; fall back to getcwd().
+        let pwd_valid = vars.get("PWD").is_some_and(|p| {
+            let path = Path::new(p);
+            if !path.is_absolute()
+                || path.components().any(|c| {
+                    matches!(
+                        c,
+                        std::path::Component::CurDir | std::path::Component::ParentDir
+                    )
+                })
+            {
+                return false;
+            }
+            match (fs::metadata(path), fs::metadata(".")) {
+                (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+                _ => false,
+            }
+        });
+        if !pwd_valid {
+            if let Ok(cwd) = env::current_dir() {
+                let s = cwd.to_string_lossy().into_owned();
+                vars.insert("PWD".to_string(), s.clone());
+                exported.insert("PWD".to_string());
+                unsafe { env::set_var("PWD", &s) };
+            }
         }
         vars.insert("OPTIND".to_string(), "1".to_string());
         if !vars.contains_key("PS1") {
@@ -358,13 +385,17 @@ impl Shell {
     }
 
     pub fn eval_str(&mut self, src: &str) -> Result<Flow, String> {
+        self.eval_str_with_cond(src, false)
+    }
+
+    pub fn eval_str_with_cond(&mut self, src: &str, in_cond: bool) -> Result<Flow, String> {
         let toks = lex(src)?;
         let mut parser = Parser::new(toks);
         let list = parser.parse_program()?;
         if self.opts.noexec {
             return Ok(Flow::None);
         }
-        self.exec_list(&list, false)
+        self.exec_list(&list, in_cond)
     }
 
     /// Capture stdout of a command string for `$(...)` and `` `...` ``.
@@ -459,9 +490,6 @@ impl Shell {
                 if !matches!(flow, Flow::None) {
                     return Ok(flow);
                 }
-                if self.opts.errexit && !in_cond && self.last_status != 0 {
-                    return Ok(Flow::Exit(self.last_status));
-                }
             }
         }
         Ok(Flow::None)
@@ -472,6 +500,26 @@ impl Shell {
         let flow = self.exec_pipeline(&ao.first, in_cond || has_rest)?;
         if !matches!(flow, Flow::None) {
             return Ok(flow);
+        }
+        if !has_rest {
+            let is_compound = ao.first.commands.len() == 1
+                && matches!(
+                    ao.first.commands[0],
+                    Command::BraceGroup(..)
+                        | Command::If { .. }
+                        | Command::For { .. }
+                        | Command::While { .. }
+                        | Command::Case { .. }
+                );
+            if self.opts.errexit
+                && !in_cond
+                && !ao.first.negated
+                && !is_compound
+                && self.last_status != 0
+            {
+                return Ok(Flow::Exit(self.last_status));
+            }
+            return Ok(Flow::None);
         }
         for (idx, (is_and, pipe)) in ao.rest.iter().enumerate() {
             let run = if *is_and {
@@ -484,6 +532,24 @@ impl Shell {
                 let f = self.exec_pipeline(pipe, in_cond || !is_last)?;
                 if !matches!(f, Flow::None) {
                     return Ok(f);
+                }
+                let is_compound = pipe.commands.len() == 1
+                    && matches!(
+                        pipe.commands[0],
+                        Command::BraceGroup(..)
+                            | Command::If { .. }
+                            | Command::For { .. }
+                            | Command::While { .. }
+                            | Command::Case { .. }
+                    );
+                if is_last
+                    && self.opts.errexit
+                    && !in_cond
+                    && !pipe.negated
+                    && !is_compound
+                    && self.last_status != 0
+                {
+                    return Ok(Flow::Exit(self.last_status));
                 }
             }
         }
@@ -570,7 +636,7 @@ impl Shell {
                 assigns,
                 words,
                 redirs,
-            } => self.exec_simple(assigns, words, redirs),
+            } => self.exec_simple(assigns, words, redirs, in_cond),
             Command::Subshell(list, redirs) => {
                 let pid = unsafe { libc::fork() };
                 if pid < 0 {
@@ -581,7 +647,7 @@ impl Shell {
                         eprintln!("rosh: {e}");
                         unsafe { libc::_exit(1) };
                     }
-                    let code = match self.exec_list(list, false) {
+                    let code = match self.exec_list(list, in_cond) {
                         Ok(Flow::Exit(c)) | Ok(Flow::Return(c)) => c,
                         Ok(_) => self.last_status,
                         Err(e) => {
@@ -671,6 +737,7 @@ impl Shell {
                 let _guard = self.apply_redirs_guarded(redirs)?;
                 self.loop_depth += 1;
                 let mut res = Flow::None;
+                let mut body_status = 0;
                 loop {
                     let cf = self.exec_list(cond, true)?;
                     if !matches!(cf, Flow::None) {
@@ -683,21 +750,27 @@ impl Shell {
                         self.last_status == 0
                     };
                     if !keep {
+                        self.last_status = body_status;
                         break;
                     }
                     match self.exec_list(body, in_cond)? {
-                        Flow::None => {}
+                        Flow::None => {
+                            body_status = self.last_status;
+                        }
                         Flow::Break(n) => {
                             if n > 1 {
                                 res = Flow::Break(n - 1);
                             }
+                            self.last_status = 0;
                             break;
                         }
                         Flow::Continue(n) => {
                             if n > 1 {
                                 res = Flow::Continue(n - 1);
+                                self.last_status = 0;
                                 break;
                             }
+                            body_status = 0;
                         }
                         f @ (Flow::Return(_) | Flow::Exit(_)) => {
                             res = f;
@@ -756,9 +829,10 @@ impl Shell {
         val: &str,
         rest_words: &[String],
         redirs: &[Redir],
+        in_cond: bool,
     ) -> Result<Flow, String> {
         if val.trim().is_empty() {
-            return self.exec_simple(assigns, rest_words, redirs);
+            return self.exec_simple(assigns, rest_words, redirs, in_cond);
         }
 
         // Fast path: alias value lexes cleanly into simple words (e.g. `ls -F`, `grep --color=auto`)
@@ -797,7 +871,7 @@ impl Shell {
                                         }
                                     }
                                     new_words.extend_from_slice(&rest_words[1..]);
-                                    return self.exec_simple(assigns, &new_words, redirs);
+                                    return self.exec_simple(assigns, &new_words, redirs, in_cond);
                                 }
                             }
                         }
@@ -805,7 +879,7 @@ impl Shell {
                 }
 
                 new_words.extend_from_slice(rest_words);
-                return self.exec_simple(assigns, &new_words, redirs);
+                return self.exec_simple(assigns, &new_words, redirs, in_cond);
             }
         }
 
@@ -823,7 +897,7 @@ impl Shell {
             combined.push(' ');
             combined.push_str(w);
         }
-        self.eval_str(&combined)
+        self.eval_str_with_cond(&combined, in_cond)
     }
 
     fn exec_simple(
@@ -831,6 +905,7 @@ impl Shell {
         assigns: &[(String, String)],
         words: &[String],
         redirs: &[Redir],
+        in_cond: bool,
     ) -> Result<Flow, String> {
         // POSIX alias expansion on unquoted first word (with recursion guard)
         if let Some(first) = words.first() {
@@ -838,7 +913,7 @@ impl Shell {
                 if let Some(val) = self.aliases.get(first).cloned() {
                     let alias_name = first.clone();
                     self.expanding_aliases.insert(alias_name.clone());
-                    let res = self.exec_expanded_alias(assigns, &val, &words[1..], redirs);
+                    let res = self.exec_expanded_alias(assigns, &val, &words[1..], redirs, in_cond);
                     self.expanding_aliases.remove(&alias_name);
                     return res;
                 }
@@ -885,7 +960,7 @@ impl Shell {
                 saved_env.push((k.clone(), self.get_var(k)));
                 self.set_var(k, &v)?;
             }
-            let flow = self.exec_builtin(cmd_name, cmd_args)?;
+            let flow = self.exec_builtin(cmd_name, cmd_args, in_cond)?;
             let _ = io::stdout().flush();
             let _ = io::stderr().flush();
             // Restore temporary env assignments unless POSIX special builtin
@@ -924,7 +999,7 @@ impl Shell {
             self.local_opts_scopes.push(None);
             self.func_depth += 1;
 
-            let flow = match self.exec_command(&fbody, false)? {
+            let flow = match self.exec_command(&fbody, in_cond)? {
                 Flow::Return(code) => {
                     self.last_status = code;
                     Flow::None
@@ -1166,7 +1241,7 @@ impl Shell {
         Ok(())
     }
 
-    fn exec_builtin(&mut self, name: &str, args: &[String]) -> Result<Flow, String> {
+    fn exec_builtin(&mut self, name: &str, args: &[String], in_cond: bool) -> Result<Flow, String> {
         match name {
             ":" | "true" | "bind" => {
                 self.last_status = 0;
@@ -1620,7 +1695,7 @@ impl Shell {
                     self.last_status = 0;
                     return Ok(Flow::None);
                 }
-                self.eval_str(&src)
+                self.eval_str_with_cond(&src, in_cond)
             }
             "." => {
                 let Some(file) = args.first() else {
@@ -1884,7 +1959,7 @@ impl Shell {
                 }
                 let target = &args[0];
                 if is_builtin(target) {
-                    return self.exec_builtin(target, &args[1..]);
+                    return self.exec_builtin(target, &args[1..], in_cond);
                 }
                 if self.has_applet(target) {
                     let prev_pref = self.prefer_builtin;
@@ -1995,7 +2070,7 @@ impl Shell {
                     return Ok(Flow::None);
                 }
                 if !force_path && is_builtin(target) {
-                    return self.exec_builtin(target, &args[i + 1..]);
+                    return self.exec_builtin(target, &args[i + 1..], in_cond);
                 }
                 self.exec_external_or_applet(target, &args[i + 1..], &[], &[], force_path)
             }
@@ -2070,16 +2145,95 @@ fn dup_and_close(src: RawFd, dst: RawFd) -> Result<(), String> {
 }
 
 fn feed_string_to_fd(text: &str, target_fd: RawFd) -> Result<(), String> {
-    let mut fds = [0i32; 2];
-    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
-        return Err(format!("pipe: {}", io::Error::last_os_error()));
-    }
     let bytes = text.as_bytes();
-    unsafe {
-        libc::write(fds[1], bytes.as_ptr() as *const libc::c_void, bytes.len());
-        libc::close(fds[1]);
+    // Small payloads fit safely in a kernel pipe buffer without blocking.
+    if bytes.len() <= 4096 {
+        let mut fds = [0i32; 2];
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return Err(format!("pipe: {}", io::Error::last_os_error()));
+        }
+        let mut written = 0usize;
+        while written < bytes.len() {
+            let n = unsafe {
+                libc::write(
+                    fds[1],
+                    bytes[written..].as_ptr() as *const libc::c_void,
+                    bytes.len() - written,
+                )
+            };
+            if n < 0 {
+                let err = io::Error::last_os_error();
+                if err.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                unsafe {
+                    libc::close(fds[0]);
+                    libc::close(fds[1]);
+                }
+                return Err(format!("write: {err}"));
+            }
+            written += n as usize;
+        }
+        unsafe { libc::close(fds[1]) };
+        return dup_and_close(fds[0], target_fd);
     }
-    dup_and_close(fds[0], target_fd)
+
+    // Large heredocs use an immediately-unlinked temporary file to avoid pipe deadlock.
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let pid = std::process::id();
+    let dir = env::temp_dir();
+    let mut fd: RawFd = -1;
+    for _ in 0..64 {
+        let seq = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = dir.join(format!("rosh-heredoc-{pid}-{seq}"));
+        let Ok(cpath) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()) else {
+            continue;
+        };
+        let opened = unsafe {
+            libc::open(
+                cpath.as_ptr(),
+                libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_CLOEXEC,
+                0o600 as libc::c_uint,
+            )
+        };
+        if opened >= 0 {
+            unsafe { libc::unlink(cpath.as_ptr()) };
+            fd = opened;
+            break;
+        }
+    }
+    if fd < 0 {
+        return Err(format!(
+            "heredoc tempfile: {}",
+            io::Error::last_os_error()
+        ));
+    }
+
+    let mut written = 0usize;
+    while written < bytes.len() {
+        let n = unsafe {
+            libc::write(
+                fd,
+                bytes[written..].as_ptr() as *const libc::c_void,
+                bytes.len() - written,
+            )
+        };
+        if n < 0 {
+            let err = io::Error::last_os_error();
+            if err.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            unsafe { libc::close(fd) };
+            return Err(format!("heredoc write: {err}"));
+        }
+        written += n as usize;
+    }
+    if unsafe { libc::lseek(fd, 0, libc::SEEK_SET) } < 0 {
+        let err = io::Error::last_os_error();
+        unsafe { libc::close(fd) };
+        return Err(format!("heredoc lseek: {err}"));
+    }
+    dup_and_close(fd, target_fd)
 }
 
 fn wait_status_to_code(status: libc::c_int) -> i32 {
