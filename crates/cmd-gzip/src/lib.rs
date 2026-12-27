@@ -124,7 +124,6 @@ fn run_common(args: &[OsString], default_decompress: bool, default_stdout: bool)
                 }
                 continue;
             }
-            parsing = false;
         }
         files.push(PathBuf::from(arg));
     }

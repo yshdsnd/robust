@@ -262,7 +262,19 @@ fn run_common(args: &[OsString], default_decompress: bool) -> ExitCode {
     }
 
     let mut had_err = false;
-    for path in &files {
+    for orig_path in &files {
+        let resolved: PathBuf = if decompress
+            && !orig_path.exists()
+            && !orig_path.to_string_lossy().ends_with(".Z")
+        {
+            let mut p = orig_path.as_os_str().to_os_string();
+            p.push(".Z");
+            let pb = PathBuf::from(p);
+            if pb.exists() { pb } else { orig_path.clone() }
+        } else {
+            orig_path.clone()
+        };
+        let path = resolved.as_path();
         let data = match fs::read(path) {
             Ok(d) => d,
             Err(e) => {

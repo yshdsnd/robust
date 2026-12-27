@@ -358,8 +358,8 @@ pub fn run_uudecode(args: &[OsString], default_b64: bool) -> CmdResult {
         }
         for ch in s[1..].chars() {
             match ch {
-                'p' | 'm' => to_stdout = true,
-                'c' | 'i' | 'r' | 's' => {}
+                'p' => to_stdout = true,
+                'c' | 'i' | 'm' | 'r' | 's' => {}
                 'o' => {
                     i += 1;
                     if i >= args.len() {

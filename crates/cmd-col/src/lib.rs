@@ -145,9 +145,10 @@ pub fn col_stream<R: Read, W: Write>(
     reader.read_to_string(&mut input)?;
 
     // Map half-line index (even = full line, odd = half line) -> cells in order
-    let mut lines: BTreeMap<usize, Vec<Cell>> = BTreeMap::new();
-    let mut cur_line: usize = 0;
-    let mut max_line: usize = 0;
+    let mut lines: BTreeMap<i64, Vec<Cell>> = BTreeMap::new();
+    let mut cur_line: i64 = 0;
+    let mut min_line: i64 = 0;
+    let mut max_line: i64 = 0;
     let mut cur_col: usize = 0;
 
     let mut chars = input.chars();
@@ -174,13 +175,26 @@ pub fn col_stream<R: Read, W: Write>(
             }
             '\x0b' => {
                 // VT: reverse line feed
-                cur_line = cur_line.saturating_sub(2);
+                cur_line -= 2;
+                if cur_line < min_line {
+                    min_line = cur_line;
+                }
             }
             '\x1b' => {
                 if let Some(next) = chars.next() {
                     match next {
-                        '7' | '\x07' => cur_line = cur_line.saturating_sub(2),
-                        '8' | '\x08' => cur_line = cur_line.saturating_sub(1),
+                        '7' | '\x07' => {
+                            cur_line -= 2;
+                            if cur_line < min_line {
+                                min_line = cur_line;
+                            }
+                        }
+                        '8' | '\x08' => {
+                            cur_line -= 1;
+                            if cur_line < min_line {
+                                min_line = cur_line;
+                            }
+                        }
                         '9' | '\x09' => {
                             cur_line += 1;
                             if cur_line > max_line {
@@ -216,8 +230,12 @@ pub fn col_stream<R: Read, W: Write>(
     }
 
     let mut enc = [0u8; 4];
-    let step = if opts.fine { 1 } else { 2 };
-    let mut line_idx = 0;
+    let step: i64 = if opts.fine { 1 } else { 2 };
+    let mut line_idx: i64 = if !opts.fine && (min_line & 1) != 0 {
+        min_line - 1
+    } else {
+        min_line
+    };
     let total_lines = max_line;
 
     while line_idx < total_lines || (line_idx == total_lines && lines.contains_key(&line_idx)) {
@@ -256,9 +274,14 @@ pub fn col_stream<R: Read, W: Write>(
         if line_idx < total_lines || had_cells {
             if opts.fine && step == 1 {
                 if (line_idx & 1) == 0 && lines.contains_key(&(line_idx + 1)) {
-                    out.write_all(b"\x1b9")?;
-                } else if (line_idx & 1) == 1 {
-                    out.write_all(b"\x1b9")?;
+                    out.write_all(b"\x1b9\r")?;
+                } else if (line_idx & 1) != 0 {
+                    if !lines.is_empty() {
+                        out.write_all(b"\x1b9\r")?;
+                    } else {
+                        out.write_all(b"\n\x1b9")?;
+                        break;
+                    }
                 } else {
                     out.write_all(b"\n")?;
                     line_idx += 2;
