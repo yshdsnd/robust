@@ -197,6 +197,9 @@ fn format_hexdump_line(offset: u64, chunk: &[u8], mode: HexMode) -> String {
             for &b in chunk {
                 s.push_str(&format!(" {b:03o}"));
             }
+            for _ in chunk.len()..16 {
+                s.push_str("    ");
+            }
             s
         }
         HexMode::OneByteChr => {
@@ -204,11 +207,15 @@ fn format_hexdump_line(offset: u64, chunk: &[u8], mode: HexMode) -> String {
             for &b in chunk {
                 s.push_str(&format!(" {}", escape_char(b)));
             }
+            for _ in chunk.len()..16 {
+                s.push_str("    ");
+            }
             s
         }
         HexMode::TwoByteHex | HexMode::TwoByteDec | HexMode::TwoByteOct => {
             let mut s = format!("{offset:07x}");
             let mut i = 0;
+            let mut cols = 0;
             while i < chunk.len() {
                 let lo = chunk[i] as u16;
                 let hi = if i + 1 < chunk.len() {
@@ -218,12 +225,16 @@ fn format_hexdump_line(offset: u64, chunk: &[u8], mode: HexMode) -> String {
                 };
                 let val = lo | (hi << 8);
                 match mode {
-                    HexMode::TwoByteHex => s.push_str(&format!(" {val:04x}")),
-                    HexMode::TwoByteDec => s.push_str(&format!(" {val:05}")),
-                    HexMode::TwoByteOct => s.push_str(&format!(" {val:06o}")),
+                    HexMode::TwoByteHex => s.push_str(&format!("    {val:04x}")),
+                    HexMode::TwoByteDec => s.push_str(&format!("   {val:05}")),
+                    HexMode::TwoByteOct => s.push_str(&format!("  {val:06o}")),
                     _ => unreachable!(),
                 }
                 i += 2;
+                cols += 1;
+            }
+            for _ in cols..8 {
+                s.push_str("        ");
             }
             s
         }
@@ -360,7 +371,52 @@ fn format_od_addr(off: u64, radix: AddrRadix) -> String {
     }
 }
 
-fn format_od_row(chunk: &[u8], fmt: OdFmt) -> String {
+fn is_utf8_locale() -> bool {
+    for var in ["LC_ALL", "LC_CTYPE", "LANG"] {
+        if let Ok(val) = std::env::var(var) {
+            if !val.is_empty() {
+                let lower = val.to_ascii_lowercase();
+                return lower.contains("utf-8") || lower.contains("utf8");
+            }
+        }
+    }
+    false
+}
+
+fn build_od_escaped_slots(data: &[u8], utf8: bool) -> Vec<String> {
+    let mut slots = Vec::with_capacity(data.len());
+    let mut i = 0;
+    while i < data.len() {
+        let b = data[i];
+        if utf8 && b >= 0x80 {
+            let max_len = (data.len() - i).min(4);
+            let mut matched = None;
+            for len in 2..=max_len {
+                if let Ok(s) = std::str::from_utf8(&data[i..i + len]) {
+                    if let Some(ch) = s.chars().next() {
+                        if ch.len_utf8() == len && !ch.is_control() {
+                            matched = Some((ch, len));
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some((ch, len)) = matched {
+                slots.push(format!("   {ch}"));
+                for _ in 1..len {
+                    slots.push("  **".to_string());
+                }
+                i += len;
+                continue;
+            }
+        }
+        slots.push(format!(" {}", escape_char(b)));
+        i += 1;
+    }
+    slots
+}
+
+fn format_od_row(chunk: &[u8], fmt: OdFmt, escaped_slots: Option<&[String]>) -> String {
     let mut s = String::new();
     match fmt {
         OdFmt::NamedChar => {
@@ -374,8 +430,18 @@ fn format_od_row(chunk: &[u8], fmt: OdFmt) -> String {
             }
         }
         OdFmt::EscapedChar => {
-            for &b in chunk {
-                s.push_str(&format!(" {}", escape_char(b)));
+            s.push(' ');
+            if let Some(slots) = escaped_slots {
+                for slot in slots {
+                    s.push_str(slot);
+                }
+            } else {
+                for &b in chunk {
+                    s.push_str(&format!(" {}", escape_char(b)));
+                }
+            }
+            for _ in chunk.len()..16 {
+                s.push_str("    ");
             }
         }
         OdFmt::Octal(sz) | OdFmt::Signed(sz) | OdFmt::Unsigned(sz) | OdFmt::Hex(sz) => {
@@ -556,6 +622,12 @@ pub fn run_od(args: &[OsString]) -> ExitCode {
         }
     };
 
+    let escaped_all = if fmts.contains(&OdFmt::EscapedChar) {
+        Some(build_od_escaped_slots(&data, is_utf8_locale()))
+    } else {
+        None
+    };
+
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
     let mut prev_chunk: Option<&[u8]> = None;
@@ -573,6 +645,10 @@ pub fn run_od(args: &[OsString]) -> ExitCode {
         skipped_dup = false;
         prev_chunk = Some(chunk);
 
+        let chunk_slots = escaped_all
+            .as_deref()
+            .map(|all| &all[idx * 16..idx * 16 + chunk.len()]);
+
         for (fi, &fmt) in fmts.iter().enumerate() {
             let addr = if fi == 0 {
                 format_od_addr(off, radix)
@@ -581,7 +657,7 @@ pub fn run_od(args: &[OsString]) -> ExitCode {
             } else {
                 "       ".to_string()
             };
-            let _ = writeln!(out, "{addr}{}", format_od_row(chunk, fmt));
+            let _ = writeln!(out, "{addr}{}", format_od_row(chunk, fmt, chunk_slots));
         }
     }
 
