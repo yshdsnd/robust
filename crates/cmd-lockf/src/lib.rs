@@ -3,15 +3,40 @@ use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use robust_core::CmdResult;
 
 const EX_USAGE: u8 = 64;
+const EX_UNAVAILABLE: u8 = 69;
 const EX_OSERR: u8 = 71;
 const EX_CANTCREAT: u8 = 73;
 const EX_TEMPFAIL: u8 = 75;
+
+static CHILD_PID: AtomicI32 = AtomicI32::new(0);
+
+extern "C" fn handle_sigalrm(_sig: libc::c_int) {}
+
+extern "C" fn handle_sigterm(_sig: libc::c_int) {
+    let pid = CHILD_PID.load(Ordering::SeqCst);
+    if pid > 0 {
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+        }
+    }
+}
+
+fn install_signal_no_restart(sig: libc::c_int, handler: extern "C" fn(libc::c_int)) {
+    unsafe {
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction = handler as *const () as usize;
+        libc::sigemptyset(&mut sa.sa_mask);
+        sa.sa_flags = 0;
+        libc::sigaction(sig, &sa, std::ptr::null_mut());
+    }
+}
 
 fn usage() -> ExitCode {
     eprintln!("usage: lockf [-knpsTw] [-t seconds] file command [arguments]");
@@ -24,6 +49,7 @@ struct Options {
     no_create: bool,
     write_pid: bool,
     silent: bool,
+    term_child: bool,
     write_mode: bool,
     timeout: Option<u64>,
     lockname: OsString,
@@ -35,6 +61,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
     let mut no_create = false;
     let mut write_pid = false;
     let mut silent = false;
+    let mut term_child = false;
     let mut write_mode = false;
     let mut timeout: Option<u64> = None;
 
@@ -55,7 +82,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
                 'k' => keep = true,
                 'n' => no_create = true,
                 's' => silent = true,
-                'T' => {}
+                'T' => term_child = true,
                 'p' => {
                     write_pid = true;
                     write_mode = true;
@@ -102,6 +129,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
         no_create,
         write_pid,
         silent,
+        term_child,
         write_mode,
         timeout,
         lockname,
@@ -145,30 +173,48 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 return usage();
             }
         };
-        let deadline = opts.timeout.map(|t| Instant::now() + Duration::from_secs(t));
-        loop {
-            if unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-                return ExitCode::SUCCESS;
-            }
-            let err = io::Error::last_os_error();
-            if err.raw_os_error() != Some(libc::EWOULDBLOCK)
-                && err.raw_os_error() != Some(libc::EAGAIN)
-            {
-                if !opts.silent {
-                    eprintln!("lockf: {s}: {err}");
-                }
-                return ExitCode::from(EX_CANTCREAT);
-            }
-            if let Some(dl) = deadline {
-                if Instant::now() >= dl {
-                    if !opts.silent {
-                        eprintln!("lockf: {s}: already locked");
-                    }
-                    return ExitCode::from(EX_TEMPFAIL);
-                }
-            }
-            thread::sleep(Duration::from_millis(10));
+        // FD lock mode: first try non-blocking, then blocking (with SIGALRM if timed)
+        // to avoid spinning in flock().
+        if unsafe { libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            return ExitCode::SUCCESS;
         }
+        let err = io::Error::last_os_error();
+        if err.raw_os_error() != Some(libc::EWOULDBLOCK)
+            && err.raw_os_error() != Some(libc::EAGAIN)
+        {
+            if !opts.silent {
+                eprintln!("lockf: {s}: {err}");
+            }
+            return ExitCode::from(EX_CANTCREAT);
+        }
+        if opts.timeout == Some(0) {
+            if !opts.silent {
+                eprintln!("lockf: {s}: already locked");
+            }
+            return ExitCode::from(EX_TEMPFAIL);
+        }
+        if let Some(secs) = opts.timeout {
+            install_signal_no_restart(libc::SIGALRM, handle_sigalrm);
+            unsafe { libc::alarm(secs.min(u32::MAX as u64) as u32) };
+        }
+        let rc = unsafe { libc::flock(fd, libc::LOCK_EX) };
+        if opts.timeout.is_some() {
+            unsafe { libc::alarm(0) };
+        }
+        if rc == 0 {
+            return ExitCode::SUCCESS;
+        }
+        let err = io::Error::last_os_error();
+        if err.raw_os_error() == Some(libc::EINTR) {
+            if !opts.silent {
+                eprintln!("lockf: {s}: already locked");
+            }
+            return ExitCode::from(EX_TEMPFAIL);
+        }
+        if !opts.silent {
+            eprintln!("lockf: {s}: {err}");
+        }
+        return ExitCode::from(EX_CANTCREAT);
     }
 
     let c_path = match CString::new(opts.lockname.as_bytes()) {
@@ -207,7 +253,12 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 if !opts.silent {
                     eprintln!("lockf: cannot open {}: {e}", opts.lockname.to_string_lossy());
                 }
-                return ExitCode::from(EX_CANTCREAT);
+                let code = if opts.no_create && e.raw_os_error() == Some(libc::ENOENT) {
+                    EX_UNAVAILABLE
+                } else {
+                    EX_CANTCREAT
+                };
+                return ExitCode::from(code);
             }
         }
     };
@@ -237,7 +288,21 @@ pub fn run(args: &[OsString]) -> CmdResult {
         }
     }
 
-    let status = child.wait();
+    if opts.term_child {
+        CHILD_PID.store(child.id() as i32, Ordering::SeqCst);
+        install_signal_no_restart(libc::SIGTERM, handle_sigterm);
+    }
+
+    let status = loop {
+        match child.wait() {
+            Ok(st) => break Ok(st),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => break Err(e),
+        }
+    };
+    if opts.term_child {
+        CHILD_PID.store(0, Ordering::SeqCst);
+    }
     if !opts.keep {
         unsafe { libc::unlink(c_path.as_ptr()) };
     }

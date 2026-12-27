@@ -341,6 +341,13 @@ fn run_common(args: &[OsString], is_pgrep: bool) -> ExitCode {
         }
     };
 
+    if let Some(target_pid) = pidfile_pid {
+        if !procs.iter().any(|p| p.pid == target_pid) {
+            eprintln!("{prog}: Cannot get process list (No such process)");
+            return ExitCode::from(3);
+        }
+    }
+
     let my_pid = std::process::id() as i32;
     let ancestors = if include_ancestors {
         let mut s = HashSet::new();
