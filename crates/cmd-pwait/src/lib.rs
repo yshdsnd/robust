@@ -142,7 +142,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
 
     let deadline = timeout.map(|d| Instant::now() + d);
 
-    #[cfg(target_os = "freebsd")]
+    #[cfg(any(target_os = "freebsd", target_os = "macos"))]
     {
         let kq = unsafe { libc::kqueue() };
         if kq >= 0 {
@@ -153,10 +153,25 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 ev.ident = pid as usize;
                 ev.filter = libc::EVFILT_PROC;
                 ev.flags = libc::EV_ADD;
-                ev.fflags = libc::NOTE_EXIT;
-                if unsafe { libc::kevent(kq, &ev, 1, std::ptr::null_mut(), 0, std::ptr::null()) }
-                    == -1
+                #[cfg(target_os = "macos")]
                 {
+                    ev.fflags = libc::NOTE_EXIT | libc::NOTE_EXITSTATUS;
+                }
+                #[cfg(target_os = "freebsd")]
+                {
+                    ev.fflags = libc::NOTE_EXIT;
+                }
+                let mut rc = unsafe {
+                    libc::kevent(kq, &ev, 1, std::ptr::null_mut(), 0, std::ptr::null())
+                };
+                #[cfg(target_os = "macos")]
+                if rc == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::EPERM) {
+                    ev.fflags = libc::NOTE_EXIT;
+                    rc = unsafe {
+                        libc::kevent(kq, &ev, 1, std::ptr::null_mut(), 0, std::ptr::null())
+                    };
+                }
+                if rc == -1 {
                     let err = io::Error::last_os_error();
                     if err.raw_os_error() == Some(libc::ESRCH) {
                         active.remove(&pid);
@@ -213,10 +228,14 @@ pub fn run(args: &[OsString]) -> CmdResult {
                     active.remove(&pid);
                     ndone += 1;
                     if verbose {
+                        #[cfg(target_os = "macos")]
+                        let has_status = (ev.fflags & libc::NOTE_EXITSTATUS) != 0;
+                        #[cfg(target_os = "freebsd")]
+                        let has_status = true;
                         let status = ev.data as libc::c_int;
-                        if libc::WIFEXITED(status) {
+                        if has_status && libc::WIFEXITED(status) {
                             println!("{pid}: exited with status {}.", libc::WEXITSTATUS(status));
-                        } else if libc::WIFSIGNALED(status) {
+                        } else if has_status && libc::WIFSIGNALED(status) {
                             println!("{pid}: killed by signal {}.", libc::WTERMSIG(status));
                         } else {
                             println!("{pid}: terminated.");

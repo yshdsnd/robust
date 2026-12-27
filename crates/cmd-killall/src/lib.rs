@@ -176,7 +176,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
             } else {
                 let err = std::io::Error::last_os_error();
                 if err.raw_os_error() != Some(libc::ESRCH) {
-                    eprintln!("killall: warning: kill -TERM {}: {err}", p.pid);
+                    let sig_label = robust_core::signal::signal_name(signal)
+                        .map(String::from)
+                        .unwrap_or_else(|| signal.to_string());
+                    eprintln!("killall: warning: kill -{sig_label} {}: {err}", p.pid);
                 }
             }
         }

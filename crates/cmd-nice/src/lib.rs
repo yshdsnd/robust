@@ -85,7 +85,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
 
     // Read current priority, clearing errno first
     unsafe {
-        #[cfg(target_os = "freebsd")]
+        #[cfg(any(target_os = "freebsd", target_os = "macos"))]
         {
             *libc::__error() = 0;
         }

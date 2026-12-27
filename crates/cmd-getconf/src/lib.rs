@@ -27,7 +27,9 @@ const SYSCONF_VARS: &[(&str, libc::c_int)] = &[
     ("_NPROCESSORS_CONF", libc::_SC_NPROCESSORS_CONF),
     ("NPROCESSORS_ONLN", libc::_SC_NPROCESSORS_ONLN),
     ("_NPROCESSORS_ONLN", libc::_SC_NPROCESSORS_ONLN),
+    #[cfg(not(target_os = "macos"))]
     ("PHYS_PAGES", libc::_SC_PHYS_PAGES),
+    #[cfg(not(target_os = "macos"))]
     ("_PHYS_PAGES", libc::_SC_PHYS_PAGES),
     ("SYMLOOP_MAX", libc::_SC_SYMLOOP_MAX),
     ("TTY_NAME_MAX", libc::_SC_TTY_NAME_MAX),
@@ -59,6 +61,7 @@ const PATHCONF_VARS: &[(&str, libc::c_int)] = &[
     ("NO_TRUNC", libc::_PC_NO_TRUNC),
     ("_POSIX_NO_TRUNC", libc::_PC_NO_TRUNC),
     ("FILESIZEBITS", libc::_PC_FILESIZEBITS),
+    #[cfg(any(target_os = "freebsd", target_os = "macos"))]
     ("SYMLINK_MAX", libc::_PC_SYMLINK_MAX),
 ];
 

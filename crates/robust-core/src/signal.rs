@@ -7,6 +7,8 @@ pub const SIGNALS: &[(libc::c_int, &str)] = &[
     (libc::SIGILL, "ILL"),
     (libc::SIGTRAP, "TRAP"),
     (libc::SIGABRT, "ABRT"),
+    #[cfg(any(target_os = "freebsd", target_os = "macos"))]
+    (libc::SIGEMT, "EMT"),
     (libc::SIGFPE, "FPE"),
     (libc::SIGKILL, "KILL"),
     (libc::SIGBUS, "BUS"),
@@ -28,7 +30,7 @@ pub const SIGNALS: &[(libc::c_int, &str)] = &[
     (libc::SIGVTALRM, "VTALRM"),
     (libc::SIGPROF, "PROF"),
     (libc::SIGWINCH, "WINCH"),
-    #[cfg(target_os = "freebsd")]
+    #[cfg(any(target_os = "freebsd", target_os = "macos"))]
     (libc::SIGINFO, "INFO"),
     (libc::SIGUSR1, "USR1"),
     (libc::SIGUSR2, "USR2"),
