@@ -559,6 +559,14 @@ fn diff_files(
     Ok(true)
 }
 
+fn same_inode(p1: &Path, p2: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (fs::metadata(p1), fs::metadata(p2)) {
+        (Ok(m1), Ok(m2)) => m1.dev() == m2.dev() && m1.ino() == m2.ino(),
+        _ => false,
+    }
+}
+
 fn diff_dirs(
     d1: &Path,
     d2: &Path,
@@ -566,6 +574,9 @@ fn diff_dirs(
     out: &mut impl Write,
     json_out: &mut Vec<String>,
 ) -> Result<bool, String> {
+    if same_inode(d1, d2) {
+        return Ok(false);
+    }
     let mut names = BTreeSet::new();
     for entry in fs::read_dir(d1).map_err(|e| format!("{}: {e}", d1.display()))? {
         if let Ok(ent) = entry {
