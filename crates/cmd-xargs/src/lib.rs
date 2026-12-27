@@ -12,6 +12,7 @@ struct Options {
     null_sep: bool,
     eof_str: Option<String>,
     replace_i: Option<String>,
+    replace_limit: Option<usize>,
     replace_j: Option<String>,
     max_lines: Option<usize>,
     max_args: Option<usize>,
@@ -36,6 +37,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
     let mut null_sep = false;
     let mut eof_str: Option<String> = None;
     let mut replace_i: Option<String> = None;
+    let mut replace_limit: Option<usize> = Some(5);
     let mut replace_j: Option<String> = None;
     let mut max_lines: Option<usize> = None;
     let mut max_args: Option<usize> = None;
@@ -127,6 +129,11 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
                             if n == 0 {
                                 return Err(usage());
                             }
+                            let arg_max = unsafe { libc::sysconf(libc::_SC_ARG_MAX) };
+                            if arg_max > 0 && n > arg_max as usize {
+                                eprintln!("xargs: maxargs {val}: too large");
+                                return Err(ExitCode::FAILURE);
+                            }
                             max_args = Some(n);
                         }
                         'P' => {
@@ -140,7 +147,11 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
                             }
                             max_chars = n;
                         }
-                        'R' | 'S' => {}
+                        'R' => {
+                            let n: isize = val.parse().map_err(|_| usage())?;
+                            replace_limit = if n <= 0 { None } else { Some(n as usize) };
+                        }
+                        'S' => {}
                         _ => unreachable!(),
                     }
                     break;
@@ -165,6 +176,7 @@ fn parse_args(args: &[OsString]) -> Result<Options, ExitCode> {
         null_sep,
         eof_str,
         replace_i,
+        replace_limit,
         replace_j,
         max_lines,
         max_args,
@@ -220,90 +232,93 @@ fn read_lines_mode<R: Read>(reader: R, eof_str: Option<&str>) -> io::Result<Vec<
     Ok(lines)
 }
 
-fn read_items_whitespace<R: Read>(reader: R, eof_str: Option<&str>) -> io::Result<Vec<Vec<String>>> {
-    let mut br = BufReader::new(reader);
+fn read_items_whitespace<R: Read>(mut reader: R, eof_str: Option<&str>) -> io::Result<Vec<Vec<String>>> {
+    let mut content = String::new();
+    reader.read_to_string(&mut content)?;
+
     let mut all_lines = Vec::new();
-    let mut line = String::new();
+    let mut line_tokens = Vec::new();
+    let mut cur = String::new();
+    let mut in_word = false;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut hit_eof = false;
+    let chars: Vec<char> = content.chars().collect();
+    let mut i = 0;
 
-    loop {
-        line.clear();
-        let n = br.read_line(&mut line)?;
-        if n == 0 {
-            break;
-        }
-        let mut line_tokens = Vec::new();
-        let mut cur = String::new();
-        let mut in_word = false;
-        let mut in_single = false;
-        let mut in_double = false;
-        let mut hit_eof = false;
-        let chars: Vec<char> = line.chars().collect();
-        let mut i = 0;
-
-        while i < chars.len() {
-            let ch = chars[i];
-            if in_single {
-                if ch == '\'' {
-                    in_single = false;
-                } else {
+    while i < chars.len() {
+        let ch = chars[i];
+        if in_single {
+            if ch == '\'' {
+                in_single = false;
+            } else {
+                cur.push(ch);
+            }
+        } else if in_double {
+            if ch == '"' {
+                in_double = false;
+            } else {
+                cur.push(ch);
+            }
+        } else {
+            match ch {
+                ' ' | '\t' | '\r' => {
+                    if in_word {
+                        let tok = std::mem::take(&mut cur);
+                        if eof_str.is_some_and(|e| e == tok) {
+                            hit_eof = true;
+                            break;
+                        }
+                        line_tokens.push(tok);
+                        in_word = false;
+                    }
+                }
+                '\n' => {
+                    if in_word {
+                        let tok = std::mem::take(&mut cur);
+                        if eof_str.is_some_and(|e| e == tok) {
+                            hit_eof = true;
+                            break;
+                        }
+                        line_tokens.push(tok);
+                        in_word = false;
+                    }
+                    if !line_tokens.is_empty() {
+                        all_lines.push(std::mem::take(&mut line_tokens));
+                    }
+                }
+                '\'' => {
+                    in_single = true;
+                    in_word = true;
+                }
+                '"' => {
+                    in_double = true;
+                    in_word = true;
+                }
+                '\\' => {
+                    in_word = true;
+                    if i + 1 < chars.len() {
+                        i += 1;
+                        cur.push(chars[i]);
+                    }
+                }
+                _ => {
+                    in_word = true;
                     cur.push(ch);
                 }
-            } else if in_double {
-                if ch == '"' {
-                    in_double = false;
-                } else {
-                    cur.push(ch);
-                }
-            } else {
-                match ch {
-                    ' ' | '\t' | '\n' | '\r' => {
-                        if in_word {
-                            let tok = std::mem::take(&mut cur);
-                            if eof_str.is_some_and(|e| e == tok) {
-                                hit_eof = true;
-                                break;
-                            }
-                            line_tokens.push(tok);
-                            in_word = false;
-                        }
-                    }
-                    '\'' => {
-                        in_single = true;
-                        in_word = true;
-                    }
-                    '"' => {
-                        in_double = true;
-                        in_word = true;
-                    }
-                    '\\' => {
-                        in_word = true;
-                        if i + 1 < chars.len() {
-                            i += 1;
-                            cur.push(chars[i]);
-                        }
-                    }
-                    _ => {
-                        in_word = true;
-                        cur.push(ch);
-                    }
-                }
-            }
-            i += 1;
-        }
-        if in_word && !hit_eof {
-            let tok = std::mem::take(&mut cur);
-            if eof_str.is_some_and(|e| e == tok) {
-                hit_eof = true;
-            } else {
-                line_tokens.push(tok);
             }
         }
-        if !line_tokens.is_empty() {
-            all_lines.push(line_tokens);
+        i += 1;
+    }
+
+    if in_word && !hit_eof {
+        let tok = std::mem::take(&mut cur);
+        if !eof_str.is_some_and(|e| e == tok) {
+            line_tokens.push(tok);
         }
-        if hit_eof {
-            break;
-        }
+    }
+    if !line_tokens.is_empty() {
+        all_lines.push(line_tokens);
     }
 
     Ok(all_lines)
@@ -424,10 +439,22 @@ pub fn run(args: &[OsString]) -> CmdResult {
             }
         };
         for item in items {
+            let mut replaced_args = 0usize;
             let expanded: Vec<OsString> = opts
                 .util_args
                 .iter()
-                .map(|a| OsString::from(a.to_string_lossy().replace(repl.as_str(), &item)))
+                .map(|a| {
+                    let s = a.to_string_lossy();
+                    let can_replace = opts
+                        .replace_limit
+                        .is_none_or(|lim| replaced_args < lim);
+                    if can_replace && s.contains(repl.as_str()) {
+                        replaced_args += 1;
+                        OsString::from(s.replace(repl.as_str(), &item))
+                    } else {
+                        a.clone()
+                    }
+                })
                 .collect();
             invoke_batch(&opts, &expanded, &mut children, &mut worst);
         }
@@ -444,11 +471,10 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 return ExitCode::FAILURE;
             }
         };
-        if items.is_empty() {
-            Vec::new()
-        } else {
-            vec![items]
-        }
+        items
+            .into_iter()
+            .map(|s| if s.is_empty() { Vec::new() } else { vec![s] })
+            .collect()
     } else {
         match read_items_whitespace(stdin.lock(), opts.eof_str.as_deref()) {
             Ok(v) => v,

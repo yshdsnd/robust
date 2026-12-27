@@ -184,6 +184,72 @@ fn parse_patches(text: &str) -> Vec<FilePatch> {
             continue;
         }
 
+        // Headerless unified diff hunk (e.g., when target file is given on CLI)
+        if parse_unified_header(lines[i]).is_some() {
+            let mut hunks = Vec::new();
+            while i < lines.len() {
+                if lines[i].starts_with("--- ") && i + 1 < lines.len() && lines[i + 1].starts_with("+++ ") {
+                    break;
+                }
+                if let Some((os, oc, ns, nc)) = parse_unified_header(lines[i]) {
+                    i += 1;
+                    let mut hlines = Vec::new();
+                    let mut old_seen = 0usize;
+                    let mut new_seen = 0usize;
+                    while i < lines.len() && (old_seen < oc || new_seen < nc) {
+                        let l = lines[i];
+                        if l.starts_with("\\ No newline") {
+                            i += 1;
+                            continue;
+                        }
+                        let Some(first) = l.chars().next() else {
+                            hlines.push((' ', String::new()));
+                            old_seen += 1;
+                            new_seen += 1;
+                            i += 1;
+                            continue;
+                        };
+                        match first {
+                            ' ' => {
+                                hlines.push((' ', l[1..].to_string()));
+                                old_seen += 1;
+                                new_seen += 1;
+                                i += 1;
+                            }
+                            '-' => {
+                                hlines.push(('-', l[1..].to_string()));
+                                old_seen += 1;
+                                i += 1;
+                            }
+                            '+' => {
+                                hlines.push(('+', l[1..].to_string()));
+                                new_seen += 1;
+                                i += 1;
+                            }
+                            _ => break,
+                        }
+                    }
+                    hunks.push(UnifiedHunk {
+                        old_start: os,
+                        old_count: oc,
+                        new_start: ns,
+                        new_count: nc,
+                        lines: hlines,
+                    });
+                } else {
+                    break;
+                }
+            }
+            if !hunks.is_empty() {
+                patches.push(FilePatch {
+                    old_name: String::new(),
+                    new_name: String::new(),
+                    hunks,
+                });
+            }
+            continue;
+        }
+
         // Normal diff hunk (when target file is given on CLI)
         if let Some((s1, e1, op, s2, e2)) = parse_normal_hunk_header(lines[i]) {
             let mut hunks = Vec::new();
@@ -269,7 +335,7 @@ fn apply_hunk(
     hunk: &UnifiedHunk,
     line_offset: &mut isize,
     max_fuzz: usize,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     let mut expected_all: Vec<&str> = Vec::new();
     let mut replacement_all: Vec<String> = Vec::new();
 
@@ -295,7 +361,7 @@ fn apply_hunk(
         let ins_pos = base_idx.min(file_lines.len());
         file_lines.splice(ins_pos..ins_pos, replacement_all.clone());
         *line_offset += replacement_all.len() as isize;
-        return Ok(());
+        return Ok(ins_pos + 1);
     }
 
     // Try exact match, then fuzz up to max_fuzz
@@ -329,7 +395,7 @@ fn apply_hunk(
         if let Some(pos) = found {
             file_lines.splice(pos..pos + exp.len(), rep.iter().cloned());
             *line_offset += rep.len() as isize - exp.len() as isize;
-            return Ok(());
+            return Ok(pos + 1);
         }
     }
 
@@ -450,7 +516,6 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 i += 1;
                 continue;
             }
-            parsing_opts = false;
         }
         positional.push(PathBuf::from(&args[i]));
         i += 1;
@@ -500,7 +565,25 @@ pub fn run(args: &[OsString]) -> ExitCode {
             continue;
         };
 
+        let is_creation = if opts.reverse {
+            fp.new_name.starts_with("/dev/null")
+        } else {
+            fp.old_name.starts_with("/dev/null")
+        };
+        let is_deletion = if opts.reverse {
+            fp.old_name.starts_with("/dev/null")
+        } else {
+            fp.new_name.starts_with("/dev/null")
+        };
+
         let existed = target.exists();
+        if is_creation && existed && cli_orig.is_none() {
+            if !opts.silent {
+                eprintln!("patch: {}: file already exists", target.display());
+            }
+            had_fail = true;
+            continue;
+        }
         let orig_content = if existed {
             match fs::read_to_string(&target) {
                 Ok(s) => s,
@@ -528,22 +611,29 @@ pub fn run(args: &[OsString]) -> ExitCode {
         let mut patch_ok = true;
         for (idx, h) in fp.hunks.iter().enumerate() {
             let active = if opts.reverse { reverse_hunk(h) } else { h.clone() };
-            if let Err(e) = apply_hunk(&mut file_lines, &active, &mut line_offset, opts.max_fuzz) {
-                if opts.forward {
-                    // Check if already applied
-                    let rev = reverse_hunk(&active);
-                    let mut dummy_lines = file_lines.clone();
-                    let mut dummy_off = line_offset;
-                    if apply_hunk(&mut dummy_lines, &rev, &mut dummy_off, 0).is_ok() {
-                        if !opts.silent {
-                            eprintln!("patch: hunk #{} already applied; skipping (-N)", idx + 1);
-                        }
-                        continue;
+            match apply_hunk(&mut file_lines, &active, &mut line_offset, opts.max_fuzz) {
+                Ok(applied_line) => {
+                    if !opts.silent {
+                        println!("Hunk #{} succeeded at {}.", idx + 1, applied_line);
                     }
                 }
-                eprintln!("patch: Hunk #{} FAILED ({e})", idx + 1);
-                patch_ok = false;
-                had_fail = true;
+                Err(e) => {
+                    if opts.forward {
+                        // Check if already applied
+                        let rev = reverse_hunk(&active);
+                        let mut dummy_lines = file_lines.clone();
+                        let mut dummy_off = line_offset;
+                        if apply_hunk(&mut dummy_lines, &rev, &mut dummy_off, 0).is_ok() {
+                            if !opts.silent {
+                                eprintln!("patch: hunk #{} already applied; skipping (-N)", idx + 1);
+                            }
+                            continue;
+                        }
+                    }
+                    eprintln!("patch: Hunk #{} FAILED ({e})", idx + 1);
+                    patch_ok = false;
+                    had_fail = true;
+                }
             }
         }
 
@@ -558,7 +648,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
             let _ = fs::copy(&target, &bak);
         }
 
-        if file_lines.is_empty() && opts.remove_empty && existed {
+        if file_lines.is_empty() && (opts.remove_empty || is_deletion) && existed {
             if let Err(e) = fs::remove_file(dest) {
                 eprintln!("patch: remove {}: {e}", dest.display());
                 had_fail = true;

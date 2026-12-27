@@ -1,6 +1,6 @@
 [package]
 name = "cmd-xargs"
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 license.workspace = true
 
@@ -9,4 +9,5 @@ name = "xargs"
 path = "src/main.rs"
 
 [dependencies]
+libc = { workspace = true }
 robust-core = { path = "../robust-core" }
