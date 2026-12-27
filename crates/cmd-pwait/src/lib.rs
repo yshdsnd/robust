@@ -161,6 +161,7 @@ pub fn run(args: &[OsString]) -> CmdResult {
                 {
                     ev.fflags = libc::NOTE_EXIT;
                 }
+                #[allow(unused_mut)]
                 let mut rc = unsafe {
                     libc::kevent(kq, &ev, 1, std::ptr::null_mut(), 0, std::ptr::null())
                 };
