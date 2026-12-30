@@ -106,53 +106,83 @@ fn read_prompt(tty: &mut File, out: &mut impl Write, prefix: char, rows: usize) 
     }
 }
 
+struct VisualLine {
+    line_idx: usize,
+    is_first: bool,
+    text: String,
+}
+
+struct WrappedView {
+    vlines: Vec<VisualLine>,
+    line_to_vrow: Vec<usize>,
+}
+
+fn build_wrapped_view(
+    lines: &[String],
+    avail: usize,
+    chop_long: bool,
+    search: Option<&Regex>,
+) -> WrappedView {
+    let mut vlines = Vec::with_capacity(lines.len());
+    let mut line_to_vrow = Vec::with_capacity(lines.len());
+
+    for (line_idx, raw) in lines.iter().enumerate() {
+        line_to_vrow.push(vlines.len());
+        let styled = highlight_matches(raw, search);
+        let wrapped = markdown::wrap_styled(&styled, avail);
+        if chop_long {
+            let text = wrapped.into_iter().next().unwrap_or_default();
+            vlines.push(VisualLine {
+                line_idx,
+                is_first: true,
+                text,
+            });
+        } else {
+            for (sub_idx, text) in wrapped.into_iter().enumerate() {
+                vlines.push(VisualLine {
+                    line_idx,
+                    is_first: sub_idx == 0,
+                    text,
+                });
+            }
+        }
+    }
+
+    WrappedView {
+        vlines,
+        line_to_vrow,
+    }
+}
+
 fn draw_screen(
     out: &mut impl Write,
-    lines: &[String],
+    view: &WrappedView,
+    total_lines: usize,
     top: usize,
     rows: usize,
     cols: usize,
     label: &str,
-    search: Option<&Regex>,
     status_msg: Option<&str>,
     opts: &Options,
 ) {
     let body_rows = rows.saturating_sub(1).max(1);
-    let gutter_w = if opts.line_numbers { 7 } else { 0 };
-    let avail = cols.saturating_sub(gutter_w).max(1);
 
     let mut frame = String::with_capacity(body_rows * (cols + 16));
     frame.push_str("\x1b[?2026h\x1b[H");
 
+    let end_vrow = (top + body_rows).min(view.vlines.len());
     let mut screen_row = 0usize;
-    let mut line_idx = top;
-    while screen_row < body_rows && line_idx < lines.len() {
-        let raw = &lines[line_idx];
-        let styled = highlight_matches(raw, search);
-        let visual_rows: Vec<String> = if opts.chop_long {
-            vec![markdown::wrap_styled(&styled, avail)
-                .into_iter()
-                .next()
-                .unwrap_or_default()]
-        } else {
-            markdown::wrap_styled(&styled, avail)
-        };
-        for (sub_idx, vrow) in visual_rows.into_iter().enumerate() {
-            if screen_row >= body_rows {
-                break;
+    for vl in &view.vlines[top..end_vrow] {
+        if opts.line_numbers {
+            if vl.is_first {
+                frame.push_str(&format!("{:>6} ", vl.line_idx + 1));
+            } else {
+                frame.push_str("       ");
             }
-            if opts.line_numbers {
-                if sub_idx == 0 {
-                    frame.push_str(&format!("{:>6} ", line_idx + 1));
-                } else {
-                    frame.push_str("       ");
-                }
-            }
-            frame.push_str(&vrow);
-            frame.push_str("\x1b[0m\x1b[K\r\n");
-            screen_row += 1;
         }
-        line_idx += 1;
+        frame.push_str(&vl.text);
+        frame.push_str("\x1b[0m\x1b[K\r\n");
+        screen_row += 1;
     }
 
     while screen_row < body_rows {
@@ -160,19 +190,26 @@ fn draw_screen(
         screen_row += 1;
     }
 
-    let end = line_idx.min(lines.len());
     // Status bar pinned at the bottom row
-    let pct = if lines.is_empty() {
+    let pct = if view.vlines.is_empty() {
         100
     } else {
-        ((end * 100) / lines.len()).min(100)
+        ((end_vrow * 100) / view.vlines.len()).min(100)
+    };
+    let (first_line, last_line) = if top < end_vrow {
+        (
+            view.vlines[top].line_idx + 1,
+            view.vlines[end_vrow - 1].line_idx + 1,
+        )
+    } else {
+        (0, 0)
     };
     let bar = if let Some(msg) = status_msg {
         msg.to_string()
-    } else if end >= lines.len() {
-        format!("{label} lines {}-{}/{} (END)", top + 1, end, lines.len())
+    } else if end_vrow >= view.vlines.len() {
+        format!("{label} lines {first_line}-{last_line}/{total_lines} (END)")
     } else {
-        format!("{label} lines {}-{}/{} ({pct}%)", top + 1, end, lines.len())
+        format!("{label} lines {first_line}-{last_line}/{total_lines} ({pct}%)")
     };
     let bar_trunc: String = bar.chars().take(cols).collect();
     frame.push_str(&format!("\x1b[{rows};1H\x1b[7m{bar_trunc}\x1b[0m\x1b[K\x1b[?2026l"));
@@ -219,9 +256,13 @@ fn run_pager(lines: &[String], label: &str, opts: &Options) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let (rows, _cols) = term_size(stdout_fd);
+    let (rows, cols) = term_size(stdout_fd);
     let body_rows = rows.saturating_sub(1).max(1);
-    if opts.quit_if_one_screen && lines.len() <= body_rows {
+    let gutter_w = if opts.line_numbers { 7 } else { 0 };
+    let mut cached_avail = cols.saturating_sub(gutter_w).max(1);
+    let mut view = build_wrapped_view(lines, cached_avail, opts.chop_long, None);
+
+    if opts.quit_if_one_screen && view.vlines.len() <= body_rows {
         let stdout = io::stdout();
         let mut out = io::BufWriter::new(stdout.lock());
         for (idx, l) in lines.iter().enumerate() {
@@ -255,20 +296,23 @@ fn run_pager(lines: &[String], label: &str, opts: &Options) -> ExitCode {
         let _ = out.flush();
     }
 
-    let mut top = opts.start_line.saturating_sub(1).min(lines.len().saturating_sub(1));
+    let start_line_idx = opts.start_line.saturating_sub(1).min(lines.len().saturating_sub(1));
+    let mut top = view.line_to_vrow.get(start_line_idx).copied().unwrap_or(0);
     let mut search_re: Option<Regex> = None;
     let mut search_forward = true;
+    let mut search_dirty = false;
     let mut status_msg: Option<String> = None;
 
     if let Some(ref pat) = opts.init_pattern {
         match compile_search(pat, opts) {
             Ok(re) => {
-                if let Some(hit) = find_next(lines, &re, top, true) {
-                    top = hit;
+                if let Some(hit) = find_next(lines, &re, start_line_idx, true) {
+                    top = view.line_to_vrow.get(hit).copied().unwrap_or(0);
                 } else {
                     status_msg = Some(format!("Pattern not found: {pat}"));
                 }
                 search_re = Some(re);
+                search_dirty = true;
             }
             Err(e) => status_msg = Some(format!("Invalid regex: {e}")),
         }
@@ -278,25 +322,37 @@ fn run_pager(lines: &[String], label: &str, opts: &Options) -> ExitCode {
     loop {
         let (rows, cols) = term_size(stdout_fd);
         let body_rows = rows.saturating_sub(1).max(1);
-        let max_top = lines.len().saturating_sub(body_rows);
+        let avail = cols.saturating_sub(gutter_w).max(1);
+        if avail != cached_avail || search_dirty {
+            let resized = avail != cached_avail;
+            let cur_line = view.vlines.get(top).map(|v| v.line_idx).unwrap_or(0);
+            view = build_wrapped_view(lines, avail, opts.chop_long, search_re.as_ref());
+            cached_avail = avail;
+            search_dirty = false;
+            if resized {
+                top = view.line_to_vrow.get(cur_line).copied().unwrap_or(0);
+            }
+        }
+        let max_top = view.vlines.len().saturating_sub(body_rows);
         if top > max_top {
             top = max_top;
         }
 
         draw_screen(
             &mut out,
-            lines,
+            &view,
+            lines.len(),
             top,
             rows,
             cols,
             label,
-            search_re.as_ref(),
             status_msg.as_deref(),
             opts,
         );
         status_msg = None;
 
-        if opts.quit_at_eof && top + body_rows >= lines.len() && lines.len() <= body_rows {
+        if opts.quit_at_eof && top + body_rows >= view.vlines.len() && view.vlines.len() <= body_rows
+        {
             break;
         }
 
@@ -336,13 +392,25 @@ fn run_pager(lines: &[String], label: &str, opts: &Options) -> ExitCode {
                         match compile_search(&pat, opts) {
                             Ok(re) => {
                                 search_forward = fwd;
-                                let start = if fwd { top } else { top.saturating_sub(1) };
+                                let cur_line =
+                                    view.vlines.get(top).map(|v| v.line_idx).unwrap_or(0);
+                                let start = if fwd {
+                                    cur_line
+                                } else {
+                                    cur_line.saturating_sub(1)
+                                };
                                 if let Some(hit) = find_next(lines, &re, start, fwd) {
-                                    top = hit.min(max_top);
+                                    top = view
+                                        .line_to_vrow
+                                        .get(hit)
+                                        .copied()
+                                        .unwrap_or(0)
+                                        .min(max_top);
                                 } else {
                                     status_msg = Some(format!("Pattern not found: {pat}"));
                                 }
                                 search_re = Some(re);
+                                search_dirty = true;
                             }
                             Err(e) => status_msg = Some(format!("Invalid regex: {e}")),
                         }
@@ -356,13 +424,19 @@ fn run_pager(lines: &[String], label: &str, opts: &Options) -> ExitCode {
                     } else {
                         !search_forward
                     };
+                    let cur_line = view.vlines.get(top).map(|v| v.line_idx).unwrap_or(0);
                     let start = if fwd {
-                        (top + 1).min(lines.len())
+                        (cur_line + 1).min(lines.len())
                     } else {
-                        top.saturating_sub(1)
+                        cur_line.saturating_sub(1)
                     };
                     if let Some(hit) = find_next(lines, re, start, fwd) {
-                        top = hit.min(max_top);
+                        top = view
+                            .line_to_vrow
+                            .get(hit)
+                            .copied()
+                            .unwrap_or(0)
+                            .min(max_top);
                     } else {
                         status_msg = Some("Pattern not found".to_string());
                     }
@@ -566,5 +640,47 @@ mod tests {
         assert_eq!(find_next(&lines, &re, 0, true), Some(1));
         assert_eq!(find_next(&lines, &re, 2, true), Some(3));
         assert_eq!(find_next(&lines, &re, 2, false), Some(1));
+    }
+
+    #[test]
+    fn wrapped_view_reaches_end_with_long_lines() {
+        // Simulate markdown lines with long Japanese text that wraps across multiple visual rows
+        let md = "# タイトル\n\n- **項目1** — これは80桁をはるかに超える長い日本語の箇条書き行で、折り返しが発生します。折り返し後も末尾までスクロールできる必要があります。\n- **項目2** — これも80桁を超える長い日本語の箇条書き行です。論理行数ではなく視覚行数でスクロール上限を計算しないと末尾が表示されません。\n\n## 今後のロードマップ\n\n- **Linux / macOS 対応** — Linux・macOS でのビルド＆テスト対応\n- **Windows 対応** — ポータブル層を中心とした Windows ネイティブ対応\n\n## ライセンス\n\n[BSD-2-Clause](https://opensource.org/license/bsd-2-clause)\n";
+        let lines = markdown::render_markdown(md, 60);
+        let view = build_wrapped_view(&lines, 60, false, None);
+        assert!(view.vlines.len() > lines.len());
+        assert_eq!(view.line_to_vrow.len(), lines.len());
+
+        // Scroll to the bottom on a 15-row screen (body_rows = 14)
+        let body_rows = 14usize;
+        let max_top = view.vlines.len().saturating_sub(body_rows);
+        let mut buf = Vec::new();
+        let opts = Options {
+            line_numbers: false,
+            chop_long: false,
+            smart_case: false,
+            ignore_case: false,
+            quit_if_one_screen: false,
+            no_init: false,
+            quit_at_eof: false,
+            init_pattern: None,
+            start_line: 1,
+            md_mode: MdMode::Always,
+        };
+        draw_screen(&mut buf, &view, lines.len(), max_top, 15, 60, "README.ja.md", None, &opts);
+        let rendered = markdown::strip_ansi(&String::from_utf8(buf).unwrap());
+        assert!(rendered.contains("今後のロードマップ"));
+        assert!(rendered.contains("Linux / macOS 対応"));
+        assert!(rendered.contains("ライセンス"));
+        assert!(rendered.contains("BSD-2-Clause"));
+        assert!(rendered.contains("(END)"));
+    }
+
+    #[test]
+    fn wrapped_view_chop_long_keeps_one_row_per_line() {
+        let lines = vec!["a".repeat(120), "short".into()];
+        let view = build_wrapped_view(&lines, 40, true, None);
+        assert_eq!(view.vlines.len(), 2);
+        assert_eq!(view.line_to_vrow, vec![0, 1]);
     }
 }
