@@ -63,7 +63,13 @@ cargo install --path crates/robust-cli --root ~/.local
 # Overwrite existing symlinks
 ~/.local/bin/robust --install --force ~/.local/bin
 
-# Safely remove symlinks pointing to robust
+# Install all applets with an `ro` prefix (roless, rosort, ...) to avoid colliding with base utilities
+~/.local/bin/robust --install --prefix ro ~/.local/bin
+
+# Install selected applets with custom aliases (`ro<name>` uses native symlinks; other names generate minimal exec wrappers)
+~/.local/bin/robust --install ~/.local/bin less=roless sort=rosort less=mdview
+
+# Safely remove symlinks and wrappers managed by robust
 ~/.local/bin/robust --uninstall ~/.local/bin
 ```
 

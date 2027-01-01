@@ -63,7 +63,13 @@ cargo install --path crates/robust-cli --root ~/.local
 # 既存リンクを上書きする場合
 ~/.local/bin/robust --install --force ~/.local/bin
 
-# robust を指すシンボリックリンクを安全に一括削除
+# 本家コマンドと衝突させずに `ro` プレフィックス付き（roless, rosort 等）で一括配置
+~/.local/bin/robust --install --prefix ro ~/.local/bin
+
+# 特定のコマンドだけ好みの別名で配置（`ro<name>` はシンボリックリンク、それ以外は極小 exec ラッパーを自動生成）
+~/.local/bin/robust --install ~/.local/bin less=roless sort=rosort less=mdview
+
+# robust のシンボリックリンク・ラッパーを安全に一括削除
 ~/.local/bin/robust --uninstall ~/.local/bin
 ```
 
