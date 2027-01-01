@@ -991,32 +991,113 @@ fn list_applets(args: &[OsString]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+const WRAPPER_HEADER: &str = "#!/bin/sh\n# robust-wrapper:";
+
+fn is_known_applet(name: &str) -> bool {
+    APPLETS.binary_search_by_key(&name, |a| a.name).is_ok()
+}
+
+/// Resolve an `argv[0]` basename to a compiled-in applet name.
+/// Exact matches take precedence (e.g. `rosh`, `rowatch`); otherwise a leading
+/// `ro` prefix is stripped (e.g. `roless` -> `less`, `rosort` -> `sort`).
+fn resolve_argv0_applet(prog_name: &str) -> Option<&str> {
+    if is_known_applet(prog_name) {
+        return Some(prog_name);
+    }
+    if let Some(stripped) = prog_name.strip_prefix("ro") {
+        if !stripped.is_empty() && is_known_applet(stripped) {
+            return Some(stripped);
+        }
+    }
+    None
+}
+
+/// Returns true if a symlink named `link_name` pointing to `robust` will
+/// dispatch directly to `applet_name` via `argv[0]` without a shell wrapper.
+fn can_use_symlink(applet_name: &str, link_name: &str) -> bool {
+    if link_name == applet_name {
+        return true;
+    }
+    if let Some(stripped) = link_name.strip_prefix("ro") {
+        stripped == applet_name && !is_known_applet(link_name)
+    } else {
+        false
+    }
+}
+
+fn is_valid_entry_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\0')
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct InstallOptions {
     dir: PathBuf,
     force: bool,
     copy_self: bool,
+    prefix: String,
+    specs: Vec<String>,
 }
 
 fn parse_install_args(args: &[OsString]) -> Result<InstallOptions, ()> {
     let mut force = false;
     let mut copy_self = false;
+    let mut prefix = String::new();
+    let mut specs: Vec<String> = Vec::new();
     let mut dir: Option<PathBuf> = None;
     let mut parsing_opts = true;
+    let mut i = 0;
 
-    for arg in args {
+    while i < args.len() {
+        let arg = &args[i];
         if parsing_opts {
             if let Some(s) = arg.to_str() {
                 if s == "--" {
                     parsing_opts = false;
+                    i += 1;
                     continue;
                 }
                 if s == "-f" || s == "--force" {
                     force = true;
+                    i += 1;
                     continue;
                 }
                 if s == "--copy" {
                     copy_self = true;
+                    i += 1;
+                    continue;
+                }
+                if s == "--prefix" {
+                    i += 1;
+                    let val = args.get(i).and_then(|v| v.to_str()).ok_or(())?;
+                    if val.contains('/') || val.contains('\0') {
+                        return Err(());
+                    }
+                    prefix = val.to_string();
+                    i += 1;
+                    continue;
+                }
+                if let Some(val) = s.strip_prefix("--prefix=") {
+                    if val.contains('/') || val.contains('\0') {
+                        return Err(());
+                    }
+                    prefix = val.to_string();
+                    i += 1;
+                    continue;
+                }
+                if s == "--only" {
+                    i += 1;
+                    let val = args.get(i).and_then(|v| v.to_str()).ok_or(())?;
+                    for item in val.split(',').filter(|x| !x.is_empty()) {
+                        specs.push(item.to_string());
+                    }
+                    i += 1;
+                    continue;
+                }
+                if let Some(val) = s.strip_prefix("--only=") {
+                    for item in val.split(',').filter(|x| !x.is_empty()) {
+                        specs.push(item.to_string());
+                    }
+                    i += 1;
                     continue;
                 }
                 if s.starts_with('-') && s.len() > 1 {
@@ -1025,10 +1106,13 @@ fn parse_install_args(args: &[OsString]) -> Result<InstallOptions, ()> {
             }
             parsing_opts = false;
         }
-        if dir.is_some() {
-            return Err(());
+        if dir.is_none() {
+            dir = Some(PathBuf::from(arg));
+        } else {
+            let s = arg.to_str().ok_or(())?;
+            specs.push(s.to_string());
         }
-        dir = Some(PathBuf::from(arg));
+        i += 1;
     }
 
     let dir = dir.ok_or(())?;
@@ -1036,7 +1120,53 @@ fn parse_install_args(args: &[OsString]) -> Result<InstallOptions, ()> {
         dir,
         force,
         copy_self,
+        prefix,
+        specs,
     })
+}
+
+fn sh_single_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('\'');
+    for ch in s.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    out
+}
+
+fn create_wrapper(target: &Path, applet_name: &str, wrapper_path: &Path) -> std::io::Result<()> {
+    let quoted_applet = sh_single_quote(applet_name);
+    let exec_line = if target == Path::new("robust") {
+        format!("exec \"$(dirname \"$0\")/robust\" {quoted_applet} \"$@\"\n")
+    } else {
+        let exe_str = target.to_string_lossy();
+        format!("exec {} {quoted_applet} \"$@\"\n", sh_single_quote(&exe_str))
+    };
+    let body = format!("{WRAPPER_HEADER} {applet_name}\n{exec_line}");
+    fs::write(wrapper_path, body)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(wrapper_path, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+fn is_robust_wrapper(path: &Path) -> bool {
+    use std::io::Read as _;
+    let Ok(mut f) = fs::File::open(path) else {
+        return false;
+    };
+    let mut buf = [0u8; 64];
+    let Ok(n) = f.read(&mut buf) else {
+        return false;
+    };
+    buf[..n].starts_with(WRAPPER_HEADER.as_bytes())
 }
 
 #[cfg(unix)]
@@ -1056,10 +1186,35 @@ fn install_applets(args: &[OsString]) -> ExitCode {
     let opts = match parse_install_args(args) {
         Ok(o) => o,
         Err(()) => {
-            eprintln!("usage: robust --install [-f|--force] [--copy] <dir>");
+            eprintln!("usage: robust --install [-f|--force] [--copy] [--prefix <prefix>] [--only <list>] <dir> [applet[=alias] ...]");
             return ExitCode::FAILURE;
         }
     };
+
+    // Resolve (applet_name, link_name) plan before touching the filesystem
+    let mut plan: Vec<(String, String)> = Vec::new();
+    if opts.specs.is_empty() {
+        for applet in APPLETS {
+            let link_name = format!("{}{}", opts.prefix, applet.name);
+            plan.push((applet.name.to_string(), link_name));
+        }
+    } else {
+        for spec in &opts.specs {
+            let (applet_name, link_name) = match spec.split_once('=') {
+                Some((a, alias)) => (a, alias.to_string()),
+                None => (spec.as_str(), format!("{}{}", opts.prefix, spec)),
+            };
+            if !is_known_applet(applet_name) {
+                eprintln!("robust: unknown applet: {applet_name}");
+                return ExitCode::FAILURE;
+            }
+            if !is_valid_entry_name(&link_name) {
+                eprintln!("robust: invalid install name: {link_name}");
+                return ExitCode::FAILURE;
+            }
+            plan.push((applet_name.to_string(), link_name));
+        }
+    }
 
     if let Err(e) = fs::create_dir_all(&opts.dir) {
         eprintln!("robust: {}: {e}", opts.dir.display());
@@ -1116,8 +1271,8 @@ fn install_applets(args: &[OsString]) -> ExitCode {
     };
 
     let mut exit_code = ExitCode::SUCCESS;
-    for applet in APPLETS {
-        let link_path = opts.dir.join(applet.name);
+    for (applet_name, link_name) in &plan {
+        let link_path = opts.dir.join(link_name);
         if link_path.symlink_metadata().is_ok() {
             if opts.force {
                 if let Err(e) = fs::remove_file(&link_path) {
@@ -1134,7 +1289,12 @@ fn install_applets(args: &[OsString]) -> ExitCode {
                 continue;
             }
         }
-        if let Err(e) = create_symlink(&target, &link_path) {
+        let res = if can_use_symlink(applet_name, link_name) {
+            create_symlink(&target, &link_path)
+        } else {
+            create_wrapper(&target, applet_name, &link_path)
+        };
+        if let Err(e) = res {
             eprintln!("robust: {}: {e}", link_path.display());
             exit_code = ExitCode::FAILURE;
         }
@@ -1143,12 +1303,111 @@ fn install_applets(args: &[OsString]) -> ExitCode {
     exit_code
 }
 
-fn uninstall_applets(args: &[OsString]) -> ExitCode {
-    if args.len() != 1 {
-        eprintln!("usage: robust --uninstall <dir>");
-        return ExitCode::FAILURE;
+#[derive(Debug, PartialEq, Eq)]
+struct UninstallOptions {
+    dir: PathBuf,
+    prefix: Option<String>,
+    names: Vec<String>,
+}
+
+fn parse_uninstall_args(args: &[OsString]) -> Result<UninstallOptions, ()> {
+    let mut prefix: Option<String> = None;
+    let mut dir: Option<PathBuf> = None;
+    let mut names: Vec<String> = Vec::new();
+    let mut parsing_opts = true;
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = &args[i];
+        if parsing_opts {
+            if let Some(s) = arg.to_str() {
+                if s == "--" {
+                    parsing_opts = false;
+                    i += 1;
+                    continue;
+                }
+                if s == "--prefix" {
+                    i += 1;
+                    let val = args.get(i).and_then(|v| v.to_str()).ok_or(())?;
+                    if val.contains('/') || val.contains('\0') {
+                        return Err(());
+                    }
+                    prefix = Some(val.to_string());
+                    i += 1;
+                    continue;
+                }
+                if let Some(val) = s.strip_prefix("--prefix=") {
+                    if val.contains('/') || val.contains('\0') {
+                        return Err(());
+                    }
+                    prefix = Some(val.to_string());
+                    i += 1;
+                    continue;
+                }
+                if s.starts_with('-') && s.len() > 1 {
+                    return Err(());
+                }
+            }
+            parsing_opts = false;
+        }
+        if dir.is_none() {
+            dir = Some(PathBuf::from(arg));
+        } else {
+            let s = arg.to_str().ok_or(())?;
+            if !is_valid_entry_name(s) {
+                return Err(());
+            }
+            names.push(s.to_string());
+        }
+        i += 1;
     }
-    let dir = Path::new(&args[0]);
+
+    let dir = dir.ok_or(())?;
+    Ok(UninstallOptions { dir, prefix, names })
+}
+
+fn try_remove_robust_entry(
+    entry_path: &Path,
+    exe: Option<&PathBuf>,
+    require_known_symlink_name: bool,
+) -> Result<bool, std::io::Error> {
+    let Ok(meta) = fs::symlink_metadata(entry_path) else {
+        return Ok(false);
+    };
+    if meta.file_type().is_symlink() {
+        if require_known_symlink_name {
+            let Some(fname) = entry_path.file_name().and_then(|s| s.to_str()) else {
+                return Ok(false);
+            };
+            if resolve_argv0_applet(fname).is_none() {
+                return Ok(false);
+            }
+        }
+        let Ok(target) = fs::read_link(entry_path) else {
+            return Ok(false);
+        };
+        let is_robust_link = target.file_name().and_then(|s| s.to_str()) == Some("robust")
+            || exe.is_some_and(|e| fs::canonicalize(entry_path).ok().as_ref() == Some(e));
+        if is_robust_link {
+            fs::remove_file(entry_path)?;
+            return Ok(true);
+        }
+    } else if meta.file_type().is_file() && is_robust_wrapper(entry_path) {
+        fs::remove_file(entry_path)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn uninstall_applets(args: &[OsString]) -> ExitCode {
+    let opts = match parse_uninstall_args(args) {
+        Ok(o) => o,
+        Err(()) => {
+            eprintln!("usage: robust --uninstall [--prefix <prefix>] <dir> [name ...]");
+            return ExitCode::FAILURE;
+        }
+    };
+    let dir = opts.dir.as_path();
     if !dir.is_dir() {
         eprintln!("robust: {}: not a directory", dir.display());
         return ExitCode::FAILURE;
@@ -1158,33 +1417,53 @@ fn uninstall_applets(args: &[OsString]) -> ExitCode {
     let mut removed = 0usize;
     let mut exit_code = ExitCode::SUCCESS;
 
-    for applet in APPLETS {
-        let link_path = dir.join(applet.name);
-        let Ok(meta) = fs::symlink_metadata(&link_path) else {
-            continue;
-        };
-        if !meta.file_type().is_symlink() {
-            continue;
-        }
-        let Ok(target) = fs::read_link(&link_path) else {
-            continue;
-        };
-        let is_robust_link = target.file_name().and_then(|s| s.to_str()) == Some("robust")
-            || exe
-                .as_ref()
-                .is_some_and(|e| fs::canonicalize(&link_path).ok().as_ref() == Some(e));
-        if is_robust_link {
-            match fs::remove_file(&link_path) {
-                Ok(()) => removed += 1,
+    if !opts.names.is_empty() {
+        for name in &opts.names {
+            let entry_path = dir.join(name);
+            match try_remove_robust_entry(&entry_path, exe.as_ref(), false) {
+                Ok(true) => removed += 1,
+                Ok(false) => {}
                 Err(e) => {
-                    eprintln!("robust: {}: {e}", link_path.display());
+                    eprintln!("robust: {}: {e}", entry_path.display());
                     exit_code = ExitCode::FAILURE;
                 }
             }
         }
+    } else if let Some(ref pfx) = opts.prefix {
+        for applet in APPLETS {
+            let entry_path = dir.join(format!("{pfx}{}", applet.name));
+            match try_remove_robust_entry(&entry_path, exe.as_ref(), false) {
+                Ok(true) => removed += 1,
+                Ok(false) => {}
+                Err(e) => {
+                    eprintln!("robust: {}: {e}", entry_path.display());
+                    exit_code = ExitCode::FAILURE;
+                }
+            }
+        }
+    } else {
+        match fs::read_dir(dir) {
+            Ok(rd) => {
+                for entry in rd.flatten() {
+                    let entry_path = entry.path();
+                    match try_remove_robust_entry(&entry_path, exe.as_ref(), true) {
+                        Ok(true) => removed += 1,
+                        Ok(false) => {}
+                        Err(e) => {
+                            eprintln!("robust: {}: {e}", entry_path.display());
+                            exit_code = ExitCode::FAILURE;
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("robust: {}: {e}", dir.display());
+                return ExitCode::FAILURE;
+            }
+        }
     }
 
-    println!("removed {removed} applet symlink(s) from {}", dir.display());
+    println!("removed {removed} applet link/wrapper(s) from {}", dir.display());
     exit_code
 }
 
@@ -1235,8 +1514,8 @@ fn print_usage() {
     eprintln!("usage: robust <command> [args...]");
     eprintln!("       robust --list [-l|--long] [-v|--version] [--json] [--extensions]");
     eprintln!("       robust --info [--json]");
-    eprintln!("       robust --install [-f|--force] [--copy] <dir>");
-    eprintln!("       robust --uninstall <dir>");
+    eprintln!("       robust --install [-f|--force] [--copy] [--prefix <pfx>] [--only <list>] <dir> [applet[=alias] ...]");
+    eprintln!("       robust --uninstall [--prefix <pfx>] <dir> [name ...]");
     eprintln!("       robust [-h|--help] [-v|--version]");
 }
 
@@ -1251,8 +1530,8 @@ fn print_help() {
     println!("  robust <command> [args...]");
     println!("  robust --list [-l|--long] [-v|--version] [--json] [--extensions]");
     println!("  robust --info [--json]");
-    println!("  robust --install [-f|--force] [--copy] <dir>");
-    println!("  robust --uninstall <dir>");
+    println!("  robust --install [-f|--force] [--copy] [--prefix <pfx>] [--only <list>] <dir> [applet[=alias] ...]");
+    println!("  robust --uninstall [--prefix <pfx>] <dir> [name ...]");
     println!("  robust -h | --help");
     println!("  robust -v | --version");
     println!();
@@ -1263,10 +1542,14 @@ fn print_help() {
     println!("    --json                   Output applet list as JSON");
     println!("    --extensions             Show only applets with ROBUST extensions");
     println!("  --info [--json]          Show build info, Capsicum status, and applet counts");
-    println!("  --install [opts] <dir>   Create applet symlinks in <dir>");
+    println!("  --install [opts] <dir> [applet[=alias] ...]");
+    println!("                           Create applet symlinks (or exec wrappers for custom aliases)");
     println!("    -f, --force              Overwrite existing symlinks/files");
     println!("    --copy                   Copy robust binary into <dir> and link relatively");
-    println!("  --uninstall <dir>        Safely remove ROBUST applet symlinks from <dir>");
+    println!("    --prefix <pfx>           Prepend <pfx> to installed names (`ro` uses native symlinks)");
+    println!("    --only <a,b,...>         Install only the specified applets (comma-separated)");
+    println!("  --uninstall [--prefix <pfx>] <dir> [name ...]");
+    println!("                           Safely remove ROBUST applet symlinks and wrappers from <dir>");
     println!("  -h, --help               Show this help message");
     println!("  -v, --version            Show version and applet count");
 }
@@ -1357,11 +1640,18 @@ fn main() -> ExitCode {
         return run_embedded_script(script, prog_name, &args[1..]);
     }
 
-    // 1. シンボリックリンク経由（例: ./cat file.txt）
+    // 1. シンボリックリンク経由（例: ./cat file.txt, ./roless README.md）
     //    `robust` やジャンル別バイナリ `robust-*` として起動された場合はドライバ扱い
     if prog_name != "robust" && !prog_name.starts_with("robust-") {
         if let Some(code) = dispatch(prog_name, &args[1..]) {
             return code;
+        }
+        if let Some(stripped) = prog_name.strip_prefix("ro") {
+            if !stripped.is_empty() {
+                if let Some(code) = dispatch(stripped, &args[1..]) {
+                    return code;
+                }
+            }
         }
         eprintln!("robust: applet not found: {prog_name}");
         return ExitCode::FAILURE;
@@ -1420,14 +1710,38 @@ mod tests {
                 dir: PathBuf::from("/tmp/bin"),
                 force: false,
                 copy_self: false,
+                prefix: String::new(),
+                specs: vec![],
             })
         );
         assert_eq!(
-            parse_install_args(&args(&["-f", "--copy", "/tmp/bin"])),
+            parse_install_args(&args(&["-f", "--copy", "--prefix", "ro", "/tmp/bin"])),
             Ok(InstallOptions {
                 dir: PathBuf::from("/tmp/bin"),
                 force: true,
                 copy_self: true,
+                prefix: "ro".into(),
+                specs: vec![],
+            })
+        );
+        assert_eq!(
+            parse_install_args(&args(&[
+                "--only=less,sort",
+                "/tmp/bin",
+                "ls=rols",
+                "less=mdview"
+            ])),
+            Ok(InstallOptions {
+                dir: PathBuf::from("/tmp/bin"),
+                force: false,
+                copy_self: false,
+                prefix: String::new(),
+                specs: vec![
+                    "less".into(),
+                    "sort".into(),
+                    "ls=rols".into(),
+                    "less=mdview".into(),
+                ],
             })
         );
         assert_eq!(
@@ -1436,11 +1750,62 @@ mod tests {
                 dir: PathBuf::from("-dir"),
                 force: true,
                 copy_self: false,
+                prefix: String::new(),
+                specs: vec![],
             })
         );
         assert!(parse_install_args(&args(&[])).is_err());
-        assert!(parse_install_args(&args(&["/a", "/b"])).is_err());
+        assert!(parse_install_args(&args(&["--prefix", "a/b", "/a"])).is_err());
         assert!(parse_install_args(&args(&["--unknown", "/a"])).is_err());
+    }
+
+    #[test]
+    fn parse_uninstall_options() {
+        let args = |xs: &[&str]| xs.iter().map(OsString::from).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_uninstall_args(&args(&["/tmp/bin"])),
+            Ok(UninstallOptions {
+                dir: PathBuf::from("/tmp/bin"),
+                prefix: None,
+                names: vec![],
+            })
+        );
+        assert_eq!(
+            parse_uninstall_args(&args(&["--prefix=ro", "/tmp/bin"])),
+            Ok(UninstallOptions {
+                dir: PathBuf::from("/tmp/bin"),
+                prefix: Some("ro".into()),
+                names: vec![],
+            })
+        );
+        assert_eq!(
+            parse_uninstall_args(&args(&["/tmp/bin", "roless", "mdview"])),
+            Ok(UninstallOptions {
+                dir: PathBuf::from("/tmp/bin"),
+                prefix: None,
+                names: vec!["roless".into(), "mdview".into()],
+            })
+        );
+        assert!(parse_uninstall_args(&args(&[])).is_err());
+        assert!(parse_uninstall_args(&args(&["/tmp/bin", "../bad"])).is_err());
+    }
+
+    #[test]
+    fn ro_prefix_and_symlink_eligibility() {
+        assert_eq!(resolve_argv0_applet("less"), Some("less"));
+        assert_eq!(resolve_argv0_applet("roless"), Some("less"));
+        assert_eq!(resolve_argv0_applet("rosh"), Some("rosh"));
+        assert_eq!(resolve_argv0_applet("rorosh"), Some("rosh"));
+        assert_eq!(resolve_argv0_applet("rowatch"), Some("rowatch"));
+        assert_eq!(resolve_argv0_applet("ro"), None);
+        assert_eq!(resolve_argv0_applet("mdview"), None);
+
+        assert!(can_use_symlink("less", "less"));
+        assert!(can_use_symlink("less", "roless"));
+        assert!(can_use_symlink("rosh", "rorosh"));
+        assert!(!can_use_symlink("less", "mdview"));
+        assert!(!can_use_symlink("less", "r-less"));
     }
 
     #[test]

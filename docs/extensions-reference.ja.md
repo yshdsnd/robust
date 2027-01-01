@@ -16,8 +16,8 @@ ROBUST の全アプレットは、デフォルト動作では FreeBSD 本家コ�
 | `robust -v`, `--version` | ROBUST のバージョンを表示 |
 | `robust --info [--json]` | ビルドターゲット・Capsicum 状態・アプレット数を表示（`--json` で JSON 出力） |
 | `robust --list [-l\|--long] [-v\|--version] [--json] [--extensions]` | 収録アプレット一覧を表示。`-l`/`--long` でバージョン・カテゴリ・Capsicum・拡張一覧を併記、`-v`/`--version` で各クレートのバージョン表示、`--extensions` で拡張ありアプレットのみ抽出、`--json` で JSON 出力 |
-| `robust --install [--copy] [--force] <dir>` | `<dir>` に有効な全アプレットのシンボリックリンクを一括生成。`--copy` で `robust` 本体も `<dir>` にコピー、`--force` で既存リンクを上書き |
-| `robust --uninstall <dir>` | `<dir>` 内の `robust` を指すシンボリックリンクを安全に一括削除 |
+| `robust --install [--copy] [--force] [--prefix <pfx>] [--only <list>] <dir> [applet[=alias] ...]` | `<dir>` にアプレットを配置。`--copy` で `robust` 本体もコピー、`--force` で上書き、`--prefix ro` で `roless` / `rosort` のようにプレフィックス付与、`--only` や `applet=alias` で個別配置・任意別名に対応（`ro<name>` は起動オーバーヘッドゼロのシンボリックリンク、それ以外の任意別名は極小 `exec` ラッパーを自動生成） |
+| `robust --uninstall [--prefix <pfx>] <dir> [name ...]` | `<dir>` 内の `robust` を指すシンボリックリンクおよび `robust` 生成ラッパーを安全に削除 |
 | `robust <applet> [args...]` | シンボリックリンクなしで `<applet>` を直接実行 |
 
 ---

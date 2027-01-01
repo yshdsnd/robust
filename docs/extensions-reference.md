@@ -16,8 +16,8 @@ When invoked directly as `robust`, the driver provides built-in management and i
 | `robust -v`, `--version` | Print ROBUST version |
 | `robust --info [--json]` | Display build target, Capsicum status, and applet counts (human-readable or JSON) |
 | `robust --list [-l\|--long] [-v\|--version] [--json] [--extensions]` | List compiled applets. `-l`/`--long` adds version, category, Capsicum status, and extensions; `-v`/`--version` shows per-crate versions; `--extensions` filters to applets with ROBUST extensions; `--json` outputs structured JSON |
-| `robust --install [--copy] [--force] <dir>` | Create symlinks for all enabled applets in `<dir>`. `--copy` copies the `robust` binary into `<dir>` first; `--force` overwrites existing links |
-| `robust --uninstall <dir>` | Safely remove symlinks in `<dir>` that point to `robust` |
+| `robust --install [--copy] [--force] [--prefix <pfx>] [--only <list>] <dir> [applet[=alias] ...]` | Install applets into `<dir>`. `--copy` copies the `robust` binary first; `--force` overwrites existing entries; `--prefix <pfx>` prepends a prefix (e.g. `--prefix ro` for `roless`, `rosort`); `--only` and `applet=alias` install selected applets with custom names (`ro<name>` uses zero-overhead native symlinks, other aliases auto-generate minimal `exec` wrappers) |
+| `robust --uninstall [--prefix <pfx>] <dir> [name ...]` | Safely remove ROBUST-managed symlinks and exec wrappers from `<dir>` |
 | `robust <applet> [args...]` | Run `<applet>` directly without a symlink |
 
 ---
