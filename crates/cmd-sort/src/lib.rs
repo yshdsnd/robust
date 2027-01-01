@@ -1,9 +1,11 @@
+mod vqsort;
+
 use std::cmp::Ordering;
 use std::collections::hash_map::DefaultHasher;
 use std::ffi::{CStr, OsString};
-use std::fs::{self, File};
+use std::fs::File;
 use std::hash::{Hash, Hasher};
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -280,33 +282,55 @@ fn advance_chars(line: &[u8], start: usize, count: usize) -> usize {
     }
 }
 
-fn extract_key<'a>(
-    line: &'a [u8],
-    key: &KeySpec,
-    global: &SortFlags,
+fn find_field_spans(
+    line: &[u8],
     sep: Option<&[u8]>,
-) -> &'a [u8] {
-    let spans: Vec<(usize, usize)> = if let Some(sep_bytes) = sep {
-        let mut v = Vec::new();
-        let mut start = 0;
+    f1: usize,
+    f2: Option<usize>,
+) -> (Option<(usize, usize)>, Option<(usize, usize)>) {
+    let target_max = f1.max(f2.unwrap_or(0));
+    if target_max == 0 {
+        return (None, None);
+    }
+    let mut s1 = None;
+    let mut s2 = None;
+    let mut field_no = 0usize;
+
+    if let Some(sep_bytes) = sep {
+        let mut start = 0usize;
         let slen = sep_bytes.len();
-        let mut idx = 0;
+        let mut idx = 0usize;
         while idx + slen <= line.len() {
             if &line[idx..idx + slen] == sep_bytes {
-                v.push((start, idx));
+                field_no += 1;
+                let sp = (start, idx);
+                if field_no == f1 {
+                    s1 = Some(sp);
+                }
+                if Some(field_no) == f2 {
+                    s2 = Some(sp);
+                }
+                if field_no >= target_max {
+                    return (s1, s2);
+                }
                 idx += slen;
                 start = idx;
             } else {
                 idx += 1;
             }
         }
-        v.push((start, line.len()));
-        v
+        field_no += 1;
+        let sp = (start, line.len());
+        if field_no == f1 {
+            s1 = Some(sp);
+        }
+        if Some(field_no) == f2 {
+            s2 = Some(sp);
+        }
     } else {
         // POSIX default fields: optional leading blanks followed by non-blanks.
         // Trailing blanks after the last non-blank form a final blank-only field.
-        let mut v = Vec::new();
-        let mut i = 0;
+        let mut i = 0usize;
         while i < line.len() {
             let f_start = i;
             while i < line.len() && is_blank(line[i]) {
@@ -315,14 +339,38 @@ fn extract_key<'a>(
             while i < line.len() && !is_blank(line[i]) {
                 i += 1;
             }
-            v.push((f_start, i));
+            field_no += 1;
+            let sp = (f_start, i);
+            if field_no == f1 {
+                s1 = Some(sp);
+            }
+            if Some(field_no) == f2 {
+                s2 = Some(sp);
+            }
+            if field_no >= target_max {
+                return (s1, s2);
+            }
         }
-        v
-    };
+    }
 
-    if key.start_field == 0 || key.start_field > spans.len() {
+    (s1, s2)
+}
+
+fn extract_key<'a>(
+    line: &'a [u8],
+    key: &KeySpec,
+    global: &SortFlags,
+    sep: Option<&[u8]>,
+) -> &'a [u8] {
+    if key.start_field == 0 {
         return &[];
     }
+    let ef_query = key.end_field.filter(|&ef| ef > 0);
+    let (start_span, end_span) = find_field_spans(line, sep, key.start_field, ef_query);
+    let Some((mut s_byte, _)) = start_span else {
+        return &[];
+    };
+
     let start_b = if key.has_own_flags {
         key.start_b
     } else {
@@ -334,7 +382,6 @@ fn extract_key<'a>(
         global.ignore_leading_blanks
     };
 
-    let (mut s_byte, _) = spans[key.start_field - 1];
     if start_b {
         while s_byte < line.len() && is_blank(line[s_byte]) {
             s_byte += 1;
@@ -349,10 +396,7 @@ fn extract_key<'a>(
     let e_byte = if let Some(ef) = key.end_field {
         if ef == 0 {
             0
-        } else if ef > spans.len() {
-            line.len()
-        } else {
-            let (ef_start, ef_end) = spans[ef - 1];
+        } else if let Some((ef_start, ef_end)) = end_span {
             if let Some(ec) = key.end_char {
                 if ec == 0 {
                     ef_end
@@ -368,6 +412,8 @@ fn extract_key<'a>(
             } else {
                 ef_end
             }
+        } else {
+            line.len()
         }
     } else {
         line.len()
@@ -657,22 +703,698 @@ fn compare_lines(
     }
 }
 
-fn read_records<R: BufRead>(mut r: R, zero_term: bool) -> io::Result<Vec<Vec<u8>>> {
-    let delim = if zero_term { b'\0' } else { b'\n' };
-    let mut out = Vec::new();
-    let mut buf = Vec::new();
-    loop {
-        buf.clear();
-        let n = r.read_until(delim, &mut buf)?;
-        if n == 0 {
+struct Arena {
+    data: Vec<u8>,
+    spans: Vec<(usize, usize)>,
+}
+
+impl Arena {
+    fn new() -> Self {
+        Self {
+            data: Vec::new(),
+            spans: Vec::new(),
+        }
+    }
+
+    #[inline(always)]
+    fn line(&self, idx: u32) -> &[u8] {
+        let (s, e) = self.spans[idx as usize];
+        &self.data[s..e]
+    }
+
+    #[inline(always)]
+    fn len(&self) -> usize {
+        self.spans.len()
+    }
+
+    fn append_reader<R: Read>(&mut self, mut r: R, delim: u8, threads: usize) -> io::Result<()> {
+        let start_off = self.data.len();
+        r.read_to_end(&mut self.data)?;
+        let end_off = self.data.len();
+        if end_off == start_off {
+            return Ok(());
+        }
+        let slice = &self.data[start_off..end_off];
+        if threads > 1 && slice.len() >= 262_144 {
+            let chunk_sz = slice.len().div_ceil(threads);
+            let mut per_thread: Vec<Vec<usize>> = Vec::with_capacity(threads);
+            std::thread::scope(|s| {
+                let mut handles = Vec::with_capacity(threads);
+                for (ci, chunk) in slice.chunks(chunk_sz).enumerate() {
+                    let base = start_off + ci * chunk_sz;
+                    handles.push(s.spawn(move || collect_delim_positions(chunk, base, delim)));
+                }
+                for h in handles {
+                    per_thread.push(h.join().unwrap());
+                }
+            });
+            let total_delims: usize = per_thread.iter().map(|v| v.len()).sum();
+            self.spans.reserve(total_delims + 1);
+            let mut pos = start_off;
+            for v in per_thread {
+                for nl in v {
+                    self.spans.push((pos, nl));
+                    pos = nl + 1;
+                }
+            }
+            if pos < end_off {
+                self.spans.push((pos, end_off));
+            }
+        } else {
+            let delims = collect_delim_positions(slice, start_off, delim);
+            self.spans.reserve(delims.len() + 1);
+            let mut pos = start_off;
+            for nl in delims {
+                self.spans.push((pos, nl));
+                pos = nl + 1;
+            }
+            if pos < end_off {
+                self.spans.push((pos, end_off));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn collect_delim_positions(chunk: &[u8], base_off: usize, delim: u8) -> Vec<usize> {
+    let mut out = Vec::with_capacity(chunk.len() / 32 + 16);
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("avx2") {
+            unsafe {
+                collect_delim_avx2(chunk, base_off, delim, &mut out);
+            }
+            return out;
+        }
+    }
+    let mut pos = 0usize;
+    while pos < chunk.len() {
+        if let Some(rel) = find_byte(&chunk[pos..], delim) {
+            let nl = pos + rel;
+            out.push(base_off + nl);
+            pos = nl + 1;
+        } else {
             break;
         }
-        if buf.last() == Some(&delim) {
-            buf.pop();
-        }
-        out.push(buf.clone());
     }
-    Ok(out)
+    out
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn collect_delim_avx2(chunk: &[u8], base_off: usize, delim: u8, out: &mut Vec<usize>) {
+    use std::arch::x86_64::*;
+    let n = chunk.len();
+    let ptr = chunk.as_ptr();
+    let target = _mm256_set1_epi8(delim as i8);
+    let mut i = 0usize;
+    while i + 32 <= n {
+        let v = unsafe { _mm256_loadu_si256(ptr.add(i) as *const __m256i) };
+        let eq = _mm256_cmpeq_epi8(v, target);
+        let mut mask = _mm256_movemask_epi8(eq) as u32;
+        while mask != 0 {
+            let tz = mask.trailing_zeros() as usize;
+            out.push(base_off + i + tz);
+            mask &= mask - 1;
+        }
+        i += 32;
+    }
+    while i < n {
+        if chunk[i] == delim {
+            out.push(base_off + i);
+        }
+        i += 1;
+    }
+}
+
+/// Fast byte search (SWAR 8-byte chunks) for record delimiter (non-AVX2 fallback).
+#[inline]
+fn find_byte(haystack: &[u8], needle: u8) -> Option<usize> {
+    let n = haystack.len();
+    let mut i = 0usize;
+    let pat = u64::from_ne_bytes([needle; 8]);
+    let ones = 0x0101_0101_0101_0101u64;
+    let highs = 0x8080_8080_8080_8080u64;
+    while i + 8 <= n {
+        let w = u64::from_ne_bytes(haystack[i..i + 8].try_into().unwrap());
+        let x = w ^ pat;
+        let has_zero = x.wrapping_sub(ones) & !x & highs;
+        if has_zero != 0 {
+            #[cfg(target_endian = "little")]
+            let tz = (has_zero.trailing_zeros() / 8) as usize;
+            #[cfg(target_endian = "big")]
+            let tz = (has_zero.leading_zeros() / 8) as usize;
+            return Some(i + tz);
+        }
+        i += 8;
+    }
+    while i < n {
+        if haystack[i] == needle {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+#[inline]
+fn try_parse_fast_i64(s: &[u8]) -> Option<i64> {
+    let (neg, int_part, frac_part) = parse_decimal_parts(s);
+    if !frac_part.is_empty() {
+        return None;
+    }
+    if int_part.is_empty() {
+        return Some(0);
+    }
+    if int_part.len() > 18 {
+        return None;
+    }
+    let mut val: i64 = 0;
+    for &b in int_part {
+        val = val * 10 + (b - b'0') as i64;
+    }
+    Some(if neg { -val } else { val })
+}
+
+/// Convert `f64` into an `i64` preserving `f64::total_cmp` ordering.
+#[inline(always)]
+fn f64_to_sortable_i64(v: f64) -> i64 {
+    let mut bits = v.to_bits() as i64;
+    bits ^= ((bits >> 63) as u64 >> 1) as i64;
+    bits
+}
+
+#[inline(always)]
+fn prefix_key_at(line: &[u8], offset: usize, reverse: bool, ignore_case: bool) -> i64 {
+    let mut buf = [0u8; 8];
+    if offset < line.len() {
+        let rem = (line.len() - offset).min(8);
+        buf[..rem].copy_from_slice(&line[offset..offset + rem]);
+        if ignore_case {
+            for b in &mut buf[..rem] {
+                if b.is_ascii_lowercase() {
+                    *b -= 32;
+                }
+            }
+        }
+    }
+    let u = u64::from_be_bytes(buf);
+    let k = vqsort::u64_to_sortable_i64(u);
+    if reverse {
+        vqsort::reverse_sortable_i64(k)
+    } else {
+        k
+    }
+}
+
+fn fill_prefix_keys(
+    arena: &Arena,
+    idxs: &[u32],
+    keys: &mut [i64],
+    offset: usize,
+    reverse: bool,
+    ignore_case: bool,
+    threads: usize,
+) {
+    let n = idxs.len();
+    if threads > 1 && n >= 65_536 {
+        let chunk = n.div_ceil(threads);
+        std::thread::scope(|s| {
+            for (ic, kc) in idxs.chunks(chunk).zip(keys.chunks_mut(chunk)) {
+                s.spawn(move || {
+                    for (&id, slot) in ic.iter().zip(kc.iter_mut()) {
+                        *slot = prefix_key_at(arena.line(id), offset, reverse, ignore_case);
+                    }
+                });
+            }
+        });
+    } else {
+        for (&id, slot) in idxs.iter().zip(keys.iter_mut()) {
+            *slot = prefix_key_at(arena.line(id), offset, reverse, ignore_case);
+        }
+    }
+}
+
+#[inline]
+fn cmp_bytes_from(
+    la: &[u8],
+    lb: &[u8],
+    offset: usize,
+    reverse: bool,
+    ignore_case: bool,
+    stable: bool,
+    a_id: u32,
+    b_id: u32,
+) -> Ordering {
+    let sa = if offset < la.len() { &la[offset..] } else { &[] };
+    let sb = if offset < lb.len() { &lb[offset..] } else { &[] };
+    let ord = if ignore_case {
+        let mut o = Ordering::Equal;
+        for (&x, &y) in sa.iter().zip(sb.iter()) {
+            let c = x.to_ascii_uppercase().cmp(&y.to_ascii_uppercase());
+            if c != Ordering::Equal {
+                o = c;
+                break;
+            }
+        }
+        if o == Ordering::Equal {
+            o = sa.len().cmp(&sb.len());
+        }
+        if reverse {
+            o = o.reverse();
+        }
+        if o == Ordering::Equal {
+            if stable {
+                a_id.cmp(&b_id)
+            } else if reverse {
+                lb.cmp(la)
+            } else {
+                la.cmp(lb)
+            }
+        } else {
+            o
+        }
+    } else if reverse {
+        sb.cmp(sa)
+    } else {
+        sa.cmp(sb)
+    };
+    ord
+}
+
+/// Split `keys[..n]` into at most `threads` contiguous ranges without splitting
+/// any equal-key run.
+fn split_run_aligned_ranges(keys: &[i64], threads: usize) -> Vec<(usize, usize)> {
+    let n = keys.len();
+    if n == 0 || threads <= 1 {
+        return vec![(0, n)];
+    }
+    let target = n.div_ceil(threads);
+    let mut ranges = Vec::with_capacity(threads);
+    let mut start = 0usize;
+    while start < n {
+        let mut end = (start + target).min(n);
+        if end < n {
+            let k = keys[end - 1];
+            while end < n && keys[end] == k {
+                end += 1;
+            }
+        }
+        ranges.push((start, end));
+        start = end;
+    }
+    ranges
+}
+
+fn resolve_byte_ties_chunk(
+    arena: &Arena,
+    idxs: &mut [u32],
+    keys_buf: &mut [i64],
+    offset: usize,
+    reverse: bool,
+    ignore_case: bool,
+    stable: bool,
+    threads: usize,
+) {
+    let n = idxs.len();
+    let mut lo = 0usize;
+    while lo < n {
+        let k0 = keys_buf[lo];
+        let mut hi = lo + 1;
+        while hi < n && keys_buf[hi] == k0 {
+            hi += 1;
+        }
+        let run_len = hi - lo;
+        if run_len > 1 {
+            let next_off = offset + 8;
+            let any_longer = idxs[lo..hi]
+                .iter()
+                .any(|&id| arena.line(id).len() > next_off);
+            if run_len > 64 && any_longer {
+                sort_bytes_vq(
+                    arena,
+                    &mut idxs[lo..hi],
+                    &mut keys_buf[lo..hi],
+                    next_off,
+                    reverse,
+                    ignore_case,
+                    stable,
+                    if run_len >= 32_768 { threads } else { 1 },
+                );
+            } else {
+                idxs[lo..hi].sort_unstable_by(|&a, &b| {
+                    cmp_bytes_from(
+                        arena.line(a),
+                        arena.line(b),
+                        offset,
+                        reverse,
+                        ignore_case,
+                        stable,
+                        a,
+                        b,
+                    )
+                });
+            }
+        }
+        lo = hi;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sort_bytes_vq(
+    arena: &Arena,
+    idxs: &mut [u32],
+    keys_buf: &mut [i64],
+    offset: usize,
+    reverse: bool,
+    ignore_case: bool,
+    stable: bool,
+    threads: usize,
+) {
+    let n = idxs.len();
+    if n <= 1 {
+        return;
+    }
+    if n <= 64 {
+        idxs.sort_unstable_by(|&a, &b| {
+            cmp_bytes_from(
+                arena.line(a),
+                arena.line(b),
+                offset,
+                reverse,
+                ignore_case,
+                stable,
+                a,
+                b,
+            )
+        });
+        return;
+    }
+
+    fill_prefix_keys(arena, idxs, keys_buf, offset, reverse, ignore_case, threads);
+    vqsort::sort_key_idx(keys_buf, idxs, threads);
+
+    if threads > 1 && n >= 32_768 {
+        let ranges = split_run_aligned_ranges(keys_buf, threads);
+        if ranges.len() > 1 {
+            std::thread::scope(|s| {
+                let mut i_rem = &mut idxs[..];
+                let mut k_rem = &mut keys_buf[..];
+                let mut cur = 0usize;
+                for (r_start, r_end) in ranges {
+                    debug_assert_eq!(r_start, cur);
+                    let len = r_end - r_start;
+                    let (i_chunk, i_next) = i_rem.split_at_mut(len);
+                    let (k_chunk, k_next) = k_rem.split_at_mut(len);
+                    i_rem = i_next;
+                    k_rem = k_next;
+                    cur = r_end;
+                    s.spawn(move || {
+                        resolve_byte_ties_chunk(
+                            arena,
+                            i_chunk,
+                            k_chunk,
+                            offset,
+                            reverse,
+                            ignore_case,
+                            stable,
+                            1,
+                        );
+                    });
+                }
+            });
+            return;
+        }
+    }
+
+    resolve_byte_ties_chunk(
+        arena,
+        idxs,
+        keys_buf,
+        offset,
+        reverse,
+        ignore_case,
+        stable,
+        threads,
+    );
+}
+
+fn resolve_key_ties_chunk(
+    arena: &Arena,
+    idxs: &mut [u32],
+    keys_buf: &mut [i64],
+    stable: bool,
+    global_reverse: bool,
+    threads: usize,
+) {
+    let n = idxs.len();
+    let mut lo = 0usize;
+    while lo < n {
+        let k0 = keys_buf[lo];
+        let mut hi = lo + 1;
+        while hi < n && keys_buf[hi] == k0 {
+            hi += 1;
+        }
+        let run_len = hi - lo;
+        if run_len > 1 {
+            if stable {
+                idxs[lo..hi].sort_unstable();
+            } else if run_len > 64 {
+                sort_bytes_vq(
+                    arena,
+                    &mut idxs[lo..hi],
+                    &mut keys_buf[lo..hi],
+                    0,
+                    global_reverse,
+                    false,
+                    false,
+                    if run_len >= 32_768 { threads } else { 1 },
+                );
+            } else {
+                idxs[lo..hi].sort_unstable_by(|&a, &b| {
+                    let la = arena.line(a);
+                    let lb = arena.line(b);
+                    if global_reverse {
+                        lb.cmp(la)
+                    } else {
+                        la.cmp(lb)
+                    }
+                });
+            }
+        }
+        lo = hi;
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PrecompMode {
+    Numeric,
+    GeneralNumeric,
+    HumanNumeric,
+    Random,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_sort_precomputed_vq(
+    arena: &Arena,
+    idxs: &mut [u32],
+    keys: &[KeySpec],
+    global: &SortFlags,
+    sep: Option<&[u8]>,
+    stable: bool,
+    seed: u64,
+    threads: usize,
+) -> bool {
+    let key_spec = keys.first();
+    let eff = match key_spec {
+        Some(k) if k.has_own_flags => &k.flags,
+        _ => global,
+    };
+    let mode = if eff.numeric {
+        PrecompMode::Numeric
+    } else if eff.general_numeric {
+        PrecompMode::GeneralNumeric
+    } else if eff.human_numeric {
+        PrecompMode::HumanNumeric
+    } else if eff.random {
+        PrecompMode::Random
+    } else {
+        return false;
+    };
+
+    let rev = eff.reverse;
+    let trim_leading = key_spec.is_none() && global.ignore_leading_blanks;
+    let n = idxs.len();
+    let mut num_keys = vec![0i64; n];
+
+    let compute_one = |line: &[u8]| -> Option<i64> {
+        let slice = match key_spec {
+            Some(k) => extract_key(line, k, global, sep),
+            None => {
+                if trim_leading {
+                    trim_leading_blanks(line)
+                } else {
+                    line
+                }
+            }
+        };
+        let raw = match mode {
+            PrecompMode::Numeric => try_parse_fast_i64(slice)?,
+            PrecompMode::GeneralNumeric => {
+                let v = std::str::from_utf8(trim_leading_blanks(slice))
+                    .ok()
+                    .and_then(|t| t.parse::<f64>().ok())
+                    .unwrap_or(f64::NEG_INFINITY);
+                f64_to_sortable_i64(v)
+            }
+            PrecompMode::HumanNumeric => f64_to_sortable_i64(parse_human_number(slice)),
+            PrecompMode::Random => {
+                let mut h = DefaultHasher::new();
+                seed.hash(&mut h);
+                slice.hash(&mut h);
+                vqsort::u64_to_sortable_i64(h.finish())
+            }
+        };
+        Some(if rev {
+            vqsort::reverse_sortable_i64(raw)
+        } else {
+            raw
+        })
+    };
+
+    let all_fast = if threads > 1 && n >= 65_536 {
+        use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+        let ok = AtomicBool::new(true);
+        let chunk = n.div_ceil(threads);
+        std::thread::scope(|s| {
+            for (ic, kc) in idxs.chunks(chunk).zip(num_keys.chunks_mut(chunk)) {
+                let ok_ref = &ok;
+                let comp = &compute_one;
+                s.spawn(move || {
+                    for (&id, slot) in ic.iter().zip(kc.iter_mut()) {
+                        if !ok_ref.load(AtomicOrdering::Relaxed) {
+                            return;
+                        }
+                        match comp(arena.line(id)) {
+                            Some(v) => *slot = v,
+                            None => {
+                                ok_ref.store(false, AtomicOrdering::Relaxed);
+                                return;
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        ok.load(AtomicOrdering::Relaxed)
+    } else {
+        let mut ok = true;
+        for (&id, slot) in idxs.iter().zip(num_keys.iter_mut()) {
+            match compute_one(arena.line(id)) {
+                Some(v) => *slot = v,
+                None => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        ok
+    };
+
+    if !all_fast {
+        return false;
+    }
+
+    vqsort::sort_key_idx(&mut num_keys, idxs, threads);
+
+    // Parallel tie-break resolution on run-aligned chunks
+    if threads > 1 && n >= 32_768 {
+        let ranges = split_run_aligned_ranges(&num_keys, threads);
+        if ranges.len() > 1 {
+            std::thread::scope(|s| {
+                let mut i_rem = &mut idxs[..];
+                let mut k_rem = &mut num_keys[..];
+                let mut cur = 0usize;
+                for (r_start, r_end) in ranges {
+                    debug_assert_eq!(r_start, cur);
+                    let len = r_end - r_start;
+                    let (i_chunk, i_next) = i_rem.split_at_mut(len);
+                    let (k_chunk, k_next) = k_rem.split_at_mut(len);
+                    i_rem = i_next;
+                    k_rem = k_next;
+                    cur = r_end;
+                    s.spawn(move || {
+                        resolve_key_ties_chunk(
+                            arena,
+                            i_chunk,
+                            k_chunk,
+                            stable,
+                            global.reverse,
+                            1,
+                        );
+                    });
+                }
+            });
+            return true;
+        }
+    }
+
+    resolve_key_ties_chunk(arena, idxs, &mut num_keys, stable, global.reverse, threads);
+    true
+}
+
+fn parallel_sort_by<F>(slice: &mut [u32], stable: bool, threads: usize, cmp: &F)
+where
+    F: Fn(&u32, &u32) -> Ordering + Sync,
+{
+    let n = slice.len();
+    if threads <= 1 || n < 32_768 {
+        if stable {
+            slice.sort_by(cmp);
+        } else {
+            slice.sort_unstable_by(cmp);
+        }
+        return;
+    }
+    let mid = n / 2;
+    let left_t = threads / 2;
+    let right_t = threads - left_t;
+    {
+        let (left, right) = slice.split_at_mut(mid);
+        std::thread::scope(|s| {
+            s.spawn(move || parallel_sort_by(left, stable, left_t, cmp));
+            parallel_sort_by(right, stable, right_t, cmp);
+        });
+    }
+    // Merge sorted halves
+    let (left, right) = slice.split_at(mid);
+    let mut merged = Vec::with_capacity(n);
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < left.len() && j < right.len() {
+        if cmp(&left[i], &right[j]) != Ordering::Greater {
+            merged.push(left[i]);
+            i += 1;
+        } else {
+            merged.push(right[j]);
+            j += 1;
+        }
+    }
+    merged.extend_from_slice(&left[i..]);
+    merged.extend_from_slice(&right[j..]);
+    slice.copy_from_slice(&merged);
+}
+
+fn is_plain_or_fold_byte_sort(keys: &[KeySpec], global: &SortFlags) -> bool {
+    keys.is_empty()
+        && !global.ignore_leading_blanks
+        && !global.dict_order
+        && !global.general_numeric
+        && !global.human_numeric
+        && !global.ignore_nonprint
+        && !global.month_sort
+        && !global.numeric
+        && !global.random
+        && !global.version
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
@@ -803,6 +1525,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
         i += 1;
     }
 
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
+
     let need_months = global.month_sort || keys.iter().any(|k| k.flags.month_sort);
     let month_table = if need_months {
         Some(MonthTable::from_locale())
@@ -814,28 +1540,23 @@ pub fn run(args: &[OsString]) -> ExitCode {
         let _ = enter_sandbox();
     }
 
-    let mut lines = Vec::new();
+    let delim = if zero_term { b'\0' } else { b'\n' };
+    let mut arena = Arena::new();
     if files.is_empty() {
-        match read_records(BufReader::new(io::stdin().lock()), zero_term) {
-            Ok(v) => lines = v,
-            Err(e) => {
-                eprintln!("sort: stdin: {e}");
-                return ExitCode::from(2);
-            }
+        if let Err(e) = arena.append_reader(io::stdin().lock(), delim, threads) {
+            eprintln!("sort: stdin: {e}");
+            return ExitCode::from(2);
         }
     } else {
         for p in &files {
             let res = if p.as_os_str() == "-" {
-                read_records(BufReader::new(io::stdin().lock()), zero_term)
+                arena.append_reader(io::stdin().lock(), delim, threads)
             } else {
-                File::open(p).and_then(|f| read_records(BufReader::new(f), zero_term))
+                File::open(p).and_then(|f| arena.append_reader(f, delim, threads))
             };
-            match res {
-                Ok(mut v) => lines.append(&mut v),
-                Err(e) => {
-                    eprintln!("sort: {}: {e}", p.display());
-                    return ExitCode::from(2);
-                }
+            if let Err(e) = res {
+                eprintln!("sort: {}: {e}", p.display());
+                return ExitCode::from(2);
             }
         }
     }
@@ -849,10 +1570,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
     let months_ref = month_table.as_ref();
 
     if check_only {
-        for idx in 1..lines.len() {
+        for idx in 1..arena.len() {
             let ord = compare_lines(
-                &lines[idx - 1],
-                &lines[idx],
+                arena.line((idx - 1) as u32),
+                arena.line(idx as u32),
                 &keys,
                 &global,
                 sep_ref,
@@ -870,7 +1591,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
                     eprintln!(
                         "sort: disorder at line {}: {}",
                         idx + 1,
-                        String::from_utf8_lossy(&lines[idx])
+                        String::from_utf8_lossy(arena.line(idx as u32))
                     );
                 }
                 return ExitCode::FAILURE;
@@ -879,45 +1600,108 @@ pub fn run(args: &[OsString]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    lines.sort_by(|a, b| {
-        compare_lines(a, b, &keys, &global, sep_ref, stable, seed, months_ref)
-    });
+    let mut idxs: Vec<u32> = (0..arena.len() as u32).collect();
+
+    if is_plain_or_fold_byte_sort(&keys, &global) {
+        let mut keys_buf = vec![0i64; idxs.len()];
+        sort_bytes_vq(
+            &arena,
+            &mut idxs,
+            &mut keys_buf,
+            0,
+            global.reverse,
+            global.ignore_case,
+            stable,
+            threads,
+        );
+    } else if keys.len() <= 1
+        && try_sort_precomputed_vq(
+            &arena,
+            &mut idxs,
+            &keys,
+            &global,
+            sep_ref,
+            stable,
+            seed,
+            threads,
+        )
+    {
+        // Sorted via AVX2 vectorized quicksort on precomputed i64 keys
+    } else {
+        let cmp = |a: &u32, b: &u32| {
+            compare_lines(
+                arena.line(*a),
+                arena.line(*b),
+                &keys,
+                &global,
+                sep_ref,
+                stable,
+                seed,
+                months_ref,
+            )
+        };
+        parallel_sort_by(&mut idxs, stable, threads, &cmp);
+    }
 
     if unique {
-        let mut deduped: Vec<Vec<u8>> = Vec::with_capacity(lines.len());
-        for line in lines {
-            if let Some(prev) = deduped.last() {
-                if compare_lines(prev, &line, &keys, &global, sep_ref, true, seed, months_ref)
-                    == Ordering::Equal
+        let mut deduped: Vec<u32> = Vec::with_capacity(idxs.len());
+        for id in idxs {
+            if let Some(&prev) = deduped.last() {
+                if compare_lines(
+                    arena.line(prev),
+                    arena.line(id),
+                    &keys,
+                    &global,
+                    sep_ref,
+                    true,
+                    seed,
+                    months_ref,
+                ) == Ordering::Equal
                 {
                     continue;
                 }
             }
-            deduped.push(line);
+            deduped.push(id);
         }
-        lines = deduped;
+        idxs = deduped;
     }
 
-    let term = if zero_term {
-        b"\0".as_slice()
-    } else {
-        b"\n".as_slice()
+    let term = if zero_term { b'\0' } else { b'\n' };
+
+    let write_all_lines = |w: &mut dyn Write| -> io::Result<()> {
+        const OUT_CAP: usize = 1024 * 1024;
+        let mut buf = Vec::with_capacity(OUT_CAP + 4096);
+        for &id in &idxs {
+            let line = arena.line(id);
+            if buf.len() + line.len() + 1 > OUT_CAP && !buf.is_empty() {
+                w.write_all(&buf)?;
+                buf.clear();
+            }
+            buf.extend_from_slice(line);
+            buf.push(term);
+        }
+        if !buf.is_empty() {
+            w.write_all(&buf)?;
+        }
+        Ok(())
     };
-    let mut output_bytes = Vec::new();
-    for l in &lines {
-        output_bytes.extend_from_slice(l);
-        output_bytes.extend_from_slice(term);
-    }
 
     if let Some(ref out_p) = out_file {
-        if let Err(e) = fs::write(out_p, &output_bytes) {
-            eprintln!("sort: {}: {e}", out_p.display());
-            return ExitCode::from(2);
+        match File::create(out_p).and_then(|mut f| write_all_lines(&mut f)) {
+            Ok(()) => {}
+            Err(e) => {
+                eprintln!("sort: {}: {e}", out_p.display());
+                return ExitCode::from(2);
+            }
         }
-    } else if let Err(e) = io::stdout().write_all(&output_bytes) {
-        if e.kind() != io::ErrorKind::BrokenPipe {
-            eprintln!("sort: stdout: {e}");
-            return ExitCode::from(2);
+    } else {
+        let stdout = io::stdout();
+        let mut lock = stdout.lock();
+        if let Err(e) = write_all_lines(&mut lock) {
+            if e.kind() != io::ErrorKind::BrokenPipe {
+                eprintln!("sort: stdout: {e}");
+                return ExitCode::from(2);
+            }
         }
     }
 
